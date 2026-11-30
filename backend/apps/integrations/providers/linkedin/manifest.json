@@ -1,0 +1,15 @@
+{
+  "key": "linkedin",
+  "name": "LinkedIn",
+  "category": "campaign",
+  "logo_url": "https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png",
+  "auth_type": "credentials",
+  "tier": 1,
+  "cardinality": "one_per_workspace",
+  "capabilities": ["send_messages", "invite_connections", "drip_campaigns"],
+  "config_schema": {
+    "type": "object",
+    "properties": {}
+  }
+}
+

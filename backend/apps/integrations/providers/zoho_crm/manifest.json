@@ -1,0 +1,42 @@
+{
+  "key": "zoho-crm",
+  "name": "Zoho CRM",
+  "category": "crm",
+  "logo_url": "/integrations/zoho-crm.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_workspace",
+  "capabilities": [
+    "sync_contacts",
+    "receive_webhooks"
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "api_domain": {
+        "type": "string",
+        "title": "Zoho Data Center",
+        "description": "The regional Zoho API domain tied to your Zoho account.",
+        "enum": [
+          "https://www.zohoapis.com",
+          "https://www.zohoapis.eu",
+          "https://www.zohoapis.in",
+          "https://www.zohoapis.com.cn",
+          "https://www.zohoapis.com.au",
+          "https://www.zohoapis.jp"
+        ],
+        "default": "https://www.zohoapis.com"
+      }
+    },
+    "required": [
+      "api_domain"
+    ]
+  },
+  "oauth": {
+    "scopes": [
+      "ZohoCRM.modules.contacts.ALL",
+      "ZohoCRM.settings.ALL",
+      "ZohoCRM.notifications.ALL"
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "key": "teams",
+  "name": "Microsoft Teams",
+  "category": "communication",
+  "logo_url": "/integrations/teams.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_workspace",
+  "capabilities": [
+    "send_notifications"
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "oauth": {
+    "scopes": [
+      "openid",
+      "profile",
+      "offline_access",
+      "https://graph.microsoft.com/ChannelMessage.Send",
+      "https://graph.microsoft.com/Team.ReadBasic.All",
+      "https://graph.microsoft.com/Channel.ReadBasic.All",
+      "https://graph.microsoft.com/User.Read"
+    ]
+  }
+}

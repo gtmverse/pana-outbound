@@ -1,0 +1,20 @@
+{
+  "key": "google-calendar",
+  "name": "Google Calendar",
+  "category": "scheduling",
+  "logo_url": "/integrations/google-calendar.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_user",
+  "capabilities": ["scheduling", "create_events"],
+  "config_schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "oauth": {
+    "scopes": [
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.readonly"
+    ]
+  }
+}

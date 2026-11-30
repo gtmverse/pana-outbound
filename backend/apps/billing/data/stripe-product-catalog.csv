@@ -1,0 +1,28 @@
+lookup_key,product_name,product_description,plan_tier,segment,ai_credits,users,contacts,emails_month,events,currency,unit_amount,interval,price_type,popular,trial_days,inr_unit_amount
+individual_solo_usd_monthly,Starter,Pana Olai Starter — 100 card scans · 100 AI credits / month (multi-currency USD+INR),individual_solo,individual,100,1,1000,,,USD,100,month,recurring,false,,9900
+individual_solo_usd_yearly,Starter,"Pana Olai Starter — 100 card scans · 100 AI credits / month, billed yearly (multi-currency USD+INR)",individual_solo,individual,100,1,1000,,,USD,1000,year,recurring,false,,99900
+olai_pro_usd_monthly,Pro,Pana Olai Pro — unlimited card scans · 200 AI credits / month (multi-currency USD+INR),olai_pro,individual,200,1,,,,USD,600,month,recurring,true,,49900
+olai_pro_usd_yearly,Pro,"Pana Olai Pro — unlimited card scans · 200 AI credits / month, billed yearly (multi-currency USD+INR)",olai_pro,individual,200,1,,,,USD,6000,year,recurring,true,,499900
+olai_team_usd_monthly,Team,Pana Olai Team — 3 users · 250 shared AI credits / month (multi-currency USD+INR),olai_team,individual,250,3,,,,USD,1000,month,recurring,false,,99900
+olai_team_usd_yearly,Team,"Pana Olai Team — 3 users · 250 shared AI credits / month, billed yearly (multi-currency USD+INR)",olai_team,individual,250,3,,,,USD,10000,year,recurring,false,,999900
+individual_lite_usd_monthly,Lite,Individual Lite — 100 AI credits / month,individual_lite,individual,100,1,250,,,USD,600,month,recurring,false,,
+individual_lite_inr_monthly,Lite,Individual Lite — 100 AI credits / month,individual_lite,individual,100,1,250,,,INR,59900,month,recurring,false,,
+individual_pro_usd_monthly,Pro,Individual Pro — 500 AI credits / month,individual_pro,individual,500,1,1000,,,USD,1900,month,recurring,true,,
+individual_pro_inr_monthly,Pro,Individual Pro — 500 AI credits / month,individual_pro,individual,500,1,1000,,,INR,149900,month,recurring,true,,
+individual_elite_usd_monthly,Elite,Individual Elite — 1000 AI credits · 10k emails / month,individual_elite,individual,1000,1,5000,10000,,USD,4900,month,recurring,false,,
+individual_elite_inr_monthly,Elite,Individual Elite — 1000 AI credits · 10k emails / month,individual_elite,individual,1000,1,5000,10000,,INR,399900,month,recurring,false,,
+individual_host_usd_monthly,Host,Individual Host — 5000 AI credits · 25k emails / month (roadmap),individual_host,individual,5000,1,10000,25000,,USD,9900,month,recurring,false,,
+team_professional_usd_monthly,Professional,Team Professional — 3 users · 3k credits / month,team_professional,team,3000,3,25000,25000,,USD,29900,month,recurring,false,,
+team_business_usd_monthly,Business,Team Business — 10 users · 10k credits / month,team_business,team,10000,10,100000,100000,,USD,69900,month,recurring,true,,
+team_growth_usd_monthly,Growth,Team Growth — 20 users · 20k credits / month,team_growth,team,20000,20,250000,250000,,USD,99900,month,recurring,false,,
+addon_user_professional_usd_monthly,Additional User,Extra seat for Professional plan,addon_user,addon,,,,,,USD,4900,month,recurring,false,,
+addon_user_business_usd_monthly,Additional User,Extra seat for Business plan,addon_user,addon,,,,,,USD,3900,month,recurring,false,,
+addon_user_growth_usd_monthly,Additional User,Extra seat for Growth plan,addon_user,addon,,,,,,USD,2900,month,recurring,false,,
+addon_credits_100_usd,AI Credit Top-Up 100,One-time 100 AI credits,addon_credits_100,addon,100,,,,,USD,500,,one_time,false,,
+addon_credits_500_usd,AI Credit Top-Up 500,One-time 500 AI credits,addon_credits_500,addon,500,,,,,USD,1900,,one_time,false,,
+addon_credits_1000_usd,AI Credit Top-Up 1000,One-time 1000 AI credits,addon_credits_1000,addon,1000,,,,,USD,2900,,one_time,true,,
+addon_credits_5000_usd,AI Credit Top-Up 5000,One-time 5000 AI credits,addon_credits_5000,addon,5000,,,,,USD,12900,,one_time,false,,
+addon_credits_10000_usd,AI Credit Top-Up 10000,One-time 10000 AI credits,addon_credits_10000,addon,10000,,,,,USD,29900,,one_time,false,,
+addon_event_professional_usd_monthly,Extra Event Workspace,Additional event workspace (Professional rate),addon_event,addon,,,,,,USD,3900,month,recurring,false,,
+addon_event_business_usd_monthly,Extra Event Workspace,Additional event workspace (Business rate),addon_event,addon,,,,,,USD,2900,month,recurring,false,,
+addon_event_growth_usd_monthly,Extra Event Workspace,Additional event workspace (Growth rate),addon_event,addon,,,,,,USD,1900,month,recurring,false,,

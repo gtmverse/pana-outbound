@@ -1,0 +1,17 @@
+{
+  "key": "chili-piper",
+  "name": "Chili Piper",
+  "category": "scheduling",
+  "logo_url": "",
+  "auth_type": "api_key",
+  "tier": 2,
+  "cardinality": "one_per_workspace",
+  "capabilities": ["book_meetings", "lead_routing"],
+  "config_schema": {
+    "type": "object",
+    "required": ["api_key"],
+    "properties": {
+      "api_key": { "type": "string", "format": "password", "title": "API key" }
+    }
+  }
+}

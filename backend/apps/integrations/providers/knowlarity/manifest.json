@@ -1,0 +1,22 @@
+{
+  "key": "knowlarity",
+  "name": "Knowlarity",
+  "category": "telephony",
+  "logo_url": "/integrations/knowlarity.svg",
+  "auth_type": "api_key",
+  "tier": 2,
+  "cardinality": "many_per_workspace",
+  "capabilities": ["receive_webhooks", "inbound_calls"],
+  "config_schema": {
+    "type": "object",
+    "required": ["knowlarity_number", "sr_api_key", "x_api_key"],
+    "properties": {
+      "knowlarity_number": { "type": "string", "title": "Phone number" },
+      "channel": { "type": "string", "default": "Basic" },
+      "sr_api_key": { "type": "string", "format": "password", "title": "SR API key" },
+      "x_api_key": { "type": "string", "format": "password", "title": "X API key" },
+      "form_id": { "type": "string", "format": "uuid" },
+      "default_event_id": { "type": "string", "format": "uuid" }
+    }
+  }
+}

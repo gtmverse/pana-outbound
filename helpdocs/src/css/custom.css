@@ -1,0 +1,210 @@
+/**
+ * Pana helpdocs — black navbar (matches pana.space), Geist font,
+ * #fed100 primary on doc pages, full light/dark support.
+ */
+
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/geist/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --pana-black: #000000;
+  --pana-yellow: #fed100;
+  --pana-cream: #fdfaf6;
+  --doc-primary: var(--pana-yellow);
+
+  --ifm-font-family-base: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --ifm-font-color-base: var(--pana-black);
+  --ifm-heading-color: var(--pana-black);
+  --ifm-background-color: #ffffff;
+  --ifm-color-emphasis-700: #404040;
+  --ifm-color-emphasis-800: #262626;
+
+  --ifm-color-primary: var(--pana-black);
+  --ifm-color-primary-dark: #000000;
+  --ifm-color-primary-darker: #000000;
+  --ifm-color-primary-darkest: #000000;
+  --ifm-color-primary-light: #333333;
+  --ifm-color-primary-lighter: #666666;
+  --ifm-color-primary-lightest: #999999;
+
+  --ifm-navbar-background-color: var(--pana-black);
+  --ifm-navbar-link-color: #ffffff;
+  --ifm-navbar-link-hover-color: var(--pana-yellow);
+  --ifm-footer-background-color: var(--pana-black);
+  --ifm-footer-color: #a3a3a3;
+  --ifm-footer-link-color: #d4d4d4;
+  --ifm-footer-title-color: #ffffff;
+  --ifm-footer-link-hover-color: var(--pana-yellow);
+
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.06);
+}
+
+/* Documentation pages (Help + API sidebars) */
+html.docs-doc-page {
+  --ifm-color-primary: var(--doc-primary);
+  --ifm-color-primary-dark: #e5bc00;
+  --ifm-color-primary-darker: #d9b200;
+  --ifm-color-primary-darkest: #b39400;
+  --ifm-color-primary-light: #ffe033;
+  --ifm-color-primary-lighter: #ffe854;
+  --ifm-color-primary-lightest: #fff3a6;
+  --ifm-link-color: var(--pana-black);
+  --ifm-menu-color-active: var(--pana-black);
+  --ifm-breadcrumb-color-active: var(--pana-black);
+}
+
+html.docs-doc-page .menu__link--active {
+  background: rgba(254, 209, 0, 0.35);
+  color: var(--pana-black);
+}
+
+html.docs-doc-page .table-of-contents__link--active,
+html.docs-doc-page .table-of-contents__link:hover {
+  color: var(--pana-black);
+}
+
+html.docs-doc-page .pagination-nav__link:hover {
+  border-color: var(--doc-primary);
+}
+
+/* Navbar — always black, white links (matches marketing site) */
+.navbar {
+  background: var(--pana-black);
+  border-bottom: 1px solid #262626;
+  box-shadow: none;
+}
+
+.navbar__title,
+.navbar__link,
+.navbar__brand,
+.navbar__toggle {
+  color: #ffffff;
+}
+
+.navbar__link:hover,
+.navbar__link--active {
+  color: var(--pana-yellow);
+}
+
+.navbar__logo {
+  height: 1.5rem;
+}
+
+.colorModeToggle_node_modules-\@docusaurus-theme-classic-lib-theme-ColorModeToggle-styles-module,
+.navbar__items--right .clean-btn {
+  color: #ffffff;
+}
+
+/* Footer */
+.footer {
+  background: var(--pana-black);
+  border-top: 1px solid #262626;
+}
+
+.footer__title {
+  color: #ffffff;
+}
+
+.footer__link-item,
+.footer__link,
+.footer__copyright {
+  color: #a3a3a3;
+}
+
+.footer__link-item:hover,
+.footer__link:hover {
+  color: var(--pana-yellow);
+}
+
+/* Blog list + post readability */
+.blog-wrapper,
+article.margin-vert--lg {
+  color: var(--ifm-font-color-base);
+}
+
+article header h1,
+article header h2 {
+  color: var(--ifm-heading-color);
+}
+
+.markdown p,
+.markdown li,
+.markdown blockquote {
+  color: var(--ifm-font-color-base);
+}
+
+/* Sidebar in docs */
+.theme-doc-sidebar-container {
+  border-right: 1px solid var(--ifm-toc-border-color);
+}
+
+/* ── Dark theme ── */
+[data-theme='dark'] {
+  --ifm-font-color-base: #e5e5e5;
+  --ifm-heading-color: #ffffff;
+  --ifm-background-color: #0a0a0a;
+  --ifm-background-surface-color: #141414;
+  --ifm-color-emphasis-100: #1a1a1a;
+  --ifm-color-emphasis-200: #262626;
+  --ifm-color-emphasis-300: #404040;
+  --ifm-color-emphasis-700: #d4d4d4;
+  --ifm-color-emphasis-800: #e5e5e5;
+  --ifm-menu-color: #d4d4d4;
+  --ifm-menu-color-active: var(--pana-yellow);
+  --ifm-toc-border-color: #262626;
+  --ifm-hr-border-color: #262626;
+  --ifm-table-border-color: #262626;
+  --ifm-hr-background-color: #262626;
+  --ifm-code-background: #1a1a1a;
+  --ifm-pre-background: #141414;
+  --ifm-navbar-background-color: var(--pana-black);
+  --ifm-footer-background-color: var(--pana-black);
+  --docusaurus-highlighted-code-line-bg: rgba(254, 209, 0, 0.12);
+}
+
+html.docs-doc-page[data-theme='dark'] {
+  --ifm-link-color: var(--pana-yellow);
+  --ifm-menu-color-active: var(--pana-yellow);
+  --ifm-breadcrumb-color-active: var(--pana-yellow);
+}
+
+html.docs-doc-page[data-theme='dark'] .menu__link--active {
+  background: rgba(254, 209, 0, 0.18);
+  color: var(--pana-yellow);
+}
+
+html.docs-doc-page[data-theme='dark'] .table-of-contents__link--active,
+html.docs-doc-page[data-theme='dark'] .table-of-contents__link:hover {
+  color: var(--pana-yellow);
+}
+
+[data-theme='dark'] .main-wrapper {
+  background: var(--ifm-background-color);
+}
+
+[data-theme='dark'] .card,
+[data-theme='dark'] article {
+  background: var(--ifm-background-surface-color);
+}
+
+[data-theme='dark'] .pagination-nav__link {
+  background: var(--ifm-background-surface-color);
+  border-color: #262626;
+}
+
+[data-theme='dark'] .blog-list-page article {
+  background: var(--ifm-background-surface-color);
+  border: 1px solid #262626;
+}
+
+[data-theme='dark'] .avatar__name {
+  color: var(--ifm-heading-color);
+}

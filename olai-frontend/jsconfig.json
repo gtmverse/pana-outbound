@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "jsx": "react",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"]
+    },
+    "moduleResolution": "node",
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "esModuleInterop": true
+  },
+  "include": [
+    "**/*.js",
+    "**/*.jsx",
+    "**/*.tsx",
+    "components/onboarding/index.tsx",
+    "components/ui/button.tsx",
+    "components/events/event-creation-sidebar.tsx",
+    "components/events/schedule-budget-form.tsx",
+    "components/events/goals-people-form.tsx",
+    "components/events/date-location-form.tsx",
+    "hooks/use-mobile.tsx"
+  ],
+  "exclude": ["node_modules"]
+}

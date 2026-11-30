@@ -1,0 +1,692 @@
+{
+  "canvas": {
+    "dimensions": {
+      "width": 1080,
+      "height": 1920,
+      "unit": "px",
+      "orientation": "portrait",
+      "aspect_ratio": "9:16"
+    },
+    "grid_and_guides": {
+      "safe_area": {
+        "top": 80,
+        "bottom": 80,
+        "left": 80,
+        "right": 80
+      },
+      "columns": 12,
+      "gutter": 24
+    },
+    "background": {
+      "type": "solid",
+      "color": "#DFF1E8"
+    }
+  },
+  "brand_theme": {
+    "palette": {
+      "background_primary": "#DFF1E8",
+      "card_surface": "#F2FCF7",
+      "primary_accent": "#B82162",
+      "secondary_accent": "#B82162",
+      "text_primary": "#243D35",
+      "text_secondary": "#6C8F81",
+      "divider": "#CCE6D9"
+    },
+    "typography": {
+      "font_family_heading": "Geist, sans-serif",
+      "font_family_body": "Geist, Arial, sans-serif",
+      "font_family_mono": "Geist Mono, monospace"
+    }
+  },
+  "layers": [
+    {
+      "id": "el_relay_001",
+      "type": "container",
+      "name": "Card Surface",
+      "layout": {
+        "x": 40,
+        "y": 40,
+        "width": 1000,
+        "height": 1840,
+        "z_index": 1,
+        "border_radius": 44
+      },
+      "styling": {
+        "background_color": "#F2FCF7"
+      }
+    },
+    {
+      "id": "el_relay_brand_mark",
+      "type": "image",
+      "name": "Brand Mark",
+      "layout": {
+        "x": 100,
+        "y": 100,
+        "width": 60,
+        "height": 60,
+        "z_index": 2
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/a4751456550deecd.svg",
+        "alt_text": "Brand mark"
+      }
+    },
+    {
+      "id": "el_relay_002",
+      "type": "text",
+      "name": "Brand",
+      "layout": {
+        "x": 175,
+        "y": 100,
+        "width": 600,
+        "height": 65,
+        "z_index": 2
+      },
+      "styling": {
+        "content": "relay crm",
+        "font_family": "Geist",
+        "font_size": 37,
+        "font_weight": 600,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_003",
+      "type": "text",
+      "name": "Share Icon",
+      "layout": {
+        "x": 906,
+        "y": 96,
+        "width": 65,
+        "height": 65,
+        "z_index": 3
+      },
+      "styling": {
+        "content": "↥",
+        "font_family": "Geist",
+        "font_size": 35,
+        "font_weight": 400,
+        "text_align": "center",
+        "color": "#243D35",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "share",
+        "text": "Claire Dubois · claire@relaycrm.example"
+      }
+    },
+    {
+      "id": "el_relay_004",
+      "type": "text",
+      "name": "Full Name",
+      "layout": {
+        "x": 100,
+        "y": 270,
+        "width": 560,
+        "height": 230,
+        "z_index": 4
+      },
+      "styling": {
+        "content": "Claire\nDubois",
+        "font_family": "Geist",
+        "font_size": 101,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_005",
+      "type": "text",
+      "name": "Designation",
+      "layout": {
+        "x": 100,
+        "y": 535,
+        "width": 600,
+        "height": 50,
+        "z_index": 5
+      },
+      "styling": {
+        "content": "Senior Account Executive",
+        "font_family": "Geist",
+        "font_size": 28,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#6C8F81",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_006",
+      "type": "image",
+      "name": "Profile Picture",
+      "layout": {
+        "x": 710,
+        "y": 245,
+        "width": 270,
+        "height": 310,
+        "z_index": 6,
+        "border_radius": 22
+      },
+      "styling": {
+        "object_fit": "cover"
+      },
+      "asset": {
+        "source": "assets/d7af4187b7e62279.png",
+        "alt_text": "Profile Picture"
+      }
+    },
+    {
+      "id": "el_relay_007",
+      "type": "container",
+      "name": "Demo Panel",
+      "layout": {
+        "x": 100,
+        "y": 705,
+        "width": 880,
+        "height": 365,
+        "z_index": 7,
+        "border_radius": 22
+      },
+      "styling": {
+        "background_color": "#DFF3E8"
+      }
+    },
+    {
+      "id": "el_relay_008",
+      "type": "text",
+      "name": "Demo Heading",
+      "layout": {
+        "x": 140,
+        "y": 755,
+        "width": 540,
+        "height": 90,
+        "z_index": 8
+      },
+      "styling": {
+        "content": "See Relay in action.",
+        "font_family": "Geist",
+        "font_size": 46,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_009",
+      "type": "text",
+      "name": "Demo Description",
+      "layout": {
+        "x": 140,
+        "y": 855,
+        "width": 520,
+        "height": 85,
+        "z_index": 9
+      },
+      "styling": {
+        "content": "A 20-minute walkthrough,\ntailored to your team.",
+        "font_family": "Geist",
+        "font_size": 27,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#6C8F81",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_010",
+      "type": "button_group",
+      "name": "Book a demo",
+      "layout": {
+        "x": 140,
+        "y": 975,
+        "width": 265,
+        "height": 75,
+        "z_index": 10,
+        "border_radius": 12
+      },
+      "styling": {
+        "background_color": "#B82162",
+        "text_color": "#FFFFFF",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 500,
+        "label": "Book a demo"
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "mailto:claire@relaycrm.example?subject=Book%20a%20demo"
+      }
+    },
+    {
+      "id": "el_relay_011",
+      "type": "image",
+      "name": "Contact QR Code",
+      "layout": {
+        "x": 730,
+        "y": 755,
+        "width": 215,
+        "height": 215,
+        "z_index": 11,
+        "border_radius": 6
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/76a94d1a58e7c948.png",
+        "alt_text": "Contact QR Code"
+      }
+    },
+    {
+      "id": "el_relay_012",
+      "type": "text",
+      "name": "QR Caption",
+      "layout": {
+        "x": 720,
+        "y": 980,
+        "width": 235,
+        "height": 25,
+        "z_index": 12
+      },
+      "styling": {
+        "content": "SCAN TO CONNECT",
+        "font_family": "Geist Mono",
+        "font_size": 13,
+        "font_weight": 400,
+        "text_align": "center",
+        "color": "#6C8F81",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_013",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1240,
+        "width": 880,
+        "height": 2,
+        "z_index": 13,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#CCE6D9"
+      }
+    },
+    {
+      "id": "el_relay_014",
+      "type": "image",
+      "name": "mail icon",
+      "layout": {
+        "x": 105,
+        "y": 1269,
+        "width": 32,
+        "height": 32,
+        "z_index": 14,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/4e801c71c4fa3ca3.svg",
+        "alt_text": "mail icon"
+      }
+    },
+    {
+      "id": "el_relay_015",
+      "type": "text",
+      "name": "Contact mail",
+      "layout": {
+        "x": 165,
+        "y": 1266,
+        "width": 750,
+        "height": 48,
+        "z_index": 15
+      },
+      "styling": {
+        "content": "claire@relaycrm.example",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "mailto:claire@relaycrm.example"
+      }
+    },
+    {
+      "id": "el_relay_016",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1268,
+        "width": 35,
+        "height": 35,
+        "z_index": 16
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#6C8F81",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_017",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1335,
+        "width": 880,
+        "height": 2,
+        "z_index": 17,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#CCE6D9"
+      }
+    },
+    {
+      "id": "el_relay_018",
+      "type": "image",
+      "name": "phone icon",
+      "layout": {
+        "x": 105,
+        "y": 1364,
+        "width": 32,
+        "height": 32,
+        "z_index": 18,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/cf278d0356bab898.svg",
+        "alt_text": "phone icon"
+      }
+    },
+    {
+      "id": "el_relay_019",
+      "type": "text",
+      "name": "Contact phone",
+      "layout": {
+        "x": 165,
+        "y": 1361,
+        "width": 750,
+        "height": 48,
+        "z_index": 19
+      },
+      "styling": {
+        "content": "+33 1 00 00 01 42",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "tel:+33100000142"
+      }
+    },
+    {
+      "id": "el_relay_020",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1363,
+        "width": 35,
+        "height": 35,
+        "z_index": 20
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#6C8F81",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_021",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1430,
+        "width": 880,
+        "height": 2,
+        "z_index": 21,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#CCE6D9"
+      }
+    },
+    {
+      "id": "el_relay_022",
+      "type": "image",
+      "name": "globe icon",
+      "layout": {
+        "x": 105,
+        "y": 1459,
+        "width": 32,
+        "height": 32,
+        "z_index": 22,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/fe7fec2e923cee98.svg",
+        "alt_text": "globe icon"
+      }
+    },
+    {
+      "id": "el_relay_023",
+      "type": "text",
+      "name": "Contact globe",
+      "layout": {
+        "x": 165,
+        "y": 1456,
+        "width": 750,
+        "height": 48,
+        "z_index": 23
+      },
+      "styling": {
+        "content": "relaycrm.example",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://relaycrm.example"
+      }
+    },
+    {
+      "id": "el_relay_024",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1458,
+        "width": 35,
+        "height": 35,
+        "z_index": 24
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#6C8F81",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_relay_025",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1525,
+        "width": 880,
+        "height": 2,
+        "z_index": 25,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#CCE6D9"
+      }
+    },
+    {
+      "id": "el_relay_026",
+      "type": "text",
+      "name": "Social LinkedIn",
+      "layout": {
+        "x": 100,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 26
+      },
+      "styling": {
+        "content": "LinkedIn  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://www.linkedin.com/in/your-profile"
+      }
+    },
+    {
+      "id": "el_relay_027",
+      "type": "text",
+      "name": "Social Instagram",
+      "layout": {
+        "x": 437,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 27
+      },
+      "styling": {
+        "content": "Instagram  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://www.instagram.com/your-profile"
+      }
+    },
+    {
+      "id": "el_relay_028",
+      "type": "text",
+      "name": "Social Twitter/X",
+      "layout": {
+        "x": 774,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 28
+      },
+      "styling": {
+        "content": "Twitter/X  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#243D35",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://x.com/your_profile"
+      }
+    },
+    {
+      "id": "el_relay_029",
+      "type": "button_group",
+      "name": "Save my contact",
+      "layout": {
+        "x": 100,
+        "y": 1710,
+        "width": 880,
+        "height": 115,
+        "z_index": 29,
+        "border_radius": 12
+      },
+      "styling": {
+        "background_color": "#B82162",
+        "text_color": "#FFFFFF",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 500,
+        "label": "Save my contact"
+      },
+      "interaction": {
+        "type": "vcard_download",
+        "target_url": "assets/relay-contact.vcf"
+      }
+    },
+    {
+      "id": "el_relay_030",
+      "type": "image",
+      "name": "download icon",
+      "layout": {
+        "x": 905,
+        "y": 1751,
+        "width": 35,
+        "height": 35,
+        "z_index": 30,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/473f8da2168854ee.svg",
+        "alt_text": "download icon"
+      }
+    }
+  ]
+}

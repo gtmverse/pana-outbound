@@ -1,0 +1,4 @@
+release: python3 manage.py migrate
+web: gunicorn --bind 0.0.0.0:$PORT --workers 4 --timeout 300 project.wsgi:application
+worker: celery -A project worker --loglevel=INFO --concurrency=2
+

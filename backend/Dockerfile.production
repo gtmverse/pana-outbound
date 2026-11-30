@@ -1,0 +1,75 @@
+# Build context MUST be the repository root (not backend/), so frontend/ is available.
+# Render: dockerContext: .  |  Railway: do not set Root Directory to backend/ only.
+
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    libpq-dev \
+    postgresql-client \
+    bash \
+    curl \
+    ca-certificates \
+    gnupg \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node.js + pnpm for React Email render bridge (workspace_invite, OTP, etc.)
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y nodejs \
+    && corepack enable \
+    && corepack prepare pnpm@10.20.0 --activate \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY backend/requirements.txt /app/
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir whitenoise
+
+COPY frontend/package.json frontend/pnpm-lock.yaml /app/frontend/
+WORKDIR /app/frontend
+# Render sets NODE_ENV=production during build; email tooling is in devDependencies.
+RUN NODE_ENV=development pnpm install --frozen-lockfile
+
+COPY frontend/emails /app/frontend/emails
+COPY frontend/scripts /app/frontend/scripts
+COPY frontend/tsconfig.json /app/frontend/tsconfig.json
+
+# Pre-bundle React Email render bridge — tsx cold start exceeds 30s on starter instances.
+RUN pnpm dlx esbuild@0.25.12 scripts/render-email.ts \
+        --bundle --platform=node \
+        --outfile=scripts/render-email.bundle.cjs \
+        --format=cjs \
+    && node scripts/render-email.bundle.cjs welcome '{"name":"Build"}' \
+        | python3 -c "import json,sys; json.load(sys.stdin)"
+
+WORKDIR /app
+COPY backend/ /app/
+
+ENV FRONTEND_DIR=/app/frontend
+
+RUN chmod +x scripts/*.sh 2>/dev/null || true
+RUN mkdir -p /app/geoip /app/staticfiles /app/media
+
+# Bake static assets into the image so container start only runs Gunicorn.
+# API_BASE_URL / APP_DOMAIN are build-only placeholders — production.py validates
+# them at import time; runtime values come from Render/Railway env.
+RUN DJANGO_SETTINGS_MODULE=project.settings.production \
+    DJANGO_SECRET_KEY=build-only-not-used-in-production \
+    FERNET_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" \
+    REDIS_URL=redis://127.0.0.1:6379/0 \
+    DATABASE_URL=sqlite:////tmp/build.db \
+    API_BASE_URL=https://eventsapi.pana.space \
+    APP_DOMAIN=https://events.pana.space \
+    python manage.py collectstatic --noinput
+
+# GeoIP is downloaded at container start (start.sh) using runtime env vars only.
+# Do not bake MaxMind creds into the image — Render injects env vars as build args
+# and they appear in deploy logs.
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD python -c "import os,requests; requests.get('http://localhost:%s/health/' % os.environ.get('PORT', '8000'), timeout=5)" || exit 1
+
+CMD ["bash", "scripts/start.sh"]

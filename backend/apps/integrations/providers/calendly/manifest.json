@@ -1,0 +1,17 @@
+{
+  "key": "calendly",
+  "name": "Calendly",
+  "category": "scheduling",
+  "logo_url": "/integrations/calendly.svg",
+  "auth_type": "oauth2",
+  "tier": 4,
+  "cardinality": "one_per_workspace",
+  "capabilities": ["scheduling", "receive_webhooks", "create_bookings"],
+  "config_schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "oauth": {
+    "scopes": ["default"]
+  }
+}

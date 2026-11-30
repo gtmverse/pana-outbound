@@ -1,0 +1,625 @@
+{
+ "canvas": {
+  "dimensions": {
+   "width": 1080,
+   "height": 2664,
+   "unit": "px",
+   "orientation": "portrait"
+  },
+  "background": {
+   "type": "solid",
+   "color": "#FFFFFF"
+  }
+ },
+ "brand_theme": {
+  "palette": {
+   "background_primary": "#FFFFFF",
+   "card_surface": "#FFFFFF",
+   "primary_accent": "#312E81",
+   "secondary_accent": "#312E81",
+   "text_primary": "#5D6481",
+   "text_secondary": "#4B5563",
+   "divider": "#E5E5E5"
+  },
+  "typography": {
+   "font_family_heading": "Geist, sans-serif",
+   "font_family_body": "Geist, Arial, sans-serif",
+   "font_family_mono": "Geist Mono, monospace"
+  }
+ },
+ "source_template": "template-15",
+ "layers": [
+  {
+   "id": "el_template-15_001",
+   "type": "container",
+   "name": "Card Surface",
+   "layout": {
+    "x": 40,
+    "y": 40,
+    "width": 1000,
+    "height": 2584,
+    "border_radius": 42,
+    "z_index": 1
+   },
+   "styling": {
+    "background_color": "#FFFFFF"
+   }
+  },
+  {
+   "id": "el_template-15_002",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 43,
+    "y": 43,
+    "width": 995,
+    "height": 658,
+    "z_index": 2
+   },
+   "styling": {
+    "background_color": "linear-gradient(120deg, rgb(49, 46, 129) 0%, rgb(30, 27, 75) 100%)"
+   }
+  },
+  {
+   "id": "el_template-15_003",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 43,
+    "y": 43,
+    "width": 995,
+    "height": 658,
+    "z_index": 3
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20width%3D%22378%22%20height%3D%22250%22%20class%3D%22absolute%20inset-0%20pointer-events-none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%230F172A%22%20style%3D%22color%3A%20rgb(15%2C%2023%2C%2042)%3B%22%3E%3Cdefs%3E%3Cpattern%20id%3D%22t15-banner-dots%22%20x%3D%220%22%20y%3D%220%22%20width%3D%2212%22%20height%3D%2212%22%20patternUnits%3D%22userSpaceOnUse%22%3E%3Ccircle%20cx%3D%222%22%20cy%3D%222%22%20r%3D%220.8%22%20fill%3D%22white%22%20opacity%3D%220.25%22%3E%3C%2Fcircle%3E%3C%2Fpattern%3E%3C%2Fdefs%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22url(%23t15-banner-dots)%22%3E%3C%2Frect%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_004",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 95,
+    "y": 543,
+    "width": 316,
+    "height": 316,
+    "border_radius": 158,
+    "z_index": 4
+   },
+   "styling": {
+    "background_color": "#FFFFFF"
+   }
+  },
+  {
+   "id": "el_template-15_005",
+   "type": "container",
+   "name": "Outline",
+   "layout": {
+    "x": 95,
+    "y": 543,
+    "width": 316,
+    "height": 316,
+    "border_radius": 158,
+    "z_index": 5
+   },
+   "styling": {
+    "background_color": "transparent",
+    "border_color": "#FFFFFF",
+    "border_width": 8
+   }
+  },
+  {
+   "id": "el_template-15_006",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 106,
+    "y": 553,
+    "width": 295,
+    "height": 295,
+    "border_radius": 148,
+    "z_index": 6
+   },
+   "styling": {
+    "background_color": "#F0FDFA"
+   }
+  },
+  {
+   "id": "el_template-15_007",
+   "type": "image",
+   "name": "Profile Picture",
+   "layout": {
+    "x": 106,
+    "y": 553,
+    "width": 295,
+    "height": 295,
+    "border_radius": 148,
+    "z_index": 7
+   },
+   "styling": {
+    "object_fit": "cover"
+   },
+   "asset": {
+    "source": "",
+    "alt_text": "Profile picture"
+   }
+  },
+  {
+   "id": "el_template-15_008",
+   "type": "text",
+   "name": "Full Name",
+   "layout": {
+    "x": 106,
+    "y": 882,
+    "width": 495,
+    "height": 83,
+    "z_index": 8
+   },
+   "styling": {
+    "content": "Alex Rivera",
+    "font_family": "Geist",
+    "font_size": 68,
+    "font_weight": 700,
+    "text_align": "left",
+    "color": "#1E1B4B",
+    "line_height": 1.25,
+    "letter_spacing": -1.7
+   }
+  },
+  {
+   "id": "el_template-15_009",
+   "type": "text",
+   "name": "Designation and Company",
+   "layout": {
+    "x": 106,
+    "y": 983,
+    "width": 495,
+    "height": 115,
+    "z_index": 9
+   },
+   "styling": {
+    "content": "Senior Product Designer at Mathiverse Corp",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "center",
+    "color": "#4B5563",
+    "line_height": 1.5
+   }
+  },
+  {
+   "id": "el_template-15_010",
+   "type": "text",
+   "name": "Bio",
+   "layout": {
+    "x": 106,
+    "y": 1115,
+    "width": 495,
+    "height": 102,
+    "z_index": 10
+   },
+   "styling": {
+    "content": "Helping teams turn strategy into results at every event.",
+    "font_family": "Geist",
+    "font_size": 37,
+    "font_weight": 400,
+    "text_align": "center",
+    "color": "#4B5563",
+    "line_height": 1.45
+   }
+  },
+  {
+   "id": "el_template-15_011",
+   "type": "image",
+   "name": "Contact QR Code",
+   "layout": {
+    "x": 637,
+    "y": 879,
+    "width": 337,
+    "height": 337,
+    "z_index": 11
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "qr",
+    "alt_text": "Contact QR Code"
+   }
+  },
+  {
+   "id": "el_template-15_012",
+   "type": "button_group",
+   "name": "Save my contact",
+   "layout": {
+    "x": 106,
+    "y": 1274,
+    "width": 868,
+    "height": 137,
+    "border_radius": 69,
+    "z_index": 12
+   },
+   "styling": {
+    "background_color": "#312E81",
+    "text_color": "#FFFFFF",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 600,
+    "label": "Save Contact",
+    "text_align": "left",
+    "padding_left": 302
+   },
+   "interaction": {
+    "type": "vcard_download"
+   }
+  },
+  {
+   "id": "el_template-15_013",
+   "type": "image",
+   "name": "phone icon",
+   "layout": {
+    "x": 122,
+    "y": 1490,
+    "width": 53,
+    "height": 53,
+    "z_index": 13
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%235D6481%22%20fill%3D%22%235D6481%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%20512%20512%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%235D6481%22%20style%3D%22color%3A%20rgb(93%2C%20100%2C%20129)%3B%22%3E%3Cpath%20d%3D%22M164.9%2024.6c-7.7-18.6-28-28.5-47.4-23.2l-88%2024C12.1%2030.2%200%2046%200%2064C0%20311.4%20200.6%20512%20448%20512c18%200%2033.8-12.1%2038.6-29.5l24-88c5.3-19.4-4.6-39.7-23.2-47.4l-96-40c-16.3-6.8-35.2-2.1-46.3%2011.6L304.7%20368C234.3%20334.7%20177.3%20277.7%20144%20207.3L193.3%20167c13.7-11.2%2018.4-30%2011.6-46.3l-40-96z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_014",
+   "type": "text",
+   "name": "Contact phone",
+   "layout": {
+    "x": 253,
+    "y": 1479,
+    "width": 727,
+    "height": 51,
+    "z_index": 14
+   },
+   "styling": {
+    "content": "+1 (415) 555-0123",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "left",
+    "color": "#5D6481",
+    "line_height": 1.44
+   }
+  },
+  {
+   "id": "el_template-15_015",
+   "type": "image",
+   "name": "mail icon",
+   "layout": {
+    "x": 122,
+    "y": 1627,
+    "width": 53,
+    "height": 53,
+    "z_index": 15
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%235D6481%22%20fill%3D%22%235D6481%22%20stroke-width%3D%220%22%20role%3D%22img%22%20viewBox%3D%220%200%2024%2024%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%235D6481%22%20style%3D%22color%3A%20rgb(93%2C%20100%2C%20129)%3B%22%3E%3Cpath%20d%3D%22M24%205.457v13.909c0%20.904-.732%201.636-1.636%201.636h-3.819V11.73L12%2016.64l-6.545-4.91v9.273H1.636A1.636%201.636%200%200%201%200%2019.366V5.457c0-2.023%202.309-3.178%203.927-1.964L5.455%204.64%2012%209.548l6.545-4.91%201.528-1.145C21.69%202.28%2024%203.434%2024%205.457z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_016",
+   "type": "text",
+   "name": "Contact mail",
+   "layout": {
+    "x": 253,
+    "y": 1616,
+    "width": 727,
+    "height": 51,
+    "z_index": 16
+   },
+   "styling": {
+    "content": "alex@mathiverse.com",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "left",
+    "color": "#5D6481",
+    "line_height": 1.44
+   }
+  },
+  {
+   "id": "el_template-15_017",
+   "type": "image",
+   "name": "globe icon",
+   "layout": {
+    "x": 122,
+    "y": 1764,
+    "width": 53,
+    "height": 53,
+    "z_index": 17
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%235D6481%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20class%3D%22lucide%20lucide-globe%20h-5%20w-5%22%20aria-hidden%3D%22true%22%20color%3D%22%235D6481%22%20style%3D%22color%3A%20rgb(93%2C%20100%2C%20129)%3B%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%3E%3C%2Fcircle%3E%3Cpath%20d%3D%22M12%202a14.5%2014.5%200%200%200%200%2020%2014.5%2014.5%200%200%200%200-20%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M2%2012h20%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_018",
+   "type": "text",
+   "name": "Contact globe",
+   "layout": {
+    "x": 253,
+    "y": 1753,
+    "width": 727,
+    "height": 51,
+    "z_index": 18
+   },
+   "styling": {
+    "content": "mathiverse.com",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "left",
+    "color": "#5D6481",
+    "line_height": 1.44
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://mathiverse.com"
+   }
+  },
+  {
+   "id": "el_template-15_019",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 122,
+    "y": 1901,
+    "width": 53,
+    "height": 53,
+    "z_index": 19
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%235D6481%22%20fill%3D%22%235D6481%22%20stroke-width%3D%220%22%20role%3D%22img%22%20viewBox%3D%220%200%2024%2024%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%235D6481%22%20style%3D%22color%3A%20rgb(93%2C%20100%2C%20129)%3B%22%3E%3Cpath%20d%3D%22M19.527%204.799c1.212%202.608.937%205.678-.405%208.173-1.101%202.047-2.744%203.74-4.098%205.614-.619.858-1.244%201.75-1.669%202.727-.141.325-.263.658-.383.992-.121.333-.224.673-.34%201.008-.109.314-.236.684-.627.687h-.007c-.466-.001-.579-.53-.695-.887-.284-.874-.581-1.713-1.019-2.525-.51-.944-1.145-1.817-1.79-2.671L19.527%204.799zM8.545%207.705l-3.959%204.707c.724%201.54%201.821%202.863%202.871%204.18.247.31.494.622.737.936l4.984-5.925-.029.01c-1.741.601-3.691-.291-4.392-1.987a3.377%203.377%200%200%201-.209-.716c-.063-.437-.077-.761-.004-1.198l.001-.007zM5.492%203.149l-.003.004c-1.947%202.466-2.281%205.88-1.117%208.77l4.785-5.689-.058-.05-3.607-3.035zM14.661.436l-3.838%204.563a.295.295%200%200%201%20.027-.01c1.6-.551%203.403.15%204.22%201.626.176.319.323.683.377%201.045.068.446.085.773.012%201.22l-.003.016%203.836-4.561A8.382%208.382%200%200%200%2014.67.439l-.009-.003zM9.466%205.868L14.162.285l-.047-.012A8.31%208.31%200%200%200%2011.986%200a8.439%208.439%200%200%200-6.169%202.766l-.016.018%203.665%203.084z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_020",
+   "type": "text",
+   "name": "Location",
+   "layout": {
+    "x": 253,
+    "y": 1890,
+    "width": 727,
+    "height": 51,
+    "z_index": 20
+   },
+   "styling": {
+    "content": "San Francisco, CA",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "left",
+    "color": "#5D6481",
+    "line_height": 1.44
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://www.google.com/maps/search/?api=1&query=San%20Francisco%2C%20CA"
+   }
+  },
+  {
+   "id": "el_template-15_021",
+   "type": "image",
+   "name": "pin icon",
+   "layout": {
+    "x": 122,
+    "y": 2037,
+    "width": 53,
+    "height": 53,
+    "z_index": 21
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%235D6481%22%20fill%3D%22%235D6481%22%20stroke-width%3D%220%22%20role%3D%22img%22%20viewBox%3D%220%200%2024%2024%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%235D6481%22%20style%3D%22color%3A%20rgb(93%2C%20100%2C%20129)%3B%22%3E%3Cpath%20d%3D%22M19.527%204.799c1.212%202.608.937%205.678-.405%208.173-1.101%202.047-2.744%203.74-4.098%205.614-.619.858-1.244%201.75-1.669%202.727-.141.325-.263.658-.383.992-.121.333-.224.673-.34%201.008-.109.314-.236.684-.627.687h-.007c-.466-.001-.579-.53-.695-.887-.284-.874-.581-1.713-1.019-2.525-.51-.944-1.145-1.817-1.79-2.671L19.527%204.799zM8.545%207.705l-3.959%204.707c.724%201.54%201.821%202.863%202.871%204.18.247.31.494.622.737.936l4.984-5.925-.029.01c-1.741.601-3.691-.291-4.392-1.987a3.377%203.377%200%200%201-.209-.716c-.063-.437-.077-.761-.004-1.198l.001-.007zM5.492%203.149l-.003.004c-1.947%202.466-2.281%205.88-1.117%208.77l4.785-5.689-.058-.05-3.607-3.035zM14.661.436l-3.838%204.563a.295.295%200%200%201%20.027-.01c1.6-.551%203.403.15%204.22%201.626.176.319.323.683.377%201.045.068.446.085.773.012%201.22l-.003.016%203.836-4.561A8.382%208.382%200%200%200%2014.67.439l-.009-.003zM9.466%205.868L14.162.285l-.047-.012A8.31%208.31%200%200%200%2011.986%200a8.439%208.439%200%200%200-6.169%202.766l-.016.018%203.665%203.084z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_022",
+   "type": "text",
+   "name": "Contact address",
+   "layout": {
+    "x": 253,
+    "y": 2027,
+    "width": 727,
+    "height": 51,
+    "z_index": 22
+   },
+   "styling": {
+    "content": "123 Innovation Drive, San Francisco",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "left",
+    "color": "#5D6481",
+    "line_height": 1.44
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://www.google.com/maps/search/?api=1&query=123%20Innovation%20Drive%2C%20San%20Francisco"
+   }
+  },
+  {
+   "id": "el_template-15_023",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 122,
+    "y": 2174,
+    "width": 53,
+    "height": 53,
+    "z_index": 23
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%235D6481%22%20fill%3D%22%235D6481%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%20448%20512%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%235D6481%22%20style%3D%22color%3A%20rgb(93%2C%20100%2C%20129)%3B%22%3E%3Cpath%20d%3D%22M100.28%20448H7.4V148.9h92.88zM53.79%20108.1C24.09%20108.1%200%2083.5%200%2053.8a53.79%2053.79%200%200%201%20107.58%200c0%2029.7-24.1%2054.3-53.79%2054.3zM447.9%20448h-92.68V302.4c0-34.7-.7-79.2-48.29-79.2-48.29%200-55.69%2037.7-55.69%2076.7V448h-92.78V148.9h89.08v40.8h1.3c12.4-23.5%2042.69-48.3%2087.88-48.3%2094%200%20111.28%2061.9%20111.28%20142.3V448z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_024",
+   "type": "text",
+   "name": "Social linkedin",
+   "layout": {
+    "x": 253,
+    "y": 2164,
+    "width": 727,
+    "height": 51,
+    "z_index": 24
+   },
+   "styling": {
+    "content": "https://linkedin.com/in/alex",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "left",
+    "color": "#5D6481",
+    "line_height": 1.44
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://linkedin.com/in/alex"
+   }
+  },
+  {
+   "id": "el_template-15_025",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 122,
+    "y": 2311,
+    "width": 53,
+    "height": 53,
+    "z_index": 25
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%235D6481%22%20fill%3D%22%235D6481%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%20448%20512%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%235D6481%22%20style%3D%22color%3A%20rgb(93%2C%20100%2C%20129)%3B%22%3E%3Cpath%20d%3D%22M224.1%20141c-63.6%200-114.9%2051.3-114.9%20114.9s51.3%20114.9%20114.9%20114.9S339%20319.5%20339%20255.9%20287.7%20141%20224.1%20141zm0%20189.6c-41.1%200-74.7-33.5-74.7-74.7s33.5-74.7%2074.7-74.7%2074.7%2033.5%2074.7%2074.7-33.6%2074.7-74.7%2074.7zm146.4-194.3c0%2014.9-12%2026.8-26.8%2026.8-14.9%200-26.8-12-26.8-26.8s12-26.8%2026.8-26.8%2026.8%2012%2026.8%2026.8zm76.1%2027.2c-1.7-35.9-9.9-67.7-36.2-93.9-26.2-26.2-58-34.4-93.9-36.2-37-2.1-147.9-2.1-184.9%200-35.8%201.7-67.6%209.9-93.9%2036.1s-34.4%2058-36.2%2093.9c-2.1%2037-2.1%20147.9%200%20184.9%201.7%2035.9%209.9%2067.7%2036.2%2093.9s58%2034.4%2093.9%2036.2c37%202.1%20147.9%202.1%20184.9%200%2035.9-1.7%2067.7-9.9%2093.9-36.2%2026.2-26.2%2034.4-58%2036.2-93.9%202.1-37%202.1-147.8%200-184.8zM398.8%20388c-7.8%2019.6-22.9%2034.7-42.6%2042.6-29.5%2011.7-99.5%209-132.1%209s-102.7%202.6-132.1-9c-19.6-7.8-34.7-22.9-42.6-42.6-11.7-29.5-9-99.5-9-132.1s-2.6-102.7%209-132.1c7.8-19.6%2022.9-34.7%2042.6-42.6%2029.5-11.7%2099.5-9%20132.1-9s102.7-2.6%20132.1%209c19.6%207.8%2034.7%2022.9%2042.6%2042.6%2011.7%2029.5%209%2099.5%209%20132.1s2.7%20102.7-9%20132.1z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_026",
+   "type": "text",
+   "name": "Social instagram",
+   "layout": {
+    "x": 253,
+    "y": 2301,
+    "width": 727,
+    "height": 51,
+    "z_index": 26
+   },
+   "styling": {
+    "content": "https://instagram.com/alex",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "left",
+    "color": "#5D6481",
+    "line_height": 1.44
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://instagram.com/alex"
+   }
+  },
+  {
+   "id": "el_template-15_027",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 122,
+    "y": 2448,
+    "width": 53,
+    "height": 53,
+    "z_index": 27
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%235D6481%22%20fill%3D%22%235D6481%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%20512%20512%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%235D6481%22%20style%3D%22color%3A%20rgb(93%2C%20100%2C%20129)%3B%22%3E%3Cpath%20d%3D%22M389.2%2048h70.6L305.6%20224.2%20487%20464H345L233.7%20318.6%20106.5%20464H35.8L200.7%20275.5%2026.8%2048H172.4L272.9%20180.9%20389.2%2048zM364.4%20421.8h39.1L151.1%2088h-42L364.4%20421.8z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-15_028",
+   "type": "text",
+   "name": "Social twitter",
+   "layout": {
+    "x": 253,
+    "y": 2437,
+    "width": 727,
+    "height": 51,
+    "z_index": 28
+   },
+   "styling": {
+    "content": "https://x.com/alex",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 500,
+    "text_align": "left",
+    "color": "#5D6481",
+    "line_height": 1.44
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://x.com/alex"
+   }
+  },
+  {
+   "id": "el_template-15_brand_mark",
+   "type": "image",
+   "name": "Brand Mark",
+   "layout": {
+    "x": 707,
+    "y": 574,
+    "width": 262,
+    "height": 84,
+    "z_index": 29
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "/images/pana-space-logo.svg",
+    "alt_text": "Company logo"
+   }
+  }
+ ]
+}

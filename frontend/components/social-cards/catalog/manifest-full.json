@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "total": 110,
+  "sections": {
+    "A": ["CardCanvas1080", "CardCanvasLink", "CardCanvasStory", "FramePhotoHero", "FrameCinematicDark", "FrameLightClean", "FrameSoftPink", "FrameDarkGradient"],
+    "B": ["BgPhotoFullBleed", "BgGradientBottomDark", "BgGradientTopWhite", "BgWarmOverlay", "BgBokehOrbs", "BgWavePattern", "BgDotGridLight", "BgRadialAccent", "BgSplitDiagonal", "BgLightStreak", "BgAuroraGradient", "BgMeshGradient", "BgSolidColor", "BgNoiseTexture"],
+    "C": ["BrandRowDark", "BrandRowLight", "LogoMarkGradient", "LogoMarkSolid", "EyebrowText", "EventNameHero", "DecorBadgeCorner", "SponsorRowFooter"],
+    "D": ["HeadlineHeroDark", "HeadlineHeroLight", "HeadlineXL", "HeadlineLG", "HeadlineAccent", "SubheadDark", "SubheadLight", "BodyText", "QuoteLarge", "FooterNote", "MetaLabel", "TaglinePill", "CaptionText", "SessionTypeBadge"],
+    "E": ["CtaBottomLeft", "CtaBottomCenter", "CtaBottomRight", "CtaGhost", "CtaGradient", "CtaUrgentOrange", "CtaWithArrow", "CtaPrimary", "CtaSecondary", "CtaFloating"],
+    "F": ["MetaRowCalendar", "MetaRowLocation", "MetaRowStack", "MetaRowTime", "MetaRowDivider", "IconCalendar", "IconLocation", "IconClock", "IconUsers", "IconQuote"],
+    "G": ["HeadshotHero", "AvatarWithRing", "AvatarCircleMD", "AvatarCircleSM", "SpeakerNameTitle", "SpeakerRowHorizontal", "SpeakerGrid2x2", "SpeakerGrid3x3", "VenuePinGraphic", "PhotoStrip", "ImageFrame", "VideoThumbnail", "MapEmbed"],
+    "H": ["CountdownRing", "CountdownBoxRow", "CountdownUnitLabel", "UrgencyBadge", "StatPill", "StatPillRow", "StatLine", "StatNumber", "PrizeHighlightBlock", "ProgressBar", "CountdownNumberHuge", "CountdownLabel"],
+    "I": ["BulletCheckList", "BulletCheckItem", "AgendaTimeline", "AgendaDayRow", "NumberBadge", "FaqList", "FaqAccordionRow", "SponsorLogoGrid", "SponsorLogoCell", "VenueAddressBlock", "TicketTierCard", "WorkshopCard", "PanelCard", "ContentDivider"],
+    "J": ["AccentDivider", "DecorCornerGlow", "DecorGiftBox3D", "DiagonalLineSet", "WarmTintOverlay", "ConfettiOverlay"],
+    "K": ["DateFormatter"]
+  }
+}

@@ -1,0 +1,10 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Williams;Noah;;;
+FN:Noah Williams
+ORG:Northbridge University
+TITLE:Computer Science Undergraduate
+EMAIL:noah@student.example
+TEL:+447700900142
+URL:https://noahwilliams.example
+END:VCARD

@@ -1,0 +1,20 @@
+{
+  "key": "pipedrive",
+  "name": "Pipedrive",
+  "category": "crm",
+  "logo_url": "/integrations/pipedrive.svg",
+  "auth_type": "oauth2",
+  "tier": 3,
+  "cardinality": "one_per_workspace",
+  "capabilities": ["sync_contacts", "push_leads", "receive_webhooks"],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "pipedrive_company_domain": { "type": "string" },
+      "field_mapping": { "type": "object" }
+    }
+  },
+  "oauth": {
+    "scopes": ["base", "deals:read", "persons:read", "persons:write"]
+  }
+}

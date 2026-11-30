@@ -1,0 +1,854 @@
+{
+  "canvas": {
+    "dimensions": {
+      "width": 1080,
+      "height": 1920,
+      "unit": "px",
+      "orientation": "portrait",
+      "aspect_ratio": "9:16"
+    },
+    "grid_and_guides": {
+      "safe_area": {
+        "top": 80,
+        "bottom": 80,
+        "left": 80,
+        "right": 80
+      },
+      "columns": 12,
+      "gutter": 24
+    },
+    "background": {
+      "type": "solid",
+      "color": "#EDDFE2"
+    }
+  },
+  "brand_theme": {
+    "palette": {
+      "background_primary": "#EDDFE2",
+      "card_surface": "#FFF9F8",
+      "primary_accent": "#292529",
+      "secondary_accent": "#292529",
+      "text_primary": "#292529",
+      "text_secondary": "#8A7880",
+      "divider": "#E8DDE0"
+    },
+    "typography": {
+      "font_family_heading": "Geist, sans-serif",
+      "font_family_body": "Geist, Arial, sans-serif",
+      "font_family_mono": "Geist Mono, monospace"
+    }
+  },
+  "layers": [
+    {
+      "id": "el_maya_001",
+      "type": "container",
+      "name": "Card Surface",
+      "layout": {
+        "x": 40,
+        "y": 40,
+        "width": 1000,
+        "height": 1840,
+        "z_index": 1,
+        "border_radius": 44
+      },
+      "styling": {
+        "background_color": "#FFF9F8"
+      }
+    },
+    {
+      "id": "el_maya_002",
+      "type": "text",
+      "name": "Brand",
+      "layout": {
+        "x": 100,
+        "y": 100,
+        "width": 700,
+        "height": 65,
+        "z_index": 2
+      },
+      "styling": {
+        "content": "mb.  maya brooks",
+        "font_family": "Geist",
+        "font_size": 37,
+        "font_weight": 600,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_003",
+      "type": "text",
+      "name": "Share Icon",
+      "layout": {
+        "x": 906,
+        "y": 96,
+        "width": 65,
+        "height": 65,
+        "z_index": 3
+      },
+      "styling": {
+        "content": "↥",
+        "font_family": "Geist",
+        "font_size": 35,
+        "font_weight": 400,
+        "text_align": "center",
+        "color": "#292529",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "share",
+        "text": "Maya Brooks · hello@mayabrooks.example"
+      }
+    },
+    {
+      "id": "el_maya_004",
+      "type": "text",
+      "name": "Eyebrow",
+      "layout": {
+        "x": 100,
+        "y": 220,
+        "width": 880,
+        "height": 35,
+        "z_index": 4
+      },
+      "styling": {
+        "content": "INDEPENDENT DESIGNER / BRISTOL",
+        "font_family": "Geist Mono",
+        "font_size": 17,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7880",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_005",
+      "type": "image",
+      "name": "Profile Picture",
+      "layout": {
+        "x": 110,
+        "y": 300,
+        "width": 345,
+        "height": 380,
+        "z_index": 5,
+        "border_radius": 100,
+        "rotation_deg": -5
+      },
+      "styling": {
+        "object_fit": "cover"
+      },
+      "asset": {
+        "source": "assets/2598ffe7e2632f73.png",
+        "alt_text": "Profile Picture"
+      }
+    },
+    {
+      "id": "el_maya_006",
+      "type": "container",
+      "name": "Portrait Note",
+      "layout": {
+        "x": 100,
+        "y": 585,
+        "width": 330,
+        "height": 95,
+        "z_index": 6,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#FFF9F8"
+      }
+    },
+    {
+      "id": "el_maya_007",
+      "type": "text",
+      "name": "Portrait Note Text",
+      "layout": {
+        "x": 120,
+        "y": 600,
+        "width": 300,
+        "height": 75,
+        "z_index": 7
+      },
+      "styling": {
+        "content": "A little strategy.\nA lot of personality.",
+        "font_family": "Newsreader",
+        "font_size": 30,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#76505F",
+        "line_height": 1.15,
+        "font_style": "italic"
+      }
+    },
+    {
+      "id": "el_maya_008",
+      "type": "text",
+      "name": "Full Name",
+      "layout": {
+        "x": 500,
+        "y": 300,
+        "width": 480,
+        "height": 220,
+        "z_index": 8
+      },
+      "styling": {
+        "content": "Maya\nBrooks.",
+        "font_family": "Newsreader",
+        "font_size": 96,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_009",
+      "type": "text",
+      "name": "Designation",
+      "layout": {
+        "x": 500,
+        "y": 555,
+        "width": 480,
+        "height": 90,
+        "z_index": 9
+      },
+      "styling": {
+        "content": "Freelance Brand &\nWeb Designer",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_010",
+      "type": "text",
+      "name": "Location",
+      "layout": {
+        "x": 500,
+        "y": 655,
+        "width": 480,
+        "height": 40,
+        "z_index": 10
+      },
+      "styling": {
+        "content": "Working worldwide",
+        "font_family": "Geist",
+        "font_size": 24,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7880",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_011",
+      "type": "button_group",
+      "name": "Available for projects",
+      "layout": {
+        "x": 660,
+        "y": 740,
+        "width": 320,
+        "height": 55,
+        "z_index": 11,
+        "border_radius": 12
+      },
+      "styling": {
+        "background_color": "#F6E3E6",
+        "text_color": "#8A7880",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 500,
+        "label": "Available for projects"
+      }
+    },
+    {
+      "id": "el_maya_012",
+      "type": "container",
+      "name": "Portfolio Divider",
+      "layout": {
+        "x": 100,
+        "y": 850,
+        "width": 880,
+        "height": 2,
+        "z_index": 12,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#E8DDE0"
+      }
+    },
+    {
+      "id": "el_maya_013",
+      "type": "container",
+      "name": "Project Postcard",
+      "layout": {
+        "x": 100,
+        "y": 925,
+        "width": 170,
+        "height": 215,
+        "z_index": 13,
+        "border_radius": 5
+      },
+      "styling": {
+        "background_color": "#E6EFCC"
+      }
+    },
+    {
+      "id": "el_maya_014",
+      "type": "text",
+      "name": "Project Title",
+      "layout": {
+        "x": 115,
+        "y": 945,
+        "width": 150,
+        "height": 25,
+        "z_index": 14
+      },
+      "styling": {
+        "content": "FIELDNOTES",
+        "font_family": "Geist",
+        "font_size": 14,
+        "font_weight": 600,
+        "text_align": "left",
+        "color": "#37482B",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_015",
+      "type": "text",
+      "name": "Project Graphic",
+      "layout": {
+        "x": 120,
+        "y": 990,
+        "width": 130,
+        "height": 110,
+        "z_index": 15
+      },
+      "styling": {
+        "content": "✳",
+        "font_family": "Geist",
+        "font_size": 95,
+        "font_weight": 400,
+        "text_align": "center",
+        "color": "#37482B",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_016",
+      "type": "text",
+      "name": "Project Caption",
+      "layout": {
+        "x": 110,
+        "y": 1110,
+        "width": 155,
+        "height": 25,
+        "z_index": 16
+      },
+      "styling": {
+        "content": "Brand identity / 2026",
+        "font_family": "Geist Mono",
+        "font_size": 10,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#37482B",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_017",
+      "type": "text",
+      "name": "Portfolio Eyebrow",
+      "layout": {
+        "x": 300,
+        "y": 910,
+        "width": 420,
+        "height": 30,
+        "z_index": 17
+      },
+      "styling": {
+        "content": "A PEEK INSIDE MY PRACTICE",
+        "font_family": "Geist Mono",
+        "font_size": 13,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7880",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_018",
+      "type": "text",
+      "name": "Portfolio Heading",
+      "layout": {
+        "x": 300,
+        "y": 955,
+        "width": 420,
+        "height": 110,
+        "z_index": 18
+      },
+      "styling": {
+        "content": "Thoughtful brands.\nDistinctive websites.",
+        "font_family": "Newsreader",
+        "font_size": 39,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_019",
+      "type": "button_group",
+      "name": "Explore my portfolio",
+      "layout": {
+        "x": 300,
+        "y": 1090,
+        "width": 330,
+        "height": 70,
+        "z_index": 19,
+        "border_radius": 12
+      },
+      "styling": {
+        "background_color": "#292529",
+        "text_color": "#FFFFFF",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 500,
+        "label": "Explore my portfolio"
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "maya-brooks-portfolio.html"
+      }
+    },
+    {
+      "id": "el_maya_020",
+      "type": "image",
+      "name": "Contact QR Code",
+      "layout": {
+        "x": 760,
+        "y": 930,
+        "width": 220,
+        "height": 220,
+        "z_index": 20,
+        "border_radius": 6
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/0450c1d3e8ac70a8.png",
+        "alt_text": "Contact QR Code"
+      }
+    },
+    {
+      "id": "el_maya_021",
+      "type": "text",
+      "name": "QR Caption",
+      "layout": {
+        "x": 750,
+        "y": 1160,
+        "width": 240,
+        "height": 25,
+        "z_index": 21
+      },
+      "styling": {
+        "content": "SCAN TO CONNECT",
+        "font_family": "Geist Mono",
+        "font_size": 13,
+        "font_weight": 400,
+        "text_align": "center",
+        "color": "#8A7880",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_022",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1240,
+        "width": 880,
+        "height": 2,
+        "z_index": 22,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#E8DDE0"
+      }
+    },
+    {
+      "id": "el_maya_023",
+      "type": "image",
+      "name": "mail icon",
+      "layout": {
+        "x": 105,
+        "y": 1269,
+        "width": 32,
+        "height": 32,
+        "z_index": 23,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/11093d61f8564728.svg",
+        "alt_text": "mail icon"
+      }
+    },
+    {
+      "id": "el_maya_024",
+      "type": "text",
+      "name": "Contact mail",
+      "layout": {
+        "x": 165,
+        "y": 1266,
+        "width": 750,
+        "height": 48,
+        "z_index": 24
+      },
+      "styling": {
+        "content": "hello@mayabrooks.example",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "mailto:hello@mayabrooks.example"
+      }
+    },
+    {
+      "id": "el_maya_025",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1268,
+        "width": 35,
+        "height": 35,
+        "z_index": 25
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7880",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_026",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1335,
+        "width": 880,
+        "height": 2,
+        "z_index": 26,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#E8DDE0"
+      }
+    },
+    {
+      "id": "el_maya_027",
+      "type": "image",
+      "name": "phone icon",
+      "layout": {
+        "x": 105,
+        "y": 1364,
+        "width": 32,
+        "height": 32,
+        "z_index": 27,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/59315717c2a551ff.svg",
+        "alt_text": "phone icon"
+      }
+    },
+    {
+      "id": "el_maya_028",
+      "type": "text",
+      "name": "Contact phone",
+      "layout": {
+        "x": 165,
+        "y": 1361,
+        "width": 750,
+        "height": 48,
+        "z_index": 28
+      },
+      "styling": {
+        "content": "+44 7700 900163",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "tel:+447700900163"
+      }
+    },
+    {
+      "id": "el_maya_029",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1363,
+        "width": 35,
+        "height": 35,
+        "z_index": 29
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7880",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_030",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1430,
+        "width": 880,
+        "height": 2,
+        "z_index": 30,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#E8DDE0"
+      }
+    },
+    {
+      "id": "el_maya_031",
+      "type": "image",
+      "name": "globe icon",
+      "layout": {
+        "x": 105,
+        "y": 1459,
+        "width": 32,
+        "height": 32,
+        "z_index": 31,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/3e581489b2644420.svg",
+        "alt_text": "globe icon"
+      }
+    },
+    {
+      "id": "el_maya_032",
+      "type": "text",
+      "name": "Contact globe",
+      "layout": {
+        "x": 165,
+        "y": 1456,
+        "width": 750,
+        "height": 48,
+        "z_index": 32
+      },
+      "styling": {
+        "content": "mayabrooks.example",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://mayabrooks.example"
+      }
+    },
+    {
+      "id": "el_maya_033",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1458,
+        "width": 35,
+        "height": 35,
+        "z_index": 33
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7880",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_maya_034",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1525,
+        "width": 880,
+        "height": 2,
+        "z_index": 34,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#E8DDE0"
+      }
+    },
+    {
+      "id": "el_maya_035",
+      "type": "text",
+      "name": "Social LinkedIn",
+      "layout": {
+        "x": 100,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 35
+      },
+      "styling": {
+        "content": "LinkedIn  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://www.linkedin.com/in/your-profile"
+      }
+    },
+    {
+      "id": "el_maya_036",
+      "type": "text",
+      "name": "Social Instagram",
+      "layout": {
+        "x": 437,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 36
+      },
+      "styling": {
+        "content": "Instagram  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://www.instagram.com/your-profile"
+      }
+    },
+    {
+      "id": "el_maya_037",
+      "type": "text",
+      "name": "Social Behance",
+      "layout": {
+        "x": 774,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 37
+      },
+      "styling": {
+        "content": "Behance  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#292529",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://www.behance.net/your-profile"
+      }
+    },
+    {
+      "id": "el_maya_038",
+      "type": "button_group",
+      "name": "Save my contact",
+      "layout": {
+        "x": 100,
+        "y": 1710,
+        "width": 880,
+        "height": 115,
+        "z_index": 38,
+        "border_radius": 12
+      },
+      "styling": {
+        "background_color": "#292529",
+        "text_color": "#FFFFFF",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 500,
+        "label": "Save my contact"
+      },
+      "interaction": {
+        "type": "vcard_download",
+        "target_url": "assets/maya-contact.vcf"
+      }
+    },
+    {
+      "id": "el_maya_039",
+      "type": "image",
+      "name": "download icon",
+      "layout": {
+        "x": 905,
+        "y": 1751,
+        "width": 35,
+        "height": 35,
+        "z_index": 39,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/473f8da2168854ee.svg",
+        "alt_text": "download icon"
+      }
+    }
+  ]
+}

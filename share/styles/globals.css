@@ -1,0 +1,177 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222.2 47.4% 11.2%;
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 47.4% 11.2%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 47.4% 11.2%;
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --primary: 25 95% 53%;
+  --primary-foreground: 210 40% 98%;
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 210 40% 98%;
+  --ring: 25 95% 53%;
+  --radius: 0.75rem;
+}
+
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+}
+
+html,
+body {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+#__next {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.bc-public-scrollable,
+html.bc-public-scrollable body {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html.bc-public-scrollable #__next,
+html.bc-public-scrollable > body {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+html.form-public-scrollable,
+html.form-public-scrollable body {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html.form-public-scrollable #__next {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+/* Transparent page/embed: body defaults to white via bg-background — clear the shell */
+html.form-public-scrollable.form-transparent-shell,
+html.form-public-scrollable.form-transparent-shell body,
+html.form-public-scrollable.form-transparent-shell #__next {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* Public event / landing template (/e/…, /lp/…): unlock scroll on body only.
+   Sticky nav breaks if both html and body are scroll containers. */
+html.event-public-scrollable {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+
+html.event-public-scrollable body {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html.event-public-scrollable #__next {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+@keyframes lp-logo-loop {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.lp-logo-loop-track {
+  display: flex;
+  width: max-content;
+  animation: lp-logo-loop var(--lp-logo-loop-duration, 28s) linear infinite;
+  animation-direction: var(--lp-logo-loop-direction, normal);
+}
+
+.lp-logo-loop-track:hover {
+  animation-play-state: var(--lp-logo-loop-hover, paused);
+}
+
+/* Landing heading / body size. Must follow Tailwind utilities so it wins over !text-* locks. */
+.lp-font-size {
+  font-size: var(--lp-font-size) !important;
+}
+
+/* Aurora hero: slow drifting colour light. */
+@keyframes lp-aurora-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, 8%, 0) scale(1.12);
+  }
+}
+
+.lp-aurora-blob {
+  animation: lp-aurora-drift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-logo-loop-track,
+  .lp-aurora-blob {
+    animation: none;
+  }
+}

@@ -1,0 +1,353 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+ * Workspace accent: WorkspaceAccentProvider (pages/_app.js) sets --primary, --primary-foreground,
+ * --ring, and sidebar tokens on document.documentElement when the user has active_workspace.accent_color.
+ * See lib/workspaceTheme.ts. UI primitives use bg-primary, text-primary, ring-primary, etc.
+ * Avoid hardcoded orange-* for actions/highlights in app surfaces (e.g. business cards); use primary tokens.
+ * FullCalendar styling in components/calendar/CalendarView.tsx uses neutral grays (#e5e7eb borders, gray today highlight).
+ */
+
+:root {
+  --font-geist-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sora: "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-playfair: "Playfair Display", ui-serif, Georgia, serif;
+  --background: 0 0% 100%;
+  --foreground: 222.2 47.4% 11.2%;
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 47.4% 11.2%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 47.4% 11.2%;
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --primary: 15 77% 56%;
+  --primary-foreground: 210 40% 98%;
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 210 40% 98%;
+  --ring: 15 77% 56%;
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: 222.2 84% 4.9%;
+  --foreground: 210 40% 98%;
+  --muted: 217.2 32.6% 17.5%;
+  --muted-foreground: 215 20.2% 65.1%;
+  --popover: 222.2 84% 4.9%;
+  --popover-foreground: 210 40% 98%;
+  --card: 222.2 84% 4.9%;
+  --card-foreground: 210 40% 98%;
+  --border: 217.2 32.6% 17.5%;
+  --input: 217.2 32.6% 17.5%;
+  --primary: 210 40% 98%;
+  --primary-foreground: 222.2 47.4% 11.2%;
+  --secondary: 217.2 32.6% 17.5%;
+  --secondary-foreground: 210 40% 98%;
+  --accent: 217.2 32.6% 17.5%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 0 85.7% 97.3%;
+  --ring: 224.3 76.3% 48%;
+}
+
+@layer base {
+
+  /* Reserve space for scrollbar so Radix dialogs/sheets don’t shift layout when locking scroll */
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  /* Onboarding scrolls in an inner pane; keep html gutter off so it doesn’t sit beside the scrollbar */
+  html.onboarding-page {
+    scrollbar-gutter: auto;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  :root {
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+html,
+body {
+  max-width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  font-family: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans",
+    "Droid Sans", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#__next {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Public business card route (/bc/…): app shell locks body scroll; allow page to grow and scroll */
+html.bc-public-scrollable,
+html.bc-public-scrollable body {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html.bc-public-scrollable #__next {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+/* Public form route (/f/…): same as business card — app shell normally locks body scroll */
+html.form-public-scrollable,
+html.form-public-scrollable body {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html.form-public-scrollable #__next {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+/* Transparent page/embed: body defaults to white via bg-background — clear the shell */
+html.form-public-scrollable.form-transparent-shell,
+html.form-public-scrollable.form-transparent-shell body,
+html.form-public-scrollable.form-transparent-shell #__next {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* Public event landing (/e/…): unlock page scroll on body only.
+   Sticky nav breaks if both html and body are scroll containers. */
+html.event-public-scrollable {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+
+html.event-public-scrollable body {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html.event-public-scrollable #__next {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+html.auth-scrollable,
+html.auth-scrollable body {
+  height: auto;
+  min-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+html.auth-scrollable #__next {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Sidebar active nav: follows workspace `--primary` when branding sets it on :root */
+@layer components {
+
+  [data-sidebar="menu-button"][data-active="true"].sidebar-active-orange,
+  [data-sidebar="menu-sub-button"][data-active="true"].sidebar-active-orange {
+    background-color: hsl(var(--primary)) !important;
+    color: hsl(var(--primary-foreground)) !important;
+  }
+
+  [data-sidebar="menu-button"][data-active="true"].sidebar-active-orange svg,
+  [data-sidebar="menu-sub-button"][data-active="true"].sidebar-active-orange svg {
+    color: hsl(var(--primary-foreground)) !important;
+  }
+
+  [data-sidebar="menu-button"][data-active="true"].sidebar-active-orange:hover,
+  [data-sidebar="menu-sub-button"][data-active="true"].sidebar-active-orange:hover {
+    background-color: hsl(var(--primary)) !important;
+    color: hsl(var(--primary-foreground)) !important;
+  }
+
+  [data-sidebar="menu-button"][data-active="true"].sidebar-active-orange:hover svg,
+  [data-sidebar="menu-sub-button"][data-active="true"].sidebar-active-orange:hover svg {
+    color: hsl(var(--primary-foreground)) !important;
+  }
+}
+
+@keyframes dashboard-refresh-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+.dashboard-refresh-indeterminate {
+  animation: dashboard-refresh-indeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes home-card-autoplay-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Dashboard business card carousel: the fill animation is the autoplay timer. */
+.home-card-autoplay-progress {
+  transform-origin: left;
+  animation: home-card-autoplay-progress 6s linear forwards;
+}
+
+/* No animation means no animationend, so reduced-motion users get no autoplay. */
+@media (prefers-reduced-motion: reduce) {
+  .home-card-autoplay-progress {
+    animation: none;
+  }
+}
+
+@keyframes lp-logo-loop {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.lp-logo-loop-track {
+  display: flex;
+  width: max-content;
+  animation: lp-logo-loop var(--lp-logo-loop-duration, 28s) linear infinite;
+  animation-direction: var(--lp-logo-loop-direction, normal);
+}
+
+.lp-logo-loop-track:hover {
+  animation-play-state: var(--lp-logo-loop-hover, paused);
+}
+
+/* Landing heading / body size. Must follow Tailwind utilities so it wins over !text-* locks. */
+.lp-font-size {
+  font-size: var(--lp-font-size) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-logo-loop-track {
+    animation: none;
+  }
+}
+/* Email template TipTap editor — closer to inbox paragraph spacing */
+.email-template-editor.ProseMirror {
+  outline: none;
+}
+
+.email-template-editor.ProseMirror p {
+  margin: 0 0 0.75em;
+}
+
+.email-template-editor.ProseMirror p:last-child {
+  margin-bottom: 0;
+}
+
+.email-template-editor.ProseMirror a {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.email-template-editor.ProseMirror ul,
+.email-template-editor.ProseMirror ol {
+  margin: 0 0 0.75em;
+  padding-left: 1.25rem;
+}
+
+.email-template-editor.ProseMirror h1,
+.email-template-editor.ProseMirror h2,
+.email-template-editor.ProseMirror h3 {
+  font-weight: 600;
+  margin: 0 0 0.5em;
+  line-height: 1.3;
+}
+
+.email-template-editor.ProseMirror h1 {
+  font-size: 1.25rem;
+}
+
+.email-template-editor.ProseMirror h2 {
+  font-size: 1.125rem;
+}
+
+.email-template-editor.ProseMirror h3 {
+  font-size: 1rem;
+}

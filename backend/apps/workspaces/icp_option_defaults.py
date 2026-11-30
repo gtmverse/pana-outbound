@@ -1,0 +1,92 @@
+"""
+System default values for the ICP dropdowns, seeded into WorkspaceICPOption
+(workspace = NULL). These used to be hardcoded in the frontend (ICP_OPTIONS).
+
+Range presets carry their bounds in metadata. Revenue is in USD millions.
+"""
+
+SYSTEM_ICP_OPTIONS: dict[str, list] = {
+    "industry": [
+        "Managed IT services",
+        "Cybersecurity",
+        "B2B software",
+        "Manufacturing",
+        "Financial services",
+        "Healthcare",
+        "Retail",
+        "Logistics",
+        "Education",
+        "Professional services",
+    ],
+    "company_type": [
+        "MSP",
+        "SaaS",
+        "Manufacturer",
+        "Distributor",
+        "Agency",
+        "Systems integrator",
+        "Enterprise",
+        "Marketplace",
+    ],
+    "location": [
+        "United States",
+        "Canada",
+        "United Kingdom",
+        "India",
+        "Germany",
+        "France",
+        "United Arab Emirates",
+        "Australia",
+        "Singapore",
+    ],
+    "function": [
+        "Executive",
+        "Marketing",
+        "Field marketing",
+        "Demand generation",
+        "Sales",
+        "IT",
+        "Security",
+        "Operations",
+        "Procurement",
+        "Finance",
+        "HR",
+    ],
+    "seniority": [
+        "Owner",
+        "Founder",
+        "C-level",
+        "SVP",
+        "VP",
+        "Director",
+        "Manager",
+        "Individual contributor",
+    ],
+    "gender": ["Woman", "Man", "Non-binary", "Self-described"],
+    "signal": [
+        "Exhibiting at events",
+        "Speaking at events",
+        "Likely to attend events",
+        "Hiring relevant roles",
+        "Posting about relevant topics",
+        "Expanding to new markets",
+        "Using relevant technology",
+    ],
+    "company_size": [
+        ("1–10", {"min": 1, "max": 10}),
+        ("11–50", {"min": 11, "max": 50}),
+        ("51–200", {"min": 51, "max": 200}),
+        ("201–500", {"min": 201, "max": 500}),
+        ("501–1,000", {"min": 501, "max": 1000}),
+        ("1,001–5,000", {"min": 1001, "max": 5000}),
+        ("5,001+", {"min": 5001, "max": None}),
+    ],
+    "revenue_band": [
+        ("Under $1M", {"min": None, "max": 1}),
+        ("$1M–$10M", {"min": 1, "max": 10}),
+        ("$10M–$50M", {"min": 10, "max": 50}),
+        ("$50M–$100M", {"min": 50, "max": 100}),
+        ("$100M–$500M", {"min": 100, "max": 500}),
+        ("$500M+", {"min": 500, "max": None}),
+    ],
+}

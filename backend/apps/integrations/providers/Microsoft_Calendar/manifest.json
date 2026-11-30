@@ -1,0 +1,24 @@
+{
+  "key": "microsoft-calendar",
+  "name": "Microsoft Calendar",
+  "category": "scheduling",
+  "logo_url": "/integrations/microsoft-calendar.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_user",
+  "capabilities": [
+    "scheduling",
+    "create_events"
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "oauth": {
+    "scopes": [
+      "offline_access",
+      "User.Read",
+      "Calendars.ReadWrite"
+    ]
+  }
+}

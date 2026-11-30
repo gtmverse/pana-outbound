@@ -1,0 +1,671 @@
+{
+  "canvas": {
+    "dimensions": {
+      "width": 1080,
+      "height": 1920,
+      "unit": "px",
+      "orientation": "portrait",
+      "aspect_ratio": "9:16"
+    },
+    "grid_and_guides": {
+      "safe_area": {
+        "top": 80,
+        "bottom": 80,
+        "left": 80,
+        "right": 80
+      },
+      "columns": 12,
+      "gutter": 24
+    },
+    "background": {
+      "type": "solid",
+      "color": "#ECE4EC"
+    }
+  },
+  "brand_theme": {
+    "palette": {
+      "background_primary": "#ECE4EC",
+      "card_surface": "#FAF7FC",
+      "primary_accent": "#DCE7B4",
+      "secondary_accent": "#DCE7B4",
+      "text_primary": "#413248",
+      "text_secondary": "#8A7F90",
+      "divider": "#DDD5DF"
+    },
+    "typography": {
+      "font_family_heading": "Geist, sans-serif",
+      "font_family_body": "Geist, Arial, sans-serif",
+      "font_family_mono": "Geist Mono, monospace"
+    }
+  },
+  "layers": [
+    {
+      "id": "el_forma_001",
+      "type": "container",
+      "name": "Card Surface",
+      "layout": {
+        "x": 40,
+        "y": 40,
+        "width": 1000,
+        "height": 1840,
+        "z_index": 1,
+        "border_radius": 44
+      },
+      "styling": {
+        "background_color": "#FAF7FC"
+      }
+    },
+    {
+      "id": "el_forma_brand_mark",
+      "type": "image",
+      "name": "Brand Mark",
+      "layout": {
+        "x": 100,
+        "y": 100,
+        "width": 60,
+        "height": 60,
+        "z_index": 2
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/0b63f2a8439679ff.svg",
+        "alt_text": "Brand mark"
+      }
+    },
+    {
+      "id": "el_forma_002",
+      "type": "text",
+      "name": "Brand",
+      "layout": {
+        "x": 175,
+        "y": 100,
+        "width": 600,
+        "height": 65,
+        "z_index": 2
+      },
+      "styling": {
+        "content": "forma studio",
+        "font_family": "Geist",
+        "font_size": 37,
+        "font_weight": 600,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_003",
+      "type": "text",
+      "name": "Share Icon",
+      "layout": {
+        "x": 906,
+        "y": 96,
+        "width": 65,
+        "height": 65,
+        "z_index": 3
+      },
+      "styling": {
+        "content": "↥",
+        "font_family": "Geist",
+        "font_size": 35,
+        "font_weight": 400,
+        "text_align": "center",
+        "color": "#413248",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "share",
+        "text": "Rachel Adams · rachel@formastudio.example"
+      }
+    },
+    {
+      "id": "el_forma_004",
+      "type": "image",
+      "name": "Coastal Cover",
+      "layout": {
+        "x": 100,
+        "y": 220,
+        "width": 880,
+        "height": 390,
+        "z_index": 4,
+        "border_radius": 22
+      },
+      "styling": {
+        "object_fit": "cover"
+      },
+      "asset": {
+        "source": "assets/41941c27f3262136.png",
+        "alt_text": "Coastal Cover"
+      }
+    },
+    {
+      "id": "el_forma_005",
+      "type": "image",
+      "name": "Profile Picture",
+      "layout": {
+        "x": 155,
+        "y": 450,
+        "width": 270,
+        "height": 270,
+        "z_index": 5,
+        "border_radius": "50%"
+      },
+      "styling": {
+        "object_fit": "cover"
+      },
+      "asset": {
+        "source": "assets/0a80fb3572eb7993.png",
+        "alt_text": "Profile Picture"
+      }
+    },
+    {
+      "id": "el_forma_006",
+      "type": "text",
+      "name": "Full Name",
+      "layout": {
+        "x": 100,
+        "y": 770,
+        "width": 630,
+        "height": 75,
+        "z_index": 6
+      },
+      "styling": {
+        "content": "Rachel Adams",
+        "font_family": "Geist",
+        "font_size": 67,
+        "font_weight": 500,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_007",
+      "type": "text",
+      "name": "Location",
+      "layout": {
+        "x": 100,
+        "y": 855,
+        "width": 600,
+        "height": 45,
+        "z_index": 7
+      },
+      "styling": {
+        "content": "San Francisco, CA",
+        "font_family": "Geist",
+        "font_size": 26,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7F90",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_008",
+      "type": "text",
+      "name": "Designation",
+      "layout": {
+        "x": 100,
+        "y": 925,
+        "width": 650,
+        "height": 50,
+        "z_index": 8
+      },
+      "styling": {
+        "content": "Founder & Creative Director",
+        "font_family": "Geist",
+        "font_size": 30,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_009",
+      "type": "text",
+      "name": "Company",
+      "layout": {
+        "x": 100,
+        "y": 980,
+        "width": 630,
+        "height": 45,
+        "z_index": 9
+      },
+      "styling": {
+        "content": "Forma Studio · Brand strategy & design",
+        "font_family": "Geist",
+        "font_size": 24,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7F90",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_010",
+      "type": "image",
+      "name": "Contact QR Code",
+      "layout": {
+        "x": 735,
+        "y": 780,
+        "width": 235,
+        "height": 235,
+        "z_index": 10,
+        "border_radius": 6
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/134a7f4453ae0b7c.png",
+        "alt_text": "Contact QR Code"
+      }
+    },
+    {
+      "id": "el_forma_011",
+      "type": "text",
+      "name": "QR Caption",
+      "layout": {
+        "x": 725,
+        "y": 1025,
+        "width": 255,
+        "height": 25,
+        "z_index": 11
+      },
+      "styling": {
+        "content": "SCAN TO SAVE",
+        "font_family": "Geist Mono",
+        "font_size": 13,
+        "font_weight": 400,
+        "text_align": "center",
+        "color": "#8A7F90",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_012",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1240,
+        "width": 880,
+        "height": 2,
+        "z_index": 12,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#DDD5DF"
+      }
+    },
+    {
+      "id": "el_forma_013",
+      "type": "image",
+      "name": "mail icon",
+      "layout": {
+        "x": 105,
+        "y": 1269,
+        "width": 32,
+        "height": 32,
+        "z_index": 13,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/bf2641ac4ff67527.svg",
+        "alt_text": "mail icon"
+      }
+    },
+    {
+      "id": "el_forma_014",
+      "type": "text",
+      "name": "Contact mail",
+      "layout": {
+        "x": 165,
+        "y": 1266,
+        "width": 750,
+        "height": 48,
+        "z_index": 14
+      },
+      "styling": {
+        "content": "rachel@formastudio.example",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "mailto:rachel@formastudio.example"
+      }
+    },
+    {
+      "id": "el_forma_015",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1268,
+        "width": 35,
+        "height": 35,
+        "z_index": 15
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7F90",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_016",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1335,
+        "width": 880,
+        "height": 2,
+        "z_index": 16,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#DDD5DF"
+      }
+    },
+    {
+      "id": "el_forma_017",
+      "type": "image",
+      "name": "phone icon",
+      "layout": {
+        "x": 105,
+        "y": 1364,
+        "width": 32,
+        "height": 32,
+        "z_index": 17,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/81c9ad89c60953fa.svg",
+        "alt_text": "phone icon"
+      }
+    },
+    {
+      "id": "el_forma_018",
+      "type": "text",
+      "name": "Contact phone",
+      "layout": {
+        "x": 165,
+        "y": 1361,
+        "width": 750,
+        "height": 48,
+        "z_index": 18
+      },
+      "styling": {
+        "content": "+1 (415) 555-0142",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "tel:+14155550142"
+      }
+    },
+    {
+      "id": "el_forma_019",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1363,
+        "width": 35,
+        "height": 35,
+        "z_index": 19
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7F90",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_020",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1430,
+        "width": 880,
+        "height": 2,
+        "z_index": 20,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#DDD5DF"
+      }
+    },
+    {
+      "id": "el_forma_021",
+      "type": "image",
+      "name": "globe icon",
+      "layout": {
+        "x": 105,
+        "y": 1459,
+        "width": 32,
+        "height": 32,
+        "z_index": 21,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/11a6b8b004aaaef1.svg",
+        "alt_text": "globe icon"
+      }
+    },
+    {
+      "id": "el_forma_022",
+      "type": "text",
+      "name": "Contact globe",
+      "layout": {
+        "x": 165,
+        "y": 1456,
+        "width": 750,
+        "height": 48,
+        "z_index": 22
+      },
+      "styling": {
+        "content": "formastudio.example",
+        "font_family": "Geist",
+        "font_size": 29,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://formastudio.example"
+      }
+    },
+    {
+      "id": "el_forma_023",
+      "type": "text",
+      "name": "Contact arrow",
+      "layout": {
+        "x": 940,
+        "y": 1458,
+        "width": 35,
+        "height": 35,
+        "z_index": 23
+      },
+      "styling": {
+        "content": "↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#8A7F90",
+        "line_height": 1.15
+      }
+    },
+    {
+      "id": "el_forma_024",
+      "type": "container",
+      "name": "Contact Divider",
+      "layout": {
+        "x": 100,
+        "y": 1525,
+        "width": 880,
+        "height": 2,
+        "z_index": 24,
+        "border_radius": 0
+      },
+      "styling": {
+        "background_color": "#DDD5DF"
+      }
+    },
+    {
+      "id": "el_forma_025",
+      "type": "text",
+      "name": "Social LinkedIn",
+      "layout": {
+        "x": 100,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 25
+      },
+      "styling": {
+        "content": "LinkedIn  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://www.linkedin.com/in/your-profile"
+      }
+    },
+    {
+      "id": "el_forma_026",
+      "type": "text",
+      "name": "Social Instagram",
+      "layout": {
+        "x": 437,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 26
+      },
+      "styling": {
+        "content": "Instagram  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://www.instagram.com/your-profile"
+      }
+    },
+    {
+      "id": "el_forma_027",
+      "type": "text",
+      "name": "Social Behance",
+      "layout": {
+        "x": 774,
+        "y": 1572,
+        "width": 280,
+        "height": 50,
+        "z_index": 27
+      },
+      "styling": {
+        "content": "Behance  ↗",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 400,
+        "text_align": "left",
+        "color": "#413248",
+        "line_height": 1.15
+      },
+      "interaction": {
+        "type": "external_link",
+        "url": "https://www.behance.net/your-profile"
+      }
+    },
+    {
+      "id": "el_forma_028",
+      "type": "button_group",
+      "name": "Save my contact",
+      "layout": {
+        "x": 100,
+        "y": 1710,
+        "width": 880,
+        "height": 115,
+        "z_index": 28,
+        "border_radius": 12
+      },
+      "styling": {
+        "background_color": "#DCE7B4",
+        "text_color": "#413248",
+        "font_family": "Geist",
+        "font_size": 25,
+        "font_weight": 500,
+        "label": "Save my contact"
+      },
+      "interaction": {
+        "type": "vcard_download",
+        "target_url": "assets/forma-contact.vcf"
+      }
+    },
+    {
+      "id": "el_forma_029",
+      "type": "image",
+      "name": "download icon",
+      "layout": {
+        "x": 905,
+        "y": 1751,
+        "width": 35,
+        "height": 35,
+        "z_index": 29,
+        "border_radius": 0
+      },
+      "styling": {
+        "object_fit": "contain"
+      },
+      "asset": {
+        "source": "assets/473f8da2168854ee.svg",
+        "alt_text": "download icon"
+      }
+    }
+  ]
+}

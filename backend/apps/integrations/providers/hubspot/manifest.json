@@ -1,0 +1,31 @@
+{
+  "key": "hubspot",
+  "name": "HubSpot",
+  "category": "crm",
+  "logo_url": "/integrations/hubspot.svg",
+  "auth_type": "oauth2",
+  "tier": 3,
+  "cardinality": "one_per_workspace",
+  "capabilities": ["sync_contacts", "sync_meetings", "push_leads", "push_meetings", "receive_webhooks"],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "default_sync_event_id": { "type": "string", "format": "uuid" },
+      "field_mapping": { "type": "object" }
+    }
+  },
+  "oauth": {
+    "scopes": [
+      "crm.objects.contacts.read",
+      "crm.objects.contacts.write",
+      "crm.objects.deals.read"
+    ],
+    "optional_scopes": [
+      "scheduler.meetings.meeting-link.read",
+      "crm.objects.owners.read",
+      "crm.schemas.contacts.read",
+      "crm.schemas.contacts.write",
+      "crm.objects.companies.read"
+    ]
+  }
+}

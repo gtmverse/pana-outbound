@@ -1,0 +1,22 @@
+{
+  "key": "outlook-mailbox",
+  "name": "Outlook Mail",
+  "category": "email",
+  "logo_url": "/integrations/outlook.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_user",
+  "capabilities": ["send_email", "detect_replies"],
+  "config_schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "oauth": {
+    "scopes": [
+      "https://graph.microsoft.com/Mail.Send",
+      "https://graph.microsoft.com/Mail.Read",
+      "https://graph.microsoft.com/User.Read",
+      "offline_access"
+    ]
+  }
+}

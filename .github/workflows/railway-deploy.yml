@@ -1,0 +1,55 @@
+name: Deploy backend to Railway
+
+on:
+  push:
+    branches: [dev-stage]
+    paths:
+      - "backend/**"
+      - "frontend/emails/**"
+      - "frontend/scripts/**"
+      - "frontend/package.json"
+      - "frontend/pnpm-lock.yaml"
+      - "frontend/tsconfig.json"
+      - "railway.json"
+      - "railway.worker.json"
+      - "railway.beat.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: railway-deploy-${{ github.ref }}-${{ matrix.service }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - event-management
+          - celery-worker
+          - celery-beat
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require Railway token
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "Missing GitHub Actions secret: RAILWAY_TOKEN (Railway project token for production)."
+            exit 1
+          fi
+
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli
+
+      - name: Deploy ${{ matrix.service }}
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_ENVIRONMENT: production
+        run: railway up --service ${{ matrix.service }} --environment production --ci

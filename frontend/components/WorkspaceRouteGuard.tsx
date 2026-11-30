@@ -1,0 +1,202 @@
+// @ts-nocheck
+import { useEffect, type ReactNode } from "react";
+import { useRouter } from "next/router";
+import { useSession } from "next-auth/react";
+import useSWR, { mutate } from "swr";
+import apiClient from "@/lib/apiClient";
+import {
+  ensureLastWorkspaceValid,
+  getLastWorkspaceId,
+  setLastWorkspaceId,
+} from "@/lib/lastWorkspace";
+import {
+  queryStringFromAsPath,
+  workspacePath,
+  workspaceSuffixFromAsPath,
+} from "@/lib/workspacePath";
+import {
+  getPlanSegmentFromMe,
+  isIndividualOnlyWorkspacePath,
+  isTeamOnlyWorkspacePath,
+} from "@/lib/authConfig";
+import { absoluteOlaiUrl } from "@/lib/productConfig";
+
+/**
+ * Keeps URL workspace, last-used preference, and /users/ active_workspace aligned.
+ * Rewrites only when the URL workspace is not one of the user's memberships.
+ */
+export default function WorkspaceRouteGuard({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const { status } = useSession();
+  const { data: userData } = useSWR(
+    status === "authenticated" ? "user-profile" : null,
+    () => apiClient.getMe(),
+    { shouldRetryOnError: false, errorRetryCount: 0, revalidateOnFocus: false },
+  );
+
+  useEffect(() => {
+    if (status === "authenticated") {
+      sessionStorage.removeItem("session-resync");
+    }
+  }, [status]);
+
+  useEffect(() => {
+    if (!router.isReady || status !== "unauthenticated") return;
+    const path = router.pathname || "";
+    if (path === "/login" || path === "/signup" || path.startsWith("/auth/")) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/auth/session", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const data = await response.json();
+        if (cancelled) return;
+        if (data?.user && data.error !== "RefreshAccessTokenError") {
+          if (sessionStorage.getItem("session-resync") === "1") {
+            sessionStorage.removeItem("session-resync");
+            router.replace("/login");
+            return;
+          }
+          sessionStorage.setItem("session-resync", "1");
+          window.location.reload();
+          return;
+        }
+      } catch {
+        return;
+      }
+      if (!cancelled) router.replace("/login");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router, status]);
+
+  const activeId = userData?.active_workspace?.id;
+  const memberships = userData?.memberships ?? [];
+  const planSegment = getPlanSegmentFromMe(userData);
+  const onboardingExempt = Boolean(
+    userData?.user?.workspace_onboarding_exempt,
+  );
+  const requiresSubscription = Boolean(
+    userData?.active_workspace?.individual_requires_subscription,
+  );
+
+  useEffect(() => {
+    if (!router.isReady || !userData) return;
+
+    ensureLastWorkspaceValid(memberships, activeId);
+
+    // Solo / Olai users → olai-frontend when cutover flag is on (avoid breaking
+    // individual users on events.pana.space before olai.pana.space is live).
+    if (
+      planSegment === "individual" &&
+      process.env.NEXT_PUBLIC_OLAI_REDIRECT_ENABLED === "true" &&
+      typeof window !== "undefined"
+    ) {
+      const olaiOrigin = absoluteOlaiUrl("/");
+      try {
+        const target = new URL(olaiOrigin);
+        if (target.origin !== window.location.origin) {
+          const path = router.asPath || "/";
+          window.location.replace(`${target.origin}${path}`);
+          return;
+        }
+      } catch {
+        // ignore malformed NEXT_PUBLIC_OLAI_URL
+      }
+    }
+
+    // Individual unpaid: force onboarding paywall (teams untouched).
+    if (
+      planSegment === "individual" &&
+      requiresSubscription &&
+      !onboardingExempt
+    ) {
+      const path = router.pathname || "";
+      if (
+        path !== "/onboarding" &&
+        path !== "/login" &&
+        path !== "/signup" &&
+        !path.startsWith("/auth/")
+      ) {
+        router.replace("/onboarding?step=2");
+        return;
+      }
+    }
+
+    const raw = router.query.workspaceId;
+    const param = Array.isArray(raw) ? raw[0] : raw;
+    if (param == null) return;
+
+    const paramStr = String(param);
+    const membership = memberships.find(
+      (m) => String(m.workspace) === paramStr,
+    );
+    const scheduledAt = membership?.workspace_deletion_scheduled_at;
+
+    if (scheduledAt) {
+      router.replace(
+        `/workspace-scheduled-deletion?date=${encodeURIComponent(scheduledAt)}`,
+      );
+      return;
+    }
+
+    const hasAccess = Boolean(membership);
+
+    if (hasAccess) {
+      // Persist preference from URL on load/navigation (not from switch click handlers).
+      if (getLastWorkspaceId() !== paramStr) {
+        setLastWorkspaceId(paramStr);
+      }
+      if (activeId == null || String(activeId) !== paramStr) {
+        void mutate(
+          "user-profile",
+          () => apiClient.getMe(paramStr),
+          { revalidate: false },
+        );
+      }
+
+      const as = router.asPath || "";
+      const suffix = workspaceSuffixFromAsPath(as);
+      if (planSegment === "individual" && isTeamOnlyWorkspacePath(suffix)) {
+        router.replace(workspacePath(paramStr, "/home"));
+        return;
+      }
+      if (planSegment === "team" && isIndividualOnlyWorkspacePath(suffix)) {
+        router.replace(workspacePath(paramStr, "/dashboard"));
+        return;
+      }
+      return;
+    }
+
+    // URL workspace is not in memberships (removed, invalid link, etc.)
+    if (!activeId) {
+      router.replace("/");
+      return;
+    }
+
+    if (paramStr === String(activeId)) return;
+
+    const as = router.asPath || "";
+    if (!as.includes("/events/")) return;
+
+    const suffix = workspaceSuffixFromAsPath(as);
+    const query = queryStringFromAsPath(as);
+    router.replace(workspacePath(activeId, suffix) + query);
+  }, [
+    router.isReady,
+    router.asPath,
+    router.pathname,
+    router.query.workspaceId,
+    activeId,
+    userData,
+    memberships,
+    planSegment,
+    requiresSubscription,
+    onboardingExempt,
+  ]);
+
+  return children;
+}

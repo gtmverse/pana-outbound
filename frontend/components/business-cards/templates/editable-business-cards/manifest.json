@@ -1,0 +1,77 @@
+{
+  "format": "custom layered canvas JSON (matching supplied sample)",
+  "cards": [
+    {
+      "file": "pana-olai.json",
+      "name": "Alex Morgan",
+      "brand": "Pana-Olai",
+      "layer_count": 28
+    },
+    {
+      "file": "forma.json",
+      "name": "Rachel Adams",
+      "brand": "Forma",
+      "layer_count": 29
+    },
+    {
+      "file": "alder.json",
+      "name": "James Bennett",
+      "brand": "Alder",
+      "layer_count": 28
+    },
+    {
+      "file": "bluepoint.json",
+      "name": "Evelyn Chen",
+      "brand": "Bluepoint",
+      "layer_count": 33
+    },
+    {
+      "file": "moretti.json",
+      "name": "Luca Moretti",
+      "brand": "Moretti",
+      "layer_count": 29
+    },
+    {
+      "file": "solana.json",
+      "name": "Sofia Reyes",
+      "brand": "Solana",
+      "layer_count": 30
+    },
+    {
+      "file": "orbit.json",
+      "name": "Daniel Park",
+      "brand": "Orbit",
+      "layer_count": 37
+    },
+    {
+      "file": "humankind.json",
+      "name": "Dr. Amina Okafor",
+      "brand": "Humankind",
+      "layer_count": 33
+    },
+    {
+      "file": "relay.json",
+      "name": "Claire Dubois",
+      "brand": "Relay",
+      "layer_count": 30
+    },
+    {
+      "file": "campus.json",
+      "name": "Noah Williams",
+      "brand": "Campus",
+      "layer_count": 33
+    },
+    {
+      "file": "maya.json",
+      "name": "Maya Brooks",
+      "brand": "Maya",
+      "layer_count": 39
+    },
+    {
+      "file": "daymark.json",
+      "name": "Elena Rossi",
+      "brand": "Daymark",
+      "layer_count": 37
+    }
+  ]
+}

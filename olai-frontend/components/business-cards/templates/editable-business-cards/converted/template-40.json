@@ -1,0 +1,854 @@
+{
+ "canvas": {
+  "dimensions": {
+   "width": 1080,
+   "height": 2417,
+   "unit": "px",
+   "orientation": "portrait"
+  },
+  "background": {
+   "type": "solid",
+   "color": "#F6F1E8"
+  }
+ },
+ "brand_theme": {
+  "palette": {
+   "background_primary": "#F6F1E8",
+   "card_surface": "#F6F1E8",
+   "primary_accent": "#FFFDF6",
+   "secondary_accent": "#FFFDF6",
+   "text_primary": "#201B16",
+   "text_secondary": "#272C32",
+   "divider": "#E5E5E5"
+  },
+  "typography": {
+   "font_family_heading": "Geist, sans-serif",
+   "font_family_body": "Geist, Arial, sans-serif",
+   "font_family_mono": "Geist Mono, monospace"
+  }
+ },
+ "source_template": "template-40",
+ "layers": [
+  {
+   "id": "el_template-40_001",
+   "type": "container",
+   "name": "Card Surface",
+   "layout": {
+    "x": 40,
+    "y": 40,
+    "width": 1000,
+    "height": 2337,
+    "border_radius": 0,
+    "z_index": 1
+   },
+   "styling": {
+    "background_color": "#F6F1E8"
+   }
+  },
+  {
+   "id": "el_template-40_002",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 40,
+    "y": 753,
+    "width": 1000,
+    "height": 295,
+    "z_index": 2
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20viewBox%3D%220%200%20430%20126.688%22%20preserveAspectRatio%3D%22none%22%20class%3D%22block%20h-%5B112px%5D%20w-full%22%20aria-hidden%3D%22true%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22380%22%20height%3D%22112%22%20color%3D%22%230F172A%22%20style%3D%22color%3A%20rgb(15%2C%2023%2C%2042)%3B%22%3E%3Cpath%20d%3D%22M0%2050.1633C8.81012%2023.2354%2051.4374%20-22.0112%20151.466%2012.425C251.494%2046.8612%20378.834%2019.6974%20430%201.81102V124.413L0%20126.688V50.1633Z%22%20fill%3D%22%23fbfaf8%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_003",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 40,
+    "y": 1027,
+    "width": 1000,
+    "height": 1350,
+    "z_index": 3
+   },
+   "styling": {
+    "background_color": "#FBFAF8"
+   }
+  },
+  {
+   "id": "el_template-40_004",
+   "type": "text",
+   "name": "Full Name",
+   "layout": {
+    "x": 82,
+    "y": 1014,
+    "width": 922,
+    "height": 91,
+    "z_index": 4
+   },
+   "styling": {
+    "content": "VJ Sidhu",
+    "font_family": "Geist",
+    "font_size": 63,
+    "font_weight": 600,
+    "text_align": "left",
+    "color": "#201B16",
+    "line_height": 1
+   }
+  },
+  {
+   "id": "el_template-40_005",
+   "type": "text",
+   "name": "Designation and Company",
+   "layout": {
+    "x": 82,
+    "y": 1103,
+    "width": 664,
+    "height": 112,
+    "z_index": 5
+   },
+   "styling": {
+    "content": "You tuber-Ceo, Vj Sidhu Vlogs · Mathiverse Corp",
+    "font_family": "Geist",
+    "font_size": 42,
+    "font_weight": 400,
+    "text_align": "center",
+    "color": "#6D645B",
+    "line_height": 1.13
+   }
+  },
+  {
+   "id": "el_template-40_006",
+   "type": "text",
+   "name": "Location",
+   "layout": {
+    "x": 135,
+    "y": 1227,
+    "width": 259,
+    "height": 54,
+    "z_index": 6
+   },
+   "styling": {
+    "content": "Chennai, India",
+    "font_family": "Geist",
+    "font_size": 34,
+    "font_weight": 600,
+    "text_align": "left",
+    "color": "#6D645B",
+    "line_height": 1.5
+   }
+  },
+  {
+   "id": "el_template-40_007",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 82,
+    "y": 1231,
+    "width": 42,
+    "height": 42,
+    "z_index": 7
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%236D645B%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20class%3D%22lucide%20lucide-map-pin%20h-4%20w-4%22%20aria-hidden%3D%22true%22%20color%3D%22%236D645B%22%20style%3D%22color%3A%20rgb(109%2C%20100%2C%2091)%3B%22%3E%3Cpath%20d%3D%22M20%2010c0%204.993-5.539%2010.193-7.399%2011.799a1%201%200%200%201-1.202%200C9.539%2020.193%204%2014.993%204%2010a8%208%200%200%201%2016%200%22%3E%3C%2Fpath%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2210%22%20r%3D%223%22%3E%3C%2Fcircle%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_008",
+   "type": "button_group",
+   "name": "Social View My Channel",
+   "layout": {
+    "x": 82,
+    "y": 1362,
+    "width": 442,
+    "height": 126,
+    "border_radius": 32,
+    "z_index": 8
+   },
+   "styling": {
+    "background_color": "#111111",
+    "text_color": "#FFFFFF",
+    "font_family": "Geist",
+    "font_size": 37,
+    "font_weight": 500,
+    "label": "View My Channel",
+    "text_align": "left",
+    "padding_left": 98
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://youtube.com"
+   }
+  },
+  {
+   "id": "el_template-40_009",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 107,
+    "y": 1399,
+    "width": 53,
+    "height": 53,
+    "z_index": 9
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%23FFFFFF%22%20fill%3D%22%23FFFFFF%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%20576%20512%22%20class%3D%22h-5%20w-5%20shrink-0%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%23FFFFFF%22%20style%3D%22color%3A%20rgb(255%2C%20255%2C%20255)%3B%22%3E%3Cpath%20d%3D%22M549.655%20124.083c-6.281-23.65-24.787-42.276-48.284-48.597C458.781%2064%20288%2064%20288%2064S117.22%2064%2074.629%2075.486c-23.497%206.322-42.003%2024.947-48.284%2048.597-11.412%2042.867-11.412%20132.305-11.412%20132.305s0%2089.438%2011.412%20132.305c6.281%2023.65%2024.787%2041.5%2048.284%2047.821C117.22%20448%20288%20448%20288%20448s170.78%200%20213.371-11.486c23.497-6.321%2042.003-24.171%2048.284-47.821%2011.412-42.867%2011.412-132.305%2011.412-132.305s0-89.438-11.412-132.305zm-317.51%20213.508V175.185l142.739%2081.205-142.739%2081.201z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_010",
+   "type": "button_group",
+   "name": "Save my contact",
+   "layout": {
+    "x": 556,
+    "y": 1362,
+    "width": 442,
+    "height": 126,
+    "border_radius": 32,
+    "z_index": 10
+   },
+   "styling": {
+    "background_color": "#FFFDF6",
+    "text_color": "#252525",
+    "font_family": "Geist",
+    "font_size": 37,
+    "font_weight": 500,
+    "label": "Save Contact",
+    "text_align": "left",
+    "padding_left": 132,
+    "border_color": "#111111",
+    "border_width": 3
+   },
+   "interaction": {
+    "type": "vcard_download"
+   }
+  },
+  {
+   "id": "el_template-40_011",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 614,
+    "y": 1399,
+    "width": 53,
+    "height": 53,
+    "z_index": 11
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23252525%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20class%3D%22lucide%20lucide-user-plus%20h-5%20w-5%20shrink-0%22%20aria-hidden%3D%22true%22%20color%3D%22%23252525%22%20style%3D%22color%3A%20rgb(37%2C%2037%2C%2037)%3B%22%3E%3Cpath%20d%3D%22M16%2021v-2a4%204%200%200%200-4-4H6a4%204%200%200%200-4%204v2%22%3E%3C%2Fpath%3E%3Ccircle%20cx%3D%229%22%20cy%3D%227%22%20r%3D%224%22%3E%3C%2Fcircle%3E%3Cline%20x1%3D%2219%22%20x2%3D%2219%22%20y1%3D%228%22%20y2%3D%2214%22%3E%3C%2Fline%3E%3Cline%20x1%3D%2222%22%20x2%3D%2216%22%20y1%3D%2211%22%20y2%3D%2211%22%3E%3C%2Fline%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_012",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 82,
+    "y": 1573,
+    "width": 147,
+    "height": 147,
+    "border_radius": 74,
+    "z_index": 12
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_013",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 129,
+    "y": 1620,
+    "width": 53,
+    "height": 53,
+    "z_index": 13
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%2317120F%22%20fill%3D%22%2317120F%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%20512%20512%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%2317120F%22%20style%3D%22color%3A%20rgb(23%2C%2018%2C%2015)%3B%22%3E%3Cpath%20d%3D%22M164.9%2024.6c-7.7-18.6-28-28.5-47.4-23.2l-88%2024C12.1%2030.2%200%2046%200%2064C0%20311.4%20200.6%20512%20448%20512c18%200%2033.8-12.1%2038.6-29.5l24-88c5.3-19.4-4.6-39.7-23.2-47.4l-96-40c-16.3-6.8-35.2-2.1-46.3%2011.6L304.7%20368C234.3%20334.7%20177.3%20277.7%20144%20207.3L193.3%20167c13.7-11.2%2018.4-30%2011.6-46.3l-40-96z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_014",
+   "type": "text",
+   "name": "Social Phone",
+   "layout": {
+    "x": 102,
+    "y": 1752,
+    "width": 113,
+    "height": 54,
+    "z_index": 14
+   },
+   "styling": {
+    "content": "Phone",
+    "font_family": "Geist",
+    "font_size": 34,
+    "font_weight": 400,
+    "text_align": "left",
+    "color": "#201B16",
+    "line_height": 1.5
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "tel:+1555-0123"
+   }
+  },
+  {
+   "id": "el_template-40_015",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 267,
+    "y": 1573,
+    "width": 147,
+    "height": 147,
+    "border_radius": 74,
+    "z_index": 15
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_016",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 314,
+    "y": 1620,
+    "width": 53,
+    "height": 53,
+    "z_index": 16
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%2317120F%22%20fill%3D%22%2317120F%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%20448%20512%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%2317120F%22%20style%3D%22color%3A%20rgb(23%2C%2018%2C%2015)%3B%22%3E%3Cpath%20d%3D%22M224.1%20141c-63.6%200-114.9%2051.3-114.9%20114.9s51.3%20114.9%20114.9%20114.9S339%20319.5%20339%20255.9%20287.7%20141%20224.1%20141zm0%20189.6c-41.1%200-74.7-33.5-74.7-74.7s33.5-74.7%2074.7-74.7%2074.7%2033.5%2074.7%2074.7-33.6%2074.7-74.7%2074.7zm146.4-194.3c0%2014.9-12%2026.8-26.8%2026.8-14.9%200-26.8-12-26.8-26.8s12-26.8%2026.8-26.8%2026.8%2012%2026.8%2026.8zm76.1%2027.2c-1.7-35.9-9.9-67.7-36.2-93.9-26.2-26.2-58-34.4-93.9-36.2-37-2.1-147.9-2.1-184.9%200-35.8%201.7-67.6%209.9-93.9%2036.1s-34.4%2058-36.2%2093.9c-2.1%2037-2.1%20147.9%200%20184.9%201.7%2035.9%209.9%2067.7%2036.2%2093.9s58%2034.4%2093.9%2036.2c37%202.1%20147.9%202.1%20184.9%200%2035.9-1.7%2067.7-9.9%2093.9-36.2%2026.2-26.2%2034.4-58%2036.2-93.9%202.1-37%202.1-147.8%200-184.8zM398.8%20388c-7.8%2019.6-22.9%2034.7-42.6%2042.6-29.5%2011.7-99.5%209-132.1%209s-102.7%202.6-132.1-9c-19.6-7.8-34.7-22.9-42.6-42.6-11.7-29.5-9-99.5-9-132.1s-2.6-102.7%209-132.1c7.8-19.6%2022.9-34.7%2042.6-42.6%2029.5-11.7%2099.5-9%20132.1-9s102.7-2.6%20132.1%209c19.6%207.8%2034.7%2022.9%2042.6%2042.6%2011.7%2029.5%209%2099.5%209%20132.1s2.7%20102.7-9%20132.1z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_017",
+   "type": "text",
+   "name": "Social Phone",
+   "layout": {
+    "x": 287,
+    "y": 1752,
+    "width": 113,
+    "height": 54,
+    "z_index": 17
+   },
+   "styling": {
+    "content": "Phone",
+    "font_family": "Geist",
+    "font_size": 34,
+    "font_weight": 400,
+    "text_align": "left",
+    "color": "#201B16",
+    "line_height": 1.5
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://instagram.com"
+   }
+  },
+  {
+   "id": "el_template-40_018",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 466,
+    "y": 1573,
+    "width": 147,
+    "height": 147,
+    "border_radius": 74,
+    "z_index": 18
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_019",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 514,
+    "y": 1620,
+    "width": 53,
+    "height": 53,
+    "z_index": 19
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%2317120F%22%20fill%3D%22%2317120F%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%2024%2024%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%2317120F%22%20style%3D%22color%3A%20rgb(23%2C%2018%2C%2015)%3B%22%3E%3Cpath%20d%3D%22M12.001%202C17.5238%202%2022.001%206.47715%2022.001%2012C22.001%2017.5228%2017.5238%2022%2012.001%2022C10.1671%2022%208.44851%2021.5064%206.97086%2020.6447L2.00516%2022L3.35712%2017.0315C2.49494%2015.5536%202.00098%2013.8345%202.00098%2012C2.00098%206.47715%206.47813%202%2012.001%202ZM8.59339%207.30019L8.39232%207.30833C8.26293%207.31742%208.13607%207.34902%208.02057%207.40811C7.93392%207.45244%207.85348%207.51651%207.72709%207.63586C7.60774%207.74855%207.53857%207.84697%207.46569%207.94186C7.09599%208.4232%206.89729%209.01405%206.90098%209.62098C6.90299%2010.1116%207.03043%2010.5884%207.23169%2011.0336C7.63982%2011.9364%208.31288%2012.8908%209.20194%2013.7759C9.4155%2013.9885%209.62473%2014.2034%209.85034%2014.402C10.9538%2015.3736%2012.2688%2016.0742%2013.6907%2016.4482C13.6907%2016.4482%2014.2507%2016.5342%2014.2589%2016.5347C14.4444%2016.5447%2014.6296%2016.5313%2014.8153%2016.5218C15.1066%2016.5068%2015.391%2016.428%2015.6484%2016.2909C15.8139%2016.2028%2015.8922%2016.159%2016.0311%2016.0714C16.0311%2016.0714%2016.0737%2016.0426%2016.1559%2015.9814C16.2909%2015.8808%2016.3743%2015.81%2016.4866%2015.6934C16.5694%2015.6074%2016.6406%2015.5058%2016.6956%2015.3913C16.7738%2015.2281%2016.8525%2014.9166%2016.8838%2014.6579C16.9077%2014.4603%2016.9005%2014.3523%2016.8979%2014.2854C16.8936%2014.1778%2016.8047%2014.0671%2016.7073%2014.0201L16.1258%2013.7587C16.1258%2013.7587%2015.2563%2013.3803%2014.7245%2013.1377C14.6691%2013.1124%2014.6085%2013.1007%2014.5476%2013.097C14.4142%2013.0888%2014.2647%2013.1236%2014.1696%2013.2238C14.1646%2013.2218%2014.0984%2013.279%2013.3749%2014.1555C13.335%2014.2032%2013.2415%2014.3069%2013.0798%2014.2972C13.0554%2014.2955%2013.0311%2014.292%2013.0074%2014.2858C12.9419%2014.2685%2012.8781%2014.2457%2012.8157%2014.2193C12.692%2014.1668%2012.6486%2014.1469%2012.5641%2014.1105C11.9868%2013.8583%2011.457%2013.5209%2010.9887%2013.108C10.8631%2012.9974%2010.7463%2012.8783%2010.6259%2012.7616C10.2057%2012.3543%209.86169%2011.9211%209.60577%2011.4938C9.5918%2011.4705%209.57027%2011.4368%209.54708%2011.3991C9.50521%2011.331%209.45903%2011.25%209.44455%2011.1944C9.40738%2011.0473%209.50599%2010.9291%209.50599%2010.9291C9.50599%2010.9291%209.74939%2010.663%209.86248%2010.5183C9.97128%2010.379%2010.0652%2010.2428%2010.125%2010.1457C10.2428%209.95633%2010.2801%209.76062%2010.2182%209.60963C9.93764%208.92565%209.64818%208.24536%209.34986%207.56894C9.29098%207.43545%209.11585%207.33846%208.95659%207.32007C8.90265%207.31384%208.84875%207.30758%208.79459%207.30402C8.66053%207.29748%208.5262%207.29892%208.39232%207.30833L8.59339%207.30019Z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_020",
+   "type": "text",
+   "name": "Social WhatsApp",
+   "layout": {
+    "x": 451,
+    "y": 1752,
+    "width": 184,
+    "height": 54,
+    "z_index": 20
+   },
+   "styling": {
+    "content": "WhatsApp",
+    "font_family": "Geist",
+    "font_size": 34,
+    "font_weight": 400,
+    "text_align": "left",
+    "color": "#201B16",
+    "line_height": 1.5
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://wa.me/1"
+   }
+  },
+  {
+   "id": "el_template-40_021",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 666,
+    "y": 1573,
+    "width": 147,
+    "height": 147,
+    "border_radius": 74,
+    "z_index": 21
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_022",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 713,
+    "y": 1620,
+    "width": 53,
+    "height": 53,
+    "z_index": 22
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20stroke%3D%22%2317120F%22%20fill%3D%22%2317120F%22%20stroke-width%3D%220%22%20viewBox%3D%220%200%20448%20512%22%20class%3D%22h-5%20w-5%22%20height%3D%2220%22%20width%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20color%3D%22%2317120F%22%20style%3D%22color%3A%20rgb(23%2C%2018%2C%2015)%3B%22%3E%3Cpath%20d%3D%22M100.28%20448H7.4V148.9h92.88zM53.79%20108.1C24.09%20108.1%200%2083.5%200%2053.8a53.79%2053.79%200%200%201%20107.58%200c0%2029.7-24.1%2054.3-53.79%2054.3zM447.9%20448h-92.68V302.4c0-34.7-.7-79.2-48.29-79.2-48.29%200-55.69%2037.7-55.69%2076.7V448h-92.78V148.9h89.08v40.8h1.3c12.4-23.5%2042.69-48.3%2087.88-48.3%2094%200%20111.28%2061.9%20111.28%20142.3V448z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_023",
+   "type": "text",
+   "name": "Social E-Mail",
+   "layout": {
+    "x": 687,
+    "y": 1752,
+    "width": 112,
+    "height": 54,
+    "z_index": 23
+   },
+   "styling": {
+    "content": "E-Mail",
+    "font_family": "Geist",
+    "font_size": 34,
+    "font_weight": 400,
+    "text_align": "left",
+    "color": "#201B16",
+    "line_height": 1.5
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://linkedin.com"
+   }
+  },
+  {
+   "id": "el_template-40_024",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 851,
+    "y": 1573,
+    "width": 147,
+    "height": 147,
+    "border_radius": 74,
+    "z_index": 24
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_025",
+   "type": "image",
+   "name": "Icon",
+   "layout": {
+    "x": 898,
+    "y": 1620,
+    "width": 53,
+    "height": 53,
+    "z_index": 25
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2317120F%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20class%3D%22lucide%20lucide-globe%20h-5%20w-5%22%20aria-hidden%3D%22true%22%20color%3D%22%2317120F%22%20style%3D%22color%3A%20rgb(23%2C%2018%2C%2015)%3B%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%3E%3C%2Fcircle%3E%3Cpath%20d%3D%22M12%202a14.5%2014.5%200%200%200%200%2020%2014.5%2014.5%200%200%200%200-20%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M2%2012h20%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E",
+    "alt_text": "icon"
+   }
+  },
+  {
+   "id": "el_template-40_026",
+   "type": "text",
+   "name": "Link website",
+   "layout": {
+    "x": 855,
+    "y": 1752,
+    "width": 145,
+    "height": 54,
+    "z_index": 26
+   },
+   "styling": {
+    "content": "Portfolio",
+    "font_family": "Geist",
+    "font_size": 34,
+    "font_weight": 400,
+    "text_align": "left",
+    "color": "#201B16",
+    "line_height": 1.5
+   },
+   "interaction": {
+    "type": "external_link",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "id": "el_template-40_027",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 82,
+    "y": 1887,
+    "width": 916,
+    "height": 311,
+    "border_radius": 32,
+    "z_index": 27
+   },
+   "styling": {
+    "background_color": "#FFFFFF"
+   }
+  },
+  {
+   "id": "el_template-40_028",
+   "type": "container",
+   "name": "Outline",
+   "layout": {
+    "x": 82,
+    "y": 1887,
+    "width": 916,
+    "height": 311,
+    "border_radius": 32,
+    "z_index": 28
+   },
+   "styling": {
+    "background_color": "transparent",
+    "border_color": "rgba(226, 232, 240, 0.7)",
+    "border_width": 3
+   }
+  },
+  {
+   "id": "el_template-40_029",
+   "type": "text",
+   "name": "Text",
+   "layout": {
+    "x": 127,
+    "y": 1914,
+    "width": 832,
+    "height": 70,
+    "z_index": 29
+   },
+   "styling": {
+    "content": "About Me",
+    "font_family": "Geist",
+    "font_size": 47,
+    "font_weight": 600,
+    "text_align": "left",
+    "color": "#475569",
+    "line_height": 1.11
+   }
+  },
+  {
+   "id": "el_template-40_030",
+   "type": "text",
+   "name": "Bio",
+   "layout": {
+    "x": 127,
+    "y": 2008,
+    "width": 832,
+    "height": 154,
+    "z_index": 30
+   },
+   "styling": {
+    "content": "Accelerating enterprise real-time observability and cloud telemetry for Fortune 500 engineering teams.",
+    "font_family": "Geist",
+    "font_size": 33,
+    "font_weight": 400,
+    "text_align": "left",
+    "color": "#475569",
+    "line_height": 1.6
+   }
+  },
+  {
+   "id": "el_template-40_031",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 82,
+    "y": 2240,
+    "width": 236,
+    "height": 74,
+    "border_radius": 37,
+    "z_index": 31
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_032",
+   "type": "text",
+   "name": "Text",
+   "layout": {
+    "x": 82,
+    "y": 2256,
+    "width": 242,
+    "height": 43,
+    "z_index": 32
+   },
+   "styling": {
+    "content": "Youtube",
+    "font_family": "Geist",
+    "font_size": 26,
+    "font_weight": 400,
+    "text_align": "center",
+    "color": "#272C32",
+    "line_height": 1.6
+   }
+  },
+  {
+   "id": "el_template-40_033",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 355,
+    "y": 2240,
+    "width": 263,
+    "height": 74,
+    "border_radius": 37,
+    "z_index": 33
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_034",
+   "type": "text",
+   "name": "Text",
+   "layout": {
+    "x": 355,
+    "y": 2256,
+    "width": 269,
+    "height": 43,
+    "z_index": 34
+   },
+   "styling": {
+    "content": "Instagram",
+    "font_family": "Geist",
+    "font_size": 26,
+    "font_weight": 400,
+    "text_align": "center",
+    "color": "#272C32",
+    "line_height": 1.6
+   }
+  },
+  {
+   "id": "el_template-40_035",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 655,
+    "y": 2240,
+    "width": 320,
+    "height": 74,
+    "border_radius": 37,
+    "z_index": 35
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_036",
+   "type": "text",
+   "name": "Text",
+   "layout": {
+    "x": 655,
+    "y": 2256,
+    "width": 326,
+    "height": 43,
+    "z_index": 36
+   },
+   "styling": {
+    "content": "500K Followers",
+    "font_family": "Geist",
+    "font_size": 26,
+    "font_weight": 400,
+    "text_align": "center",
+    "color": "#272C32",
+    "line_height": 1.6
+   }
+  },
+  {
+   "id": "el_template-40_037",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 1012,
+    "y": 2240,
+    "width": 399,
+    "height": 74,
+    "border_radius": 37,
+    "z_index": 37
+   },
+   "styling": {
+    "background_color": "#DEDED7"
+   }
+  },
+  {
+   "id": "el_template-40_038",
+   "type": "text",
+   "name": "Text",
+   "layout": {
+    "x": 1012,
+    "y": 2256,
+    "width": 405,
+    "height": 43,
+    "z_index": 38
+   },
+   "styling": {
+    "content": "Influencer marketing",
+    "font_family": "Geist",
+    "font_size": 26,
+    "font_weight": 400,
+    "text_align": "center",
+    "color": "#272C32",
+    "line_height": 1.6
+   }
+  },
+  {
+   "id": "el_template-40_039",
+   "type": "container",
+   "name": "Panel",
+   "layout": {
+    "x": 74,
+    "y": 664,
+    "width": 326,
+    "height": 326,
+    "border_radius": 163,
+    "z_index": 39
+   },
+   "styling": {
+    "background_color": "#CFC8C2"
+   }
+  },
+  {
+   "id": "el_template-40_040",
+   "type": "container",
+   "name": "Outline",
+   "layout": {
+    "x": 74,
+    "y": 664,
+    "width": 326,
+    "height": 326,
+    "border_radius": 163,
+    "z_index": 40
+   },
+   "styling": {
+    "background_color": "transparent",
+    "border_color": "#FBFAF8",
+    "border_width": 11
+   }
+  },
+  {
+   "id": "el_template-40_041",
+   "type": "image",
+   "name": "Profile Picture",
+   "layout": {
+    "x": 85,
+    "y": 674,
+    "width": 305,
+    "height": 305,
+    "z_index": 41
+   },
+   "styling": {
+    "object_fit": "cover"
+   },
+   "asset": {
+    "source": "/card-art/vj-sidhu.jpg",
+    "alt_text": "Profile Picture"
+   }
+  },
+  {
+   "id": "el_template-40_brand_mark",
+   "type": "image",
+   "name": "Brand Mark",
+   "layout": {
+    "x": 82,
+    "y": 82,
+    "width": 229,
+    "height": 74,
+    "z_index": 42
+   },
+   "styling": {
+    "object_fit": "contain"
+   },
+   "asset": {
+    "source": "/images/pana-space-logo.svg",
+    "alt_text": "Company logo"
+   }
+  }
+ ]
+}

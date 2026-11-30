@@ -1,0 +1,22 @@
+{
+  "key": "gmail-mailbox",
+  "name": "Gmail",
+  "category": "email",
+  "logo_url": "/integrations/google-calendar.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_user",
+  "capabilities": ["send_email", "detect_replies"],
+  "config_schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "oauth": {
+    "scopes": [
+      "https://www.googleapis.com/auth/gmail.send",
+      "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/userinfo.profile"
+    ]
+  }
+}

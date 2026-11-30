@@ -1,0 +1,10 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Morgan;Alex;;;
+FN:Alex Morgan
+ORG:Morgan Studio
+TITLE:Founder & Creative Director
+EMAIL:alex@morganstudio.example
+TEL:+14155550142
+URL:https://morganstudio.example
+END:VCARD

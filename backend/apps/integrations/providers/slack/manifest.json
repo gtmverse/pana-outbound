@@ -1,0 +1,35 @@
+{
+  "key": "slack",
+  "name": "Slack",
+  "category": "communication",
+  "logo_url": "/integrations/slack.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_workspace",
+  "capabilities": [
+    "send_messages",
+    "receive_webhooks"
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "default_channel": {
+        "type": "string",
+        "title": "Default Slack Channel",
+        "description": "Slack channel ID used as the default destination for notifications."
+      },
+      "auto_sync": {
+        "type": "boolean",
+        "title": "Auto Send Notifications",
+        "default": true
+      }
+    }
+  },
+  "oauth": {
+    "scopes": [
+      "chat:write",
+      "chat:write.public",
+      "incoming-webhook"
+    ]
+  }
+}

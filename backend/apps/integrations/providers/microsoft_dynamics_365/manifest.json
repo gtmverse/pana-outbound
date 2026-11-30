@@ -1,0 +1,33 @@
+{
+  "key": "microsoft-dynamics-365",
+  "name": "Microsoft Dynamics 365",
+  "category": "crm",
+  "logo_url": "/integrations/microsoft-dynamics-365.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_workspace",
+  "capabilities": [
+    "sync_contacts",
+    "receive_webhooks"
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "resource_url": {
+        "type": "string",
+        "title": "Dynamics 365 Environment URL",
+        "description": "The Dataverse environment URL, for example https://yourorg.crm.dynamics.com"
+      }
+    },
+    "required": [
+      "resource_url"
+    ]
+  },
+  "oauth": {
+    "scopes": [
+      "openid",
+      "profile",
+      "offline_access"
+    ]
+  }
+}

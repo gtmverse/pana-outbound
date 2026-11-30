@@ -1,0 +1,20 @@
+{
+  "key": "attio",
+  "name": "Attio",
+  "category": "crm",
+  "logo_url": "/integrations/attio.svg",
+  "auth_type": "oauth2",
+  "tier": 2,
+  "cardinality": "one_per_workspace",
+  "capabilities": [
+    "sync_contacts",
+    "receive_webhooks"
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "oauth": {
+    "scopes": []
+  }
+}

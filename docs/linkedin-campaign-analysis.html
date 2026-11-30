@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LinkedIn Campaign System — Architecture Review</title>
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink: #0d1424;
+    --muted: #5b6880;
+    --faint: #8c99ae;
+    --line: #dfe4ed;
+    --bg: #ffffff;
+    --panel: #f6f8fb;
+    --li: #0a66c2;
+    --li-dark: #084d92;
+    --accent: #f26522;
+    --green: #0f9d58;
+    --amber: #c77700;
+    --red: #d0342c;
+    --purple: #6d3bd6;
+  }
+  body {
+    font-family: "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background: #6b7280;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .slide {
+    width: 297mm; height: 209.4mm;
+    background: var(--bg);
+    page-break-after: always;
+    position: relative;
+    padding: 13mm 15mm 17mm;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .slide:last-child { page-break-after: auto; }
+  @media screen { .slide { margin: 8mm auto; box-shadow: 0 4px 24px rgba(0,0,0,.35); } }
+
+  .eyebrow { font-size: 8.5pt; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1.stitle { font-size: 21pt; font-weight: 700; letter-spacing: -.35pt; margin-top: 2mm; line-height: 1.12; }
+  .sub { font-size: 10pt; color: var(--muted); margin-top: 2mm; max-width: 210mm; line-height: 1.45; }
+  .rule { height: 2.4px; width: 26mm; background: var(--accent); margin: 4mm 0 5mm; border-radius: 2px; }
+  .body { flex: 1; min-height: 0; }
+  /* Slides whose body stacks rows: fill the page height instead of leaving a dead band
+     at the bottom. Grid-bodies (.body.cols) manage their own height via .fill. */
+  .body:not(.cols) { display: flex; flex-direction: column; justify-content: flex-start; }
+  /* Stacked rows share leftover height instead of pooling it in one dead band. */
+  .body:not(.cols) > .flow, .body:not(.cols) > .cols { flex: 1 1 auto; }
+  .pnum { position: absolute; bottom: 7mm; right: 15mm; font-size: 8pt; color: var(--faint); letter-spacing: .06em; }
+  .foot { position: absolute; bottom: 7mm; left: 15mm; font-size: 8pt; color: var(--faint); letter-spacing: .06em; }
+
+  .cover { background: linear-gradient(140deg, #071426 0%, #0a2b52 48%, #0a66c2 100%); color: #fff; justify-content: center; }
+  .cover h1 { font-size: 40pt; font-weight: 700; letter-spacing: -1.2pt; line-height: 1.05; }
+  .cover .kicker { font-size: 10pt; letter-spacing: .28em; text-transform: uppercase; color: #7fc0ff; font-weight: 600; }
+  .cover .lede { font-size: 12pt; color: #c3daf3; margin-top: 6mm; max-width: 178mm; line-height: 1.55; }
+  .cover .rule { background: var(--accent); width: 32mm; height: 3px; margin: 6mm 0; }
+  .covergrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6mm; margin-top: 11mm; max-width: 210mm; }
+  .covergrid div { border-left: 2px solid rgba(255,255,255,.28); padding-left: 4mm; }
+  .covergrid b { display: block; font-size: 19pt; font-weight: 700; color: #fff; }
+  .covergrid span { font-size: 8pt; color: #a8c8e8; letter-spacing: .04em; }
+
+  .cols { display: grid; gap: 6mm; }
+  .c2 { grid-template-columns: 1fr 1fr; }
+  .c3 { grid-template-columns: repeat(3, 1fr); }
+  .c4 { grid-template-columns: repeat(4, 1fr); }
+  .c25 { grid-template-columns: 1.25fr 1fr; }
+  .fill { height: 100%; }
+  .rows { display: flex; flex-direction: column; gap: 3.4mm; }
+
+  .card { border: 1px solid var(--line); border-radius: 4mm; padding: 4.6mm 5.2mm; background: var(--bg); }
+  .card.tint { background: var(--panel); }
+  .card h3 { font-size: 10.9pt; font-weight: 700; margin-bottom: 2.5mm; letter-spacing: -.1pt; }
+  .card h3 .n { display: inline-flex; width: 5.6mm; height: 5.6mm; border-radius: 50%; background: var(--li); color: #fff;
+    font-size: 8pt; align-items: center; justify-content: center; margin-right: 2.4mm; vertical-align: 1px; }
+  .card p, .card li { font-size: 9.1pt; color: var(--muted); line-height: 1.42; }
+  .card ul { list-style: none; }
+  .card li { position: relative; padding-left: 4.6mm; margin-top: 1.8mm; }
+  .card li::before { content: ""; position: absolute; left: 0; top: 1.7mm; width: 1.6mm; height: 1.6mm; border-radius: 50%; background: var(--accent); }
+  .card li b, .card p b { color: var(--ink); font-weight: 600; }
+
+  code, .mono { font-family: "Cascadia Mono", Consolas, "SF Mono", monospace; font-size: 8pt; }
+  code { background: #eef2f8; color: #12325c; padding: .4mm 1.2mm; border-radius: 1.4mm; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { font-size: 8.2pt; text-transform: uppercase; letter-spacing: .1em; color: var(--faint);
+       text-align: left; padding: 0 3mm 2mm; font-weight: 700; border-bottom: 1px solid var(--line); }
+  td { font-size: 8.9pt; color: var(--muted); padding: 2.4mm 3mm; border-bottom: 1px solid #eef1f6; vertical-align: top; line-height: 1.36; }
+  td.k { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+
+  .pill { display: inline-block; font-size: 7.2pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    padding: .9mm 2.2mm; border-radius: 8mm; }
+  .p-blue { background: #e5f0fb; color: var(--li-dark); }
+  .p-green { background: #e4f5ec; color: #0b7a45; }
+  .p-amber { background: #fdf0dd; color: #96591b; }
+  .p-red { background: #fdeae9; color: #a72b25; }
+  .p-purple { background: #efe8fd; color: #4f27a3; }
+  .p-gray { background: #eceff4; color: #5b6880; }
+
+  .flow { display: flex; align-items: stretch; }
+  .step { flex: 1; border: 1px solid var(--line); border-radius: 3mm; padding: 4.6mm; background: var(--bg); position: relative; }
+  .step + .step { margin-left: 5mm; }
+  .step + .step::before { content: "\203A"; position: absolute; left: -4.3mm; top: 50%; transform: translateY(-56%);
+    font-size: 15pt; color: var(--faint); }
+  .step .idx { font-size: 8pt; font-weight: 700; color: var(--accent); letter-spacing: .12em; }
+  .step h4 { font-size: 9.8pt; margin: 1.4mm 0 1.8mm; font-weight: 700; }
+  .step p { font-size: 8.3pt; color: var(--muted); line-height: 1.4; }
+
+  .lane { display: grid; grid-template-columns: 32mm 1fr; gap: 4mm; align-items: start; padding: 3.2mm 0; border-bottom: 1px solid #eef1f6; }
+  .lane:last-child { border-bottom: none; }
+  .lane .who { font-size: 8.7pt; font-weight: 700; color: var(--ink); text-align: right; padding-top: .4mm; }
+  .lane .what { font-size: 8.8pt; color: var(--muted); line-height: 1.5; }
+
+  .kpi { border: 1px solid var(--line); border-radius: 3.5mm; padding: 4mm 4.5mm; background: var(--panel); }
+  .kpi b { display: block; font-size: 17pt; font-weight: 700; color: var(--ink); letter-spacing: -.5pt; }
+  .kpi span { font-size: 8.3pt; color: var(--faint); text-transform: uppercase; letter-spacing: .09em; font-weight: 600; }
+  .kpi em { display: block; font-style: normal; font-size: 8.7pt; color: var(--muted); margin-top: 1.4mm; line-height: 1.4; }
+
+  .note { border-left: 3px solid var(--accent); background: #fff8f3; padding: 3.4mm 4.5mm; border-radius: 0 2.5mm 2.5mm 0; }
+  .note p { font-size: 8.9pt; color: #6d4526; line-height: 1.5; }
+  .note b { color: #48301c; }
+
+  .layer { border: 1px solid var(--line); border-left: 4px solid var(--li); border-radius: 3mm; padding: 4.2mm 5.2mm; background: var(--bg); }
+  .layer.l2 { border-left-color: var(--purple); }
+  .layer.l3 { border-left-color: var(--green); }
+  .layer.l4 { border-left-color: var(--amber); }
+  .layer h4 { font-size: 10pt; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; }
+  .layer h4 span { font-size: 7.6pt; font-weight: 600; color: var(--faint); letter-spacing: .05em; }
+  .layer p { font-size: 8.7pt; color: var(--muted); margin-top: 1.6mm; line-height: 1.4; }
+
+  .tree { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.1pt; line-height: 1.62; color: var(--muted); white-space: pre; }
+  .tree b { color: var(--ink); font-weight: 600; }
+  .tree .g { color: #0b7a45; }
+  .tree .r { color: #a72b25; }
+  .tree .a { color: #96591b; }
+  .tree .c { color: var(--faint); }
+
+  .find { display: grid; grid-template-columns: 8mm 1fr; gap: 4mm; padding: 3.6mm 0; border-bottom: 1px solid #eef1f6; align-items: start; }
+  .find:last-child { border-bottom: none; }
+  .find .sev { width: 8mm; height: 8mm; border-radius: 2mm; display: flex; align-items: center; justify-content: center;
+    font-size: 8.5pt; font-weight: 700; color: #fff; }
+  .find h4 { font-size: 9.4pt; font-weight: 700; margin-bottom: 1.2mm; }
+  .find p { font-size: 8.7pt; color: var(--muted); line-height: 1.48; }
+  .find .loc { font-family: Consolas, monospace; font-size: 8pt; color: var(--faint); margin-top: 1.2mm; }
+</style>
+</head>
+<body>
+
+<!-- 1 COVER -->
+<section class="slide cover">
+  <div class="kicker">Mathiverse &middot; Event Management Platform</div>
+  <div class="rule"></div>
+  <h1>LinkedIn Campaign<br>Automation System</h1>
+  <p class="lede">End-to-end architecture review &mdash; from account connection through campaign design,
+  rate-limit enforcement, execution and reporting. Covers the <span class="mono">linkedin_campaigns</span>
+  Django app, its Celery execution layer, the Unipile provider integration and the Automation Hub UI.</p>
+  <div class="covergrid">
+    <div><b>11</b><span>Data models</span></div>
+    <div><b>14</b><span>Service modules</span></div>
+    <div><b>~9.4k</b><span>Backend LOC</span></div>
+    <div><b>118</b><span>Backend tests</span></div>
+  </div>
+  <div class="foot" style="color:#7fa8d4">Branch: linkedin-be</div>
+</section>
+
+<!-- 2 SYSTEM MAP -->
+<section class="slide">
+  <div class="eyebrow">01 &middot; System map</div>
+  <h1 class="stitle">Five moving parts, one outbound pipeline</h1>
+  <p class="sub">The UI never talks to LinkedIn. Every action is queued, scheduled and rate-checked server-side,
+  then executed by a Celery worker through Unipile &mdash; so limits and audit trails survive browser refreshes, redeploys and concurrent campaigns.</p>
+  <div class="rule"></div>
+  <div class="body">
+    <div class="flow">
+      <div class="step">
+        <div class="idx">LAYER 1</div><h4>Automation Hub UI</h4>
+        <p>Next.js pages under <span class="mono">/linkedin-campaigns</span>. Account tab, sequence list, React-Flow canvas builder, audience picker, live usage panel.</p>
+      </div>
+      <div class="step">
+        <div class="idx">LAYER 2</div><h4>DRF API</h4>
+        <p>Three viewsets &mdash; connections, sequences, campaigns &mdash; plus a public Unipile webhook. All workspace-scoped and admin-gated.</p>
+      </div>
+      <div class="step">
+        <div class="idx">LAYER 3</div><h4>Service core</h4>
+        <p>Sequence engine, send orchestrator, sender pool, progressive scheduler, enrolment, reply detection, analytics.</p>
+      </div>
+      <div class="step">
+        <div class="idx">LAYER 4</div><h4>Celery beat + workers</h4>
+        <p>Five periodic tasks drive everything: dispatch, broadcast tick, audience sync, reply polling, midnight counter reset.</p>
+      </div>
+      <div class="step">
+        <div class="idx">LAYER 5</div><h4>Unipile &rarr; LinkedIn</h4>
+        <p>Hosted auth, profile lookup, invitations, chats, InMail, relations. Webhooks return replies and accepted invites.</p>
+      </div>
+    </div>
+    <div class="cols c3" style="margin-top:7mm">
+      <div class="card tint">
+        <h3>Two campaign types</h3>
+        <ul>
+          <li><b>Sequence</b> &mdash; multi-step DAG drip, per-lead enrolment, branching on connection state. This is what the UI ships.</li>
+          <li><b>Broadcast</b> &mdash; one-shot throttled blast over a frozen recipient list. Backend complete; no UI surface today.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3>Everything is workspace-scoped</h3>
+        <ul>
+          <li>Connections, sequences, logs, usage and unsubscribes all carry a <code>workspace</code> foreign key.</li>
+          <li>Sender accounts are validated against the sequence's workspace on every launch and every send.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3>Provider abstraction</h3>
+        <ul>
+          <li>One thin client &mdash; <span class="mono">unipile_client.py</span> &mdash; wraps roughly 25 endpoints and normalises Unipile's shifting field names.</li>
+          <li>Credentials are stored in an <code>EncryptedJSONField</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">02</div>
+</section>
+
+<!-- 3 DATA MODEL -->
+<section class="slide">
+  <div class="eyebrow">02 &middot; Data model</div>
+  <h1 class="stitle">Eleven tables: identity, design, execution, evidence</h1>
+  <p class="sub">The schema separates what you configured from what actually happened. Every provider call leaves a row, so a lead's history can be reconstructed without re-querying LinkedIn.</p>
+  <div class="rule"></div>
+  <div class="body cols c4 fill">
+    <div class="card">
+      <h3><span class="pill p-blue">Identity</span></h3>
+      <ul>
+        <li><b>LinkedInConnection</b> &mdash; one connected account. Holds status, encrypted credentials, cached profile and the four daily caps.</li>
+        <li><b>LinkedInConnectionAttempt</b> &mdash; one hosted-auth attempt, pending until Unipile calls back.</li>
+      </ul>
+      <p style="margin-top:3mm; font-size:8.2pt"><b>Constraints:</b> one default account per workspace; one active Unipile account id per workspace.</p>
+    </div>
+    <div class="card">
+      <h3><span class="pill p-purple">Design</span></h3>
+      <ul>
+        <li><b>LinkedInSequence</b> &mdash; name, trigger, sender pool, DAG JSON, send window, weekdays, timezone, start and end dates.</li>
+        <li><b>LinkedInSequenceStep</b> &mdash; one compiled node: action type, message, delays, <code>next_step_yes</code> / <code>next_step_no</code>.</li>
+        <li><b>LinkedInCampaign</b> + <b>Recipient</b> &mdash; the broadcast pair.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="pill p-green">Execution</span></h3>
+      <ul>
+        <li><b>SequenceEnrollment</b> &mdash; a lead in a sequence. Carries current step, status, <code>next_send_at</code>, locked sender and an <code>is_processing</code> worker lock.</li>
+        <li><b>StepExecution</b> &mdash; every attempt, unique on enrolment + step + attempt number.</li>
+        <li><b>DailyUsage</b> &mdash; atomic per-day, per-account, per-action counter.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="pill p-amber">Evidence</span></h3>
+      <ul>
+        <li><b>SendLog</b> &mdash; audit row per outbound action; unique per enrolment + step and per campaign + lead.</li>
+        <li><b>MessageHistory</b> &mdash; exact inbound and outbound text.</li>
+        <li><b>WebhookEvent</b> &mdash; dedupe ledger for exactly-once webhook processing.</li>
+        <li><b>Unsubscribe</b> &mdash; workspace opt-out registry.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">03</div>
+</section>
+
+<!-- 4 ACCOUNT CONNECTION -->
+<section class="slide">
+  <div class="eyebrow">03 &middot; Stage one &mdash; account connection</div>
+  <h1 class="stitle">Three ways in, one honest &ldquo;connected&rdquo; state</h1>
+  <p class="sub">An account is never marked connected because a window opened. The row is created only when Unipile's
+  <span class="mono">notify_url</span> callback confirms the user approved the LinkedIn mobile prompt.</p>
+  <div class="rule"></div>
+  <div class="body cols c25 fill">
+    <div class="rows">
+      <div class="card">
+        <h3>Connection methods</h3>
+        <table>
+          <tr><td class="k">Hosted auth</td><td><code>POST /linkedin-connections/connect/</code> &rarr; Unipile hosted link, opened in a new window. The recommended path.</td></tr>
+          <tr><td class="k">Credentials</td><td><code>/credentials/</code> &mdash; email and password. Raises a checkpoint for 2FA, solved via <code>/checkpoint/</code> within five minutes.</td></tr>
+          <tr><td class="k">Browser cookie</td><td><code>/cookie/</code> &mdash; raw <span class="mono">li_at</span> session cookie plus an optional user agent.</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Attempt lifecycle</h3>
+        <div class="tree"><b>PENDING</b> ── user approves phone prompt ──▶ <span class="g">SUCCEEDED</span>
+   │                                    └─ creates LinkedInConnection
+   ├── 5 min elapsed ───────────────▶ <span class="a">EXPIRED</span>  (Resend issues a fresh link)
+   └── Unipile reports error ───────▶ <span class="r">FAILED</span>   (error surfaced in the UI)</div>
+        <p style="margin-top:3mm">A unique <code>correlation_name</code> per attempt maps the callback back to the workspace, so a resend can never resolve an older pending attempt.</p>
+      </div>
+    </div>
+    <div class="rows">
+      <div class="card tint">
+        <h3>Profile enrichment</h3>
+        <ul>
+          <li>Unipile serves <span class="mono">/users/me</span> only after initial sync, so the first fetch retries <b>three times</b> with a two-second backoff.</li>
+          <li>Cached profiles refresh lazily every <b>12 hours</b>; a failed fetch backs off <b>15 minutes</b> before retrying.</li>
+          <li>Blank values never overwrite good stored ones, so a failed refresh leaves the last known profile intact.</li>
+          <li>The list endpoint self-heals stale profiles for accounts connected before enrichment existed.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3>Health and lifecycle</h3>
+        <ul>
+          <li>Statuses: <span class="pill p-green">connected</span> <span class="pill p-amber">expired</span> <span class="pill p-red">error</span> <span class="pill p-gray">disconnected</span></li>
+          <li>A provider &ldquo;account not found&rdquo; during a send flips the account to <b>expired</b>, so the distributor stops assigning it new leads.</li>
+          <li>Disconnect deletes the account at Unipile, clears the default flag and marks the row disconnected.</li>
+          <li>The Automation Hub button appears in Settings &rarr; Integrations only once at least one account is connected.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">04</div>
+</section>
+
+<!-- 5 CAMPAIGN CREATION -->
+<section class="slide">
+  <div class="eyebrow">04 &middot; Stage two &mdash; campaign creation</div>
+  <h1 class="stitle">Wizard &rarr; DAG &rarr; compiled steps &rarr; enrolments</h1>
+  <p class="sub">The canvas is the source of truth. Its React-Flow JSON is stored verbatim on the sequence, then compiled server-side into ordered step rows with explicit yes and no edges.</p>
+  <div class="rule"></div>
+  <div class="body">
+    <div class="flow">
+      <div class="step"><div class="idx">STEP 1</div><h4>Audience</h4><p>Trigger type &mdash; audience list, lead created, lead status change or manual. Filters resolve through the shared lead-list query, always excluding blank LinkedIn URLs and unsubscribes.</p></div>
+      <div class="step"><div class="idx">STEP 2</div><h4>Senders</h4><p>Pick one or many accounts. Stored as a weighted <code>sender_pool</code>; the highest-weight entry is mirrored onto <code>sender_connection</code> as the primary.</p></div>
+      <div class="step"><div class="idx">STEP 3</div><h4>Build flow</h4><p>Drag nodes onto the canvas, write copy with <span class="mono">[FIRST_NAME]</span> tokens, and wire the accepted and ignored branches.</p></div>
+      <div class="step"><div class="idx">STEP 4</div><h4>Schedule</h4><p>Send window, weekdays, timezone, start and end date. Per-step overrides for send time and allowed days are supported.</p></div>
+      <div class="step"><div class="idx">STEP 5</div><h4>Save and compile</h4><p>Create as draft &rarr; <code>/compile-graph/</code> rebuilds steps &rarr; <code>/enrollments/</code> attaches leads. Launch is a separate, validated call.</p></div>
+    </div>
+    <div class="cols c3" style="margin-top:7mm">
+      <div class="card">
+        <h3>Node catalogue</h3>
+        <ul>
+          <li><b>Check Connection</b> &mdash; read-only 1st-degree probe. Branches yes/no; consumes no quota.</li>
+          <li><b>Connection Request</b> &mdash; invitation; note optional, 300 characters.</li>
+          <li><b>Direct Message</b> &mdash; 1st-degree only; never falls back to an invite.</li>
+          <li><b>InMail</b> &mdash; classic or Sales Navigator, resolved per account.</li>
+          <li><b>Wait / Delay</b> &mdash; days, hours, minutes, refitted into the window.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Graph compilation</h3>
+        <ul>
+          <li>Edges labelled <i>yes / accepted / connected</i> become <code>next_step_yes</code>; <i>no / pending / ignored</i> become <code>next_step_no</code>; unlabelled edges are the default successor.</li>
+          <li>A breadth-first walk from the roots assigns <code>step_order</code>; steps are rebuilt on every compile.</li>
+          <li><b>No fall-through to step_order + 1.</b> A node without a matching edge is a leaf and the sequence ends there.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Enrolment paths</h3>
+        <ul>
+          <li><b>Manual</b> &mdash; explicit lead ids from the picker.</li>
+          <li><b>Audience</b> &mdash; filter-matched, with optional keep-in-sync every five minutes.</li>
+          <li><b>Signal</b> &mdash; a Lead post-save hook enrols on creation and on status change.</li>
+          <li>Multi-account campaigns round-robin; single-lead paths pick the least-loaded account.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">05</div>
+</section>
+
+<!-- 6 LAUNCH GATE -->
+<section class="slide">
+  <div class="eyebrow">05 &middot; Stage three &mdash; launch</div>
+  <h1 class="stitle">Five gates before a single message moves</h1>
+  <p class="sub"><code>POST /linkedin-sequences/{id}/launch/</code> refuses to activate a campaign that would fail at send time. Each gate returns a specific, user-facing message rather than a generic error.</p>
+  <div class="rule"></div>
+  <div class="body cols c25 fill">
+    <div class="rows">
+      <div class="card"><h3><span class="n">1</span>Sender account is real and usable</h3><p>Resolved from the pool if unset. It must exist, belong to this workspace, be <b>connected</b>, and carry a Unipile account id &mdash; otherwise: <i>&ldquo;Reconnect account before launch.&rdquo;</i></p></div>
+      <div class="card"><h3><span class="n">2</span>At least one lead is enrolled</h3><p>An empty audience is rejected up front instead of activating a campaign that would never send.</p></div>
+      <div class="card"><h3><span class="n">3</span>At least one enabled step</h3><p>Guards against launching an empty or fully disabled canvas.</p></div>
+      <div class="card"><h3><span class="n">4</span>Chronological step schedule</h3><p>Step N+1 may not be configured earlier than step N. Violations return both conflicting timestamps.</p></div>
+      <div class="card"><h3><span class="n">5</span>Window and limit constraints applied</h3><p>Enrolments are pointed at step one, the sequence flips to <b>active</b>, and every lead is re-spaced across the send window per account.</p></div>
+    </div>
+    <div class="rows">
+      <div class="note">
+        <p><b>Why the re-spacing matters.</b> Giving every enrolment the same first send time made the whole campaign come due on one beat tick and fire back-to-back &mdash; the exact burst pattern LinkedIn flags. Launch now ends with <span class="mono">reschedule_sequence_enrollments_progressively()</span>, so each lead gets its own slot.</p>
+      </div>
+      <div class="card tint">
+        <h3>Sender assignment is preserved, not overwritten</h3>
+        <p>Launch only assigns an account to enrolments that do not already have one. Forcing every enrolment onto the
+        sequence's highest-weight account collapsed multi-account campaigns to a single profile, so the
+        per-lead choice made at enrolment time now wins.</p>
+      </div>
+      <div class="card tint">
+        <h3>Lifecycle controls</h3>
+        <p><code>/pause/</code> &rarr; paused &middot; <code>/resume/</code> &rarr; active &middot; <code>/stop/</code> &rarr; archived. Paused and stopped sequences are skipped by the dispatcher <i>and</i> excluded from other campaigns' slot maths, so their leftover enrolments stop holding places in the queue.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">06</div>
+</section>
+
+<!-- 7 SCHEDULING -->
+<section class="slide">
+  <div class="eyebrow">06 &middot; Stage four &mdash; scheduling</div>
+  <h1 class="stitle">Progressive time-split: every lead gets its own slot</h1>
+  <p class="sub">Spacing is derived, not configured. The interval falls out of the send window divided by the account's
+  daily cap for that specific action type, so a tighter cap automatically produces wider gaps.</p>
+  <div class="rule"></div>
+  <div class="body cols c2 fill">
+    <div class="rows">
+      <div class="card">
+        <h3>The formula</h3>
+        <div class="tree"><b>interval</b> = window_duration ÷ account_daily_limit(action)
+<b>slot</b>     = max(earliest_eligible, latest_booked + interval)
+<b>final</b>    = fit(slot → inside window, on an allowed weekday)</div>
+        <p style="margin-top:3mm">Minimum spacing is clamped at 30 seconds. A deterministic per-account stagger of up to 60 seconds
+        prevents two accounts landing on identical timestamps.</p>
+      </div>
+      <div class="card">
+        <h3>Per-action queues, not one queue</h3>
+        <p>Messages, InMails and connection requests each get an independent queue on the account, because each has its
+        own daily cap. Spacing message sends off the connection-request limit would starve one and over-space the other.</p>
+      </div>
+      <div class="card">
+        <h3>Cross-campaign awareness</h3>
+        <p><span class="mono">committed_actions_by_day()</span> subtracts capacity already booked by <i>other live sequences</i>
+        on the same account, plus today's sends. Without it, two campaigns on one account each plan a
+        full day of capacity and the overflow gets deferred a day at a time.</p>
+      </div>
+    </div>
+    <div class="rows">
+      <div class="card tint">
+        <h3>Anchoring rules that prevent bursts</h3>
+        <ul>
+          <li><b>Pending anchor</b> &mdash; the latest <code>next_send_at</code> already booked on this account for this action.</li>
+          <li><b>History anchor</b> &mdash; the most recent past step execution within 48 hours. Without it, once pending actions drain, the next has nothing to queue behind and schedules for &ldquo;now&rdquo;.</li>
+          <li><b>Mid-window enrolment</b> &mdash; enrolling at 17:00 in a 10:00&ndash;18:00 window anchors to <i>now</i>, not the window's nominal start, so slots are never computed in the past.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3>Window fitting</h3>
+        <ul>
+          <li>Default window 09:00&ndash;17:00, default weekdays Monday to Friday, per-sequence timezone.</li>
+          <li>Before the window on a valid day, clamp to window start. After it, or on a wrong weekday, roll to the next valid day.</li>
+          <li>Start and end dates bound the plan; the day loop is capped at 730 iterations so a booked-out account cannot spin.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3>Live drip versus bulk</h3>
+        <p>Bulk re-spacing rewrites every pending slot &mdash; correct at launch, wrong mid-flight. A lead added by audience sync is
+        instead appended to the <i>end</i> of its account's queue, leaving existing schedules untouched.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">07</div>
+</section>
+
+<!-- 8 LIMITS -->
+<section class="slide">
+  <div class="eyebrow">07 &middot; Stage five &mdash; limit handling</div>
+  <h1 class="stitle">Limits belong to the account, not the campaign</h1>
+  <p class="sub">This is the most important invariant in the system: a LinkedIn account has one global cap per action type,
+  shared by every campaign that sends through it. Four defence layers enforce it.</p>
+  <div class="rule"></div>
+  <div class="body cols c25 fill">
+    <div class="rows">
+      <div class="layer">
+        <h4>Layer 1 &middot; Plan <span>progressive_scheduler</span></h4>
+        <p>Slots land only on days with capacity left, after subtracting other live campaigns' bookings and today's completed sends. Prevention, not rejection.</p>
+      </div>
+      <div class="layer l2">
+        <h4>Layer 2 &middot; Cheap pre-check <span>send_orchestrator</span></h4>
+        <p><code>check_linkedin_send_limit()</code> runs before the Unipile profile lookup, so an over-capacity account costs no API call. It rolls the day over first, so a stale counter never under-reports.</p>
+      </div>
+      <div class="layer l3">
+        <h4>Layer 3 &middot; Atomic reservation <span>sender_pool</span></h4>
+        <p><code>atomic_increment_connection_send_count()</code> &mdash; <span class="mono">SELECT FOR UPDATE</span> plus an <code>F()</code> increment, immediately before the provider call. Workers on different campaigns cannot jointly overshoot the cap; a failed call releases the unit back.</p>
+      </div>
+      <div class="layer l4">
+        <h4>Layer 4 &middot; Graceful deferral <span>_defer_enrollment_for_account_capacity</span></h4>
+        <p>A blocked lead is not failed. It moves to its own slot on the next valid send day for that action type, so a capacity hit costs a day, never a lead.</p>
+      </div>
+      <div class="card tint">
+        <h3>Weighted pool with capacity awareness</h3>
+        <p>Sender selection is a weighted random pick <i>restricted to accounts still under their cap</i>. Only when the whole pool is exhausted does it fall back to an over-limit account &mdash; where layer three blocks the send and layer four defers it.</p>
+      </div>
+    </div>
+    <div class="rows">
+      <div class="card">
+        <h3>The four caps on every account</h3>
+        <table>
+          <tr><th>Field</th><th>Default</th><th>Applies to</th></tr>
+          <tr><td class="k">message_daily_limit</td><td>40</td><td>Direct messages</td></tr>
+          <tr><td class="k">connection_request_daily_limit</td><td>30</td><td>Invitations</td></tr>
+          <tr><td class="k">inmail_daily_limit</td><td>20</td><td>InMails</td></tr>
+          <tr><td class="k">daily_send_limit</td><td>50</td><td>Fallback only &mdash; view profile, follow</td></tr>
+        </table>
+        <p style="margin-top:3mm; font-size:8.2pt">Editable per account, or workspace-wide via
+        <code>/update-global-limits/</code>. Read-only <b>Check Connection</b> steps consume no quota.</p>
+      </div>
+      <div class="card tint">
+        <h3>Daily reset &mdash; all counters, together</h3>
+        <p>A beat task zeroes every counter at midnight; a lazy reset covers workers that wake first. Both zero <i>all four</i> as one set &mdash; stamping the reset date while resetting only some makes the lazy path short-circuit, stranding the rest at yesterday's value from day two onward.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">08</div>
+</section>
+
+<!-- 9 EXECUTION -->
+<section class="slide">
+  <div class="eyebrow">08 &middot; Execution</div>
+  <h1 class="stitle">One beat tick, fifteen guards, then a send</h1>
+  <p class="sub">Every minute the dispatcher claims up to 200 due enrolments with <span class="mono">SELECT FOR UPDATE SKIP LOCKED</span>,
+  flags them as processing, and fans them out to workers. The unlock sits in a <span class="mono">finally</span> block, so a crashed task cannot strand a lead.</p>
+  <div class="rule"></div>
+  <div class="body cols c2 fill">
+    <div class="card">
+      <h3>Guard order in <span class="mono">send_linkedin_sequence_step</span></h3>
+      <div class="tree"><b>1</b>  sequence active?          <span class="c">→ skip</span>
+<b>2</b>  enrolment dispatchable?   <span class="c">→ skip</span>
+<b>3</b>  lead has linkedin_url?    <span class="c">→ SKIPPED</span>
+<b>4</b>  consent satisfied?        <span class="c">→ SKIPPED</span>
+<b>5</b>  unsubscribed?             <span class="c">→ UNSUBSCRIBED</span>
+<b>6</b>  step resolved + enabled?  <span class="c">→ skip</span>
+<b>7</b>  already executed?         <span class="c">→ advance (idempotent)</span>
+<b>8</b>  account exists + owned?   <span class="c">→ PAUSED</span>
+<b>9</b>  account connected?        <span class="c">→ PAUSED + reason</span>
+<b>10</b> start_date reached?       <span class="c">→ defer</span>
+<b>11</b> inside window + weekday?  <span class="c">→ defer to next window</span>
+<b>12</b> under daily cap?          <span class="a">→ defer to next day</span>
+<b>13</b> sender still locked in?   <span class="c">→ PAUSED if dead</span>
+<b>14</b> lead replied since queue? <span class="g">→ stop</span>
+<b>15</b> send log claimable?       <span class="c">→ already_sent</span>
+    <b>↓</b>
+<b>RESERVE CAPACITY → PROVIDER CALL</b></div>
+    </div>
+    <div class="rows">
+      <div class="card tint">
+        <h3>Per-action semantics</h3>
+        <ul>
+          <li><b>Invite</b> &mdash; skipped if already 1st-degree (accepted branch) or already outstanding (pending branch). LinkedIn's own &ldquo;already invited&rdquo; error outranks the profile pre-check.</li>
+          <li><b>Direct message</b> &mdash; 1st-degree required. It never sends an invite instead; it records a skip and advances.</li>
+          <li><b>InMail</b> &mdash; product resolved per account and cached, because a Sales Navigator seat holds no classic InMail credits.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3>After an invite, the lead waits</h3>
+        <p>Sending an invitation says nothing about acceptance, so the enrolment parks on the invite node in
+        <b>CONNECTION_SENT</b> and re-checks live state later. Advancing immediately would follow the accepted branch and
+        message someone who never connected.</p>
+      </div>
+      <div class="card tint">
+        <h3>Failure policy</h3>
+        <ul>
+          <li><b>Transient</b> (408, 425, 429, 5xx, socket errors) &mdash; state unknown. Hold position, take no branch, record no failed attempt.</li>
+          <li><b>Permanent</b> &mdash; logged as failed; after <b>three</b> identical attempts the enrolment is retired rather than hammering the provider.</li>
+          <li><b>Account gone</b> &mdash; connection marked expired, enrolment paused, no further leads assigned to it.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">09</div>
+</section>
+
+<!-- 10 SAFETY -->
+<section class="slide">
+  <div class="eyebrow">09 &middot; Correctness rails</div>
+  <h1 class="stitle">&ldquo;Unknown&rdquo; is a state, not a false</h1>
+  <p class="sub">The most consequential design decision in the codebase: a failed provider lookup never collapses into
+  &ldquo;not connected&rdquo;. Folding uncertainty into a boolean previously produced duplicate invitations and messages to non-connections.</p>
+  <div class="rule"></div>
+  <div class="body">
+    <div class="cols c3">
+      <div class="card">
+        <h3>Explicit tri-state</h3>
+        <p><b>ConnectionState</b> &mdash; connected / not_connected / <b>unknown</b><br>
+        <b>InviteState</b> &mdash; not_sent / sent_pending / accepted / <b>unknown</b></p>
+        <p style="margin-top:2.5mm">Unknown always means <i>defer and retry</i>, never <i>take the no branch</i>. Deferral changes only
+        <code>next_send_at</code> &mdash; the status is deliberately left alone, because flipping it would drop the lead out of the dispatcher's query.</p>
+      </div>
+      <div class="card">
+        <h3>Idempotency</h3>
+        <ul>
+          <li>A successful step execution short-circuits re-execution &mdash; except for invites, where &ldquo;we already did it&rdquo; cannot decide the successor.</li>
+          <li>Send logs carry unique constraints on enrolment + step and campaign + lead, so a duplicate claim is caught at the database.</li>
+          <li>Webhooks dedupe on event id, hashing the payload when the provider omits one.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Reply stop</h3>
+        <ul>
+          <li><code>stop_on_reply</code> defaults on. Replies are detected by webhook <i>and</i> by a five-minute polling sweep.</li>
+          <li>A re-check runs immediately before every outbound action &mdash; a task queued 30 minutes ago cannot know the lead answered 15 minutes ago.</li>
+          <li>On reply, pending step executions are cancelled and the inbound message text is stored.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="cols c2" style="margin-top:6mm">
+      <div class="card tint">
+        <h3>Concurrency</h3>
+        <ul>
+          <li><b>Dispatcher</b> &mdash; a skip-locked claim plus a processing flag: two beats can never dispatch the same lead.</li>
+          <li><b>Capacity</b> &mdash; row lock plus <code>F()</code> increment: two workers can never jointly exceed a cap.</li>
+          <li><b>Usage counters</b> &mdash; get-or-create then an <code>F()</code> update, so parallel workers never lose a count.</li>
+          <li><b>Sender lock</b> &mdash; once an enrolment has a sender it cannot silently switch accounts mid-flight.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3>Compliance surface</h3>
+        <ul>
+          <li>Workspace-level unsubscribe registry, checked on every send and applied to every audience query.</li>
+          <li>Optional consent gate per sequence, bypassed only for explicit manual enrolment.</li>
+          <li>Full message history &mdash; inbound and outbound &mdash; retained per lead, per step, per sender.</li>
+          <li>Send windows, weekday restrictions and derived spacing keep volume within human-plausible patterns.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">10</div>
+</section>
+
+<!-- 11 REPLIES / WEBHOOKS -->
+<section class="slide">
+  <div class="eyebrow">10 &middot; Feedback loop</div>
+  <h1 class="stitle">Two channels tell you what the lead did</h1>
+  <p class="sub">Webhooks are the fast path; polling is the safety net. Both converge on the same handlers, and the event ledger makes double-processing impossible.</p>
+  <div class="rule"></div>
+  <div class="body cols c2 fill">
+    <div class="card">
+      <h3>Webhook &mdash; <span class="mono">POST /webhooks/unipile/</span></h3>
+      <table>
+        <tr><th>Event</th><th>Effect</th></tr>
+        <tr><td class="k">message_received</td><td>Marks the enrolment replied, stores the inbound text, cancels pending steps.</td></tr>
+        <tr><td class="k">relation_added</td><td>Invitation accepted &mdash; the lead can advance down the accepted branch.</td></tr>
+        <tr><td class="k">account_status_changed</td><td>Flips the connection's health status and records the error.</td></tr>
+        <tr><td class="k">hosted-auth callback</td><td>Routed separately by payload shape: resolves the pending connection attempt.</td></tr>
+      </table>
+      <p style="margin-top:3mm">Unrecognised accounts and missing account ids are recorded and dropped, not retried.</p>
+    </div>
+    <div class="rows">
+      <div class="card tint">
+        <h3>Polling sweep &mdash; every five minutes</h3>
+        <ul>
+          <li>Up to 100 sequence enrolments and 100 broadcast recipients per run.</li>
+          <li>Only messages strictly newer than the enrolment's first outreach count as a reply, so pre-existing conversation history cannot false-positive.</li>
+          <li>A message counts as inbound only when the payload says so explicitly.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3>Beat schedule <span class="mono" style="color:var(--faint); font-weight:400">settings/base.py</span></h3>
+        <table>
+          <tr><td class="k">Dispatch enrolments</td><td>every 1 minute</td></tr>
+          <tr><td class="k">Broadcast send tick</td><td>every 12 minutes</td></tr>
+          <tr><td class="k">Audience sync</td><td>every 5 minutes</td></tr>
+          <tr><td class="k">Reply checks</td><td>every 5 minutes</td></tr>
+          <tr><td class="k">Daily counter reset</td><td>00:00 UTC</td></tr>
+        </table>
+        <p style="margin-top:2.5mm; font-size:8pt">All five cadences are environment-overridable per deployment.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">11</div>
+</section>
+
+<!-- 12 DASHBOARD -->
+<section class="slide">
+  <div class="eyebrow">11 &middot; Stage six &mdash; dashboard and reporting</div>
+  <h1 class="stitle">Three surfaces: usage now, funnel over time, evidence per lead</h1>
+  <p class="sub">Reporting reads from the execution tables rather than re-querying LinkedIn, so a campaign's history stays intact even if an account is later disconnected.</p>
+  <div class="rule"></div>
+  <div class="body">
+    <div class="cols c3">
+      <div class="card">
+        <h3><span class="pill p-blue">Live</span> &nbsp;Usage panel</h3>
+        <p><code>GET /linkedin-sequences/{id}/usage/</code></p>
+        <ul>
+          <li>Sent today, with a per-action-type breakdown from the daily usage ledger.</li>
+          <li>Sender account status, cap and remaining headroom.</li>
+          <li>Window, weekdays, timezone, start date and campaign status.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="pill p-purple">Funnel</span> &nbsp;Sequence analytics</h3>
+        <p><code>GET /linkedin-sequences/{id}/analytics/</code></p>
+        <ul>
+          <li>Enrolment split &mdash; active, completed, paused, replied, unsubscribed, failed.</li>
+          <li>Completion and reply rates.</li>
+          <li>Per-step sent, failed and replied counts with a step-level reply rate, exposing where the flow leaks.</li>
+          <li>Daily sent / replied / failed time series.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="pill p-green">Evidence</span> &nbsp;History timeline</h3>
+        <p><code>GET /linkedin-sequences/{id}/history/</code></p>
+        <ul>
+          <li>Per-lead timeline of every step execution with status and provider ids.</li>
+          <li>Full inbound and outbound message text.</li>
+          <li>Manual reply straight from the panel via <code>/send-message/</code>.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="cols c4" style="margin-top:6mm">
+      <div class="kpi"><span>Enrolment view</span><b>15</b><em>Distinct enrolment statuses, in-flight and terminal</em></div>
+      <div class="kpi"><span>Broadcast analytics</span><b>3</b><em>Delivery, reply and failure rates plus per-sender breakdown</em></div>
+      <div class="kpi"><span>Canvas tabs</span><b>6</b><em>Audience, Builder, Leads, Sender &amp; Schedule, Settings, Analytics</em></div>
+      <div class="kpi"><span>Audit rows per send</span><b>3</b><em>Send log, step execution and daily usage &mdash; plus message history on messages</em></div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">12</div>
+</section>
+
+<!-- 13 END TO END -->
+<section class="slide">
+  <div class="eyebrow">12 &middot; End to end</div>
+  <h1 class="stitle">One lead's journey, start to finish</h1>
+  <p class="sub">A worked trace of the default flow &mdash; check connection, invite, then branch &mdash; showing which component owns each transition.</p>
+  <div class="rule"></div>
+  <div class="body card" style="padding:5mm 7mm">
+    <div class="lane"><div class="who">Admin</div><div class="what">Connects a LinkedIn account via hosted auth and approves the mobile prompt. Unipile calls back, the connection row is created, and the profile is fetched.</div></div>
+    <div class="lane"><div class="who">Admin</div><div class="what">Builds a sequence on the canvas &mdash; <b>Check Connection &rarr; (not connected) Connection Request &rarr; (accepted) Direct Message / (ignored) InMail</b> &mdash; sets a 09:00&ndash;18:00 Monday-to-Friday window in Asia/Kolkata, picks two sender accounts, selects 120 leads, and launches.</div></div>
+    <div class="lane"><div class="who">Launch API</div><div class="what">Runs the five gates, activates the sequence, round-robins 60 leads to each account, and spreads each account's queue across the window &mdash; roughly one action every 13 minutes at a 40-per-day message cap.</div></div>
+    <div class="lane"><div class="who">Beat &middot; minute 1</div><div class="what">Claims the leads whose slot has arrived, locks them, and dispatches one worker task per lead.</div></div>
+    <div class="lane"><div class="who">Worker</div><div class="what">Check Connection resolves the lead's profile. Not 1st-degree, so it takes the no branch. Read-only, so no quota is consumed and the next node is scheduled on the connection-request queue.</div></div>
+    <div class="lane"><div class="who">Worker</div><div class="what">Connection Request node: reserves one unit of the account's 30-per-day invite cap atomically, sends the invitation with a 300-character note, writes send log, step execution and daily usage rows, and parks the lead in <b>CONNECTION_SENT</b>.</div></div>
+    <div class="lane"><div class="who">Provider</div><div class="what">The lead accepts two days later. A <span class="mono">relation_added</span> webhook arrives &mdash; or the scheduled re-check reads live state and sees 1st-degree.</div></div>
+    <div class="lane"><div class="who">Worker</div><div class="what">Accepted branch leads to Direct Message. It reserves one unit of the 40-per-day message cap, sends, and stores the outbound text in message history.</div></div>
+    <div class="lane"><div class="who">Provider</div><div class="what">The lead replies. The webhook marks the enrolment <b>REPLIED</b>, cancels every pending step execution, and stores the inbound message.</div></div>
+    <div class="lane"><div class="who">Dashboard</div><div class="what">The lead now shows as a reply in the funnel, appears in the step-level reply rate for the Direct Message node, and its full conversation is readable in the history timeline.</div></div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">13</div>
+</section>
+
+<!-- 14 FINDINGS -->
+<section class="slide">
+  <div class="eyebrow">13 &middot; Review findings</div>
+  <h1 class="stitle">What to tighten next</h1>
+  <p class="sub">Observations from reading the current branch. None block the core flow; the first two affect what operators see and trust.</p>
+  <div class="rule"></div>
+  <div class="body">
+    <div class="find">
+      <div class="sev" style="background:#c77700">1</div>
+      <div>
+        <h4>The account usage number in the UI reads a counter that real sends never touch</h4>
+        <p>The usage endpoint and the connection serializer compute <i>sent / limit / remaining</i> from <code>daily_send_count</code> and <code>daily_send_limit</code> &mdash; the fallback bucket for view-profile and follow. Every action the canvas can actually create increments <code>message_</code>, <code>inmail_</code> or <code>connection_request_daily_send_count</code> instead, so the panel and the sender dropdown show zero used regardless of volume. <b>Fix:</b> return the three enforced counters and render them as three bars.</p>
+        <p class="loc">api/views.py 1051-1058 &middot; api/serializers.py 64 &middot; sequences/[id].tsx sender dropdown</p>
+      </div>
+    </div>
+    <div class="find">
+      <div class="sev" style="background:#c77700">2</div>
+      <div>
+        <h4>The per-campaign daily limit is displayed and stored, but never enforced</h4>
+        <p><code>check_sequence_daily_limit()</code> has no caller outside tests, and <code>atomic_increment_sequence_send_count()</code> is invoked <i>after</i> a successful send with its return value discarded. The usage endpoint still reports remaining capacity from it. <b>Decide:</b> either enforce it as a real gate before the reservation, or drop it from the response so operators are not reading a limit that does nothing. The scheduler's own comment already treats it as deprecated.</p>
+        <p class="loc">services/sender_pool.py 259-300 &middot; send_orchestrator.py 1067 &middot; api/views.py 1065</p>
+      </div>
+    </div>
+    <div class="find">
+      <div class="sev" style="background:#0a66c2">3</div>
+      <div>
+        <h4>The broadcast pipeline is complete but unreachable from the product</h4>
+        <p>Campaign models, audience freezing, throttled ticks, reply checks and analytics all exist, and a beat task runs every 12 minutes &mdash; but the Automation Hub exposes only Account and Sequence tabs, and no frontend code calls the campaign endpoints. It also carries a <i>second</i> limit system (<code>per_sender_daily_limit</code>, counted from recipient rows) independent of the connection counters. <b>Either</b> ship the UI and unify the two limit paths, <b>or</b> retire the beat task until it is needed.</p>
+        <p class="loc">services/broadcast.py &middot; linkedin-campaigns/index.tsx TABS</p>
+      </div>
+    </div>
+    <div class="find">
+      <div class="sev" style="background:#0a66c2">4</div>
+      <div>
+        <h4>The webhook endpoint is unauthenticated</h4>
+        <p>It is registered with <code>AllowAny</code> and no signature check. The practical guard is that the payload's account id must match a live connection, and the event ledger prevents replay &mdash; but anyone who learns an account id can forge a reply or an acceptance. <b>Add</b> a shared-secret header or Unipile signature verification before this is public-facing at scale.</p>
+        <p class="loc">api/views.py 1341-1360</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">14</div>
+</section>
+
+<!-- 15 CLOSE -->
+<section class="slide">
+  <div class="eyebrow">14 &middot; Summary</div>
+  <h1 class="stitle">Where the system stands</h1>
+  <p class="sub">A production-shaped outbound engine: durable state, defensive concurrency, and rate limiting that models the real constraint &mdash; the LinkedIn account, not the campaign.</p>
+  <div class="rule"></div>
+  <div class="body">
+    <div class="cols c3">
+      <div class="card tint">
+        <h3><span class="pill p-green">Strong</span></h3>
+        <ul>
+          <li>Account-level, per-action rate limiting with atomic reservation and release.</li>
+          <li>Explicit unknown state &mdash; no branch is ever taken on a guess.</li>
+          <li>Deferral over failure: capacity limits cost a day, not a lead.</li>
+          <li>Three-table audit trail per send, plus full message text.</li>
+          <li>Idempotency at the database, not just in code.</li>
+          <li>118 backend tests across tree execution, follow-up chains, audience sync and profile handling.</li>
+        </ul>
+      </div>
+      <div class="card tint">
+        <h3><span class="pill p-amber">Watch</span></h3>
+        <ul>
+          <li>Usage reporting reads the wrong counter, so operators cannot see real headroom.</li>
+          <li>Two parallel limit systems &mdash; sequence and broadcast &mdash; with different semantics.</li>
+          <li>The sequence-level daily limit is vestigial but still surfaced.</li>
+          <li>Unauthenticated webhook endpoint.</li>
+          <li>Provider field names are defensively aliased throughout, a sign the integration is still absorbing Unipile changes.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Suggested order of work</h3>
+        <ul>
+          <li><b>1.</b> Fix usage reporting to the three enforced counters &mdash; highest trust impact, smallest change.</li>
+          <li><b>2.</b> Resolve the sequence daily limit: enforce it, or remove it from the API response.</li>
+          <li><b>3.</b> Secure the webhook endpoint.</li>
+          <li><b>4.</b> Decide the broadcast pipeline's fate before it drifts further from the sequence path.</li>
+          <li><b>5.</b> Add an account-health widget to the Hub: status, per-action headroom, last error, next reset.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note" style="margin-top:7mm">
+      <p><b>The core insight worth keeping.</b> Everything difficult in this system comes from one fact: the daily cap belongs
+      to the LinkedIn account and is shared across every campaign, worker and day boundary that touches it. Planning, pre-checks,
+      atomic reservation and deferral are four expressions of that single constraint &mdash; and the places where the code drifts
+      from it are exactly where the findings above sit.</p>
+    </div>
+  </div>
+  <div class="foot">LinkedIn Campaign Automation</div><div class="pnum">15</div>
+</section>
+
+</body>
+</html>

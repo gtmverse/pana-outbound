@@ -1,0 +1,132 @@
+services:
+  db:
+    # pgvector image so local embeddings match staging/Supabase Postgres.
+    image: pgvector/pgvector:pg15
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: eventdb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py runserver 0.0.0.0:8000"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/eventdb
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    stdin_open: true
+    tty: true
+
+  celery:
+    build:
+      context: ./backend
+    command: celery -A project worker --loglevel=INFO
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/eventdb
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - backend
+      - redis
+    volumes:
+      - ./backend:/app
+
+  frontend:
+    build:
+      context: ./frontend
+    command: npm run dev
+    env_file:
+      - .env
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000/api
+      - NEXTAUTH_URL=http://localhost:3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+    stdin_open: true
+    tty: true
+
+  share:
+    build:
+      context: ./share
+    command: npm run dev
+    env_file:
+      - .env
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000/api
+      - NEXT_PUBLIC_SHARE_DOMAIN=http://localhost:3001
+      - NEXT_PUBLIC_PUBLIC_BASE_DOMAIN=localhost:3001
+      - NEXT_PUBLIC_APP_DOMAIN=http://localhost:3000
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./share:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+    stdin_open: true
+    tty: true
+
+  olai-frontend:
+    build:
+      context: ./olai-frontend
+    command: npm run dev
+    env_file:
+      - .env
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000/api
+      - NEXTAUTH_URL=http://localhost:3002
+      - NEXT_PUBLIC_TEAM_APP_URL=http://localhost:3000
+      - NEXT_PUBLIC_APP_DOMAIN=localhost:3002
+    ports:
+      - "3002:3002"
+    volumes:
+      - ./olai-frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+    stdin_open: true
+    tty: true
+
+volumes:
+  pgdata:

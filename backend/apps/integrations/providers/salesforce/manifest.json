@@ -1,0 +1,31 @@
+{
+  "key": "salesforce",
+  "name": "Salesforce",
+  "category": "crm",
+  "logo_url": "/integrations/salesforce.svg",
+  "auth_type": "oauth2",
+  "tier": 3,
+  "cardinality": "one_per_workspace",
+  "capabilities": ["sync_contacts", "push_leads", "receive_webhooks"],
+  "config_schema": {
+    "type": "object",
+    "required": ["client_id", "client_secret"],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Consumer Key",
+        "description": "From your Salesforce Connected App"
+      },
+      "client_secret": {
+        "type": "string",
+        "format": "password",
+        "title": "Consumer Secret",
+        "description": "From your Salesforce Connected App"
+      },
+      "field_mapping": { "type": "object" }
+    }
+  },
+  "oauth": {
+    "scopes": ["api", "refresh_token", "offline_access", "id"]
+  }
+}
