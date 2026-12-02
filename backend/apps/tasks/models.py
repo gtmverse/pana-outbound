@@ -4,28 +4,19 @@ from django.conf import settings
 
 class TaskGroup(models.Model):
     MODULE_TYPE_CHOICES = [
-        ('event', 'Event'),
         ('lead', 'Lead'),
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     
-    # Generic module reference (event or lead)
+    # Generic module reference (currently: lead)
     module_type = models.CharField(
         max_length=20,
         choices=MODULE_TYPE_CHOICES,
-        default='event'
+        default='lead'
     )
     module_id = models.UUIDField()
     
-    # Legacy event field - kept for backward compatibility
-    event = models.ForeignKey(
-        'events.Event', 
-        on_delete=models.CASCADE, 
-        related_name='task_groups',
-        null=True,
-        blank=True
-    )
     workspace = models.ForeignKey(
         'workspaces.Workspace', 
         on_delete=models.CASCADE, 
@@ -64,28 +55,19 @@ class Task(models.Model):
     ]
 
     MODULE_TYPE_CHOICES = [
-        ('event', 'Event'),
         ('lead', 'Lead'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     
-    # Generic module reference (event or lead)
+    # Generic module reference (currently: lead)
     module_type = models.CharField(
         max_length=20,
         choices=MODULE_TYPE_CHOICES,
-        default='event'
+        default='lead'
     )
     module_id = models.UUIDField()
     
-    # Legacy event field - kept for backward compatibility
-    event = models.ForeignKey(
-        'events.Event', 
-        on_delete=models.CASCADE, 
-        related_name='tasks',
-        null=True,
-        blank=True
-    )
     workspace = models.ForeignKey(
         'workspaces.Workspace', 
         on_delete=models.CASCADE, 

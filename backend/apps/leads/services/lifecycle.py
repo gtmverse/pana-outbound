@@ -111,10 +111,10 @@ def apply_closed_won_from_crm(
     )
 
 
-def promote_from_lead(lead, *, source: str = "event") -> WorkspaceContact | None:
+def promote_from_lead(lead, *, source: str = "manual") -> WorkspaceContact | None:
     """
-    After an event lead is created/updated, ensure contact exists and promote to Lead
-    when the capture is a qualifying event interaction.
+    After a lead is created/updated, ensure the workspace contact exists and
+    promote it to Lead when the capture is a qualifying interaction.
     """
     if not lead or not lead.workspace_id or not lead.person_id:
         return None
@@ -129,15 +129,11 @@ def promote_from_lead(lead, *, source: str = "event") -> WorkspaceContact | None
     )
 
     source_key = (lead.source or "").strip().lower()
-    qualifies = source_key in QUALIFYING_LEAD_SOURCES and (
-        bool(lead.event_id)
-        or source_key in {"ocr", "business_card", "qr", "form", "demo_booking", "calendly", "google_meet"}
-    )
-    # Pre-event signals, nearby ICP prospects and bare CRM sync stay at Contact.
-    if source_key in {"pre_event_signal", "nearby_icp", "crm", "hubspot", "salesforce", "pipedrive"} and not lead.event_id:
-        qualifies = False
-    if source_key == "csv" and not lead.event_id:
-        qualifies = False
+    # Prospects sourced from Apollo/CSV/CRM stay at Contact until they engage
+    # (reply, book a meeting); meetings qualify straight away.
+    qualifies = source_key in QUALIFYING_LEAD_SOURCES and source_key in {
+        "manual", "demo_booking", "calendly", "google_meet",
+    }
 
     if qualifies:
         promote_pana_lifecycle(contact, PANA_LIFECYCLE_LEAD, source=source)

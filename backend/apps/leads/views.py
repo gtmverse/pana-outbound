@@ -1,14 +1,10 @@
-# event-management/backend/apps/leads/views.py
 import logging
-from contextlib import nullcontext
 
 from rest_framework import generics, permissions, status, parsers, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
-from django.db import models
 from .models.lead import Lead
 from .models.person import Person
 from .models.booking import DemoBooking
@@ -18,20 +14,12 @@ from .serializers.lead_serializer import (
     LeadCreateSerializer,
     PersonSerializer,
     DemoBookingSerializer,
-    PersonEventHistoryEntrySerializer,
     LeadAssetGroupSerializer,
-    LeadCardScanBatchSerializer,
 )
-from .services.lead_ocr_service import LeadOcrService
-from apps.events.models import Event
 from apps.tasks.models import Task
 from apps.tasks.serializers import TaskSerializer
 from apps.workspaces.models import Workspace
 import json
-import csv
-import io
-import secrets
-import string
 import uuid
 from django.db import transaction
 
@@ -42,264 +30,9 @@ from apps.leads.services.enrichment import (
     enrich_lead,
     map_apollo_person_to_enriched_data,
 )
-from common.mixins import WorkspaceMemberMixin, WorkspaceModulePermissionMixin
-from common.permissions_service import require_permission, require_scoped_permission
+from common.mixins import WorkspaceModulePermissionMixin
 
 logger = logging.getLogger(__name__)
-
-
-def _attach_card_image_from_request(request, lead) -> None:
-    """Optional multipart `card_image` on lead create/recapture → lead assets."""
-    file_obj = request.FILES.get('card_image') or request.FILES.get('scan_image')
-    if not file_obj:
-        return
-    try:
-        from apps.leads.services.lead_card_scan_service import (
-            attach_card_image_to_lead,
-            validate_upload_file,
-        )
-
-        document_bytes, content_type, filename = validate_upload_file(file_obj)
-        attach_card_image_to_lead(
-            lead,
-            document_bytes=document_bytes,
-            content_type=content_type,
-            filename=filename,
-            user=request.user if request.user.is_authenticated else None,
-        )
-    except Exception:
-        logger.exception("Failed to attach card image for lead %s", lead.id)
-
-
-class LeadOcrView(WorkspaceModulePermissionMixin, APIView):
-    """
-    POST /api/v1/{workspace_id}/leads/ocr/ (workspace-level, no event)
-    POST /api/v1/{workspace_id}/leads/events/{event_id}/leads/ocr/ (event-scoped)
-    Accepts multipart/form-data with 'image' (JPEG/PNG).
-    Returns extracted contact fields for mobile to pre-fill lead form.
-    Uses OpenAI vision when OPENAI_API_KEY is set (LEAD_OCR_PROVIDER=auto|vision),
-    with AWS Textract as fallback. Response includes method: vision|textract.
-    Event is optional — when event_id is in the URL, includes event_id/event_name in response.
-    """
-    permission_module = 'lead'
-    permission_classes = [permissions.IsAuthenticated]
-    parser_classes = [parsers.MultiPartParser, parsers.FormParser]
-
-    def initial(self, request, *args, **kwargs):
-        WorkspaceMemberMixin.initial(self, request, *args, **kwargs)
-        workspace_id = self.get_workspace_id()
-        action = self.get_required_permission_action()
-        if kwargs.get('event_id'):
-            require_scoped_permission(
-                request.user,
-                workspace_id,
-                'leads',
-                action,
-            )
-        else:
-            require_permission(
-                request.user,
-                workspace_id,
-                self.permission_module,
-                action,
-            )
-
-    def post(self, request, workspace_id=None, event_id=None):
-        workspace = get_object_or_404(Workspace, id=workspace_id)
-        event = None
-        if event_id:
-            event = get_object_or_404(Event, id=event_id, workspace=workspace)
-
-        file_obj = request.FILES.get('image') or request.FILES.get('file')
-        if not file_obj:
-            return Response(
-                {'error': 'image or file is required'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Validate file type (Textract DetectDocumentText: JPEG, PNG)
-        content_type = (getattr(file_obj, 'content_type', '') or '').lower()
-        allowed = {'image/jpeg', 'image/jpg', 'image/png'}
-        if content_type not in allowed:
-            return Response(
-                {'error': 'Only JPEG or PNG images are supported'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Read bytes (max 5MB for Textract sync)
-        try:
-            document_bytes = file_obj.read()
-        except Exception as e:
-            return Response(
-                {'error': f'Failed to read file: {str(e)}'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        if len(document_bytes) > 5 * 1024 * 1024:
-            return Response(
-                {'error': 'File too large. Maximum 5 MB for OCR.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        from apps.billing.entitlements import PlanGateError
-        from apps.billing.services.scans import precheck_ocr_scan, settle_ocr_scan
-
-        try:
-            precheck_ocr_scan(workspace)
-        except PlanGateError as exc:
-            return Response(exc.to_dict(), status=status.HTTP_403_FORBIDDEN)
-
-        try:
-            from apps.billing.services.credits.context import credits_scope
-            import uuid as _uuid
-
-            ocr_ref = _uuid.uuid4().hex
-            service = LeadOcrService()
-            with credits_scope(
-                workspace_id=workspace_id,
-                user_id=getattr(request.user, "id", None),
-                feature="lead_ocr",
-                reference_type="ocr_extract",
-                reference_id=ocr_ref,
-            ):
-                extracted, confidence, method = service.extract_from_bytes(
-                    document_bytes,
-                    content_type=content_type or 'image/jpeg',
-                )
-            try:
-                settle_ocr_scan(
-                    workspace=workspace,
-                    user=request.user,
-                    extracted=extracted,
-                    reference_type='ocr_extract',
-                    reference_id=ocr_ref,
-                )
-            except PlanGateError as exc:
-                return Response(exc.to_dict(), status=status.HTTP_403_FORBIDDEN)
-            response_data = {
-                'extracted': extracted,
-                'confidence': round(confidence, 2),
-                'method': method,
-            }
-            if event:
-                response_data['event_id'] = str(event.id)
-                response_data['event_name'] = event.name or ''
-            return Response(response_data)
-        except Exception:
-            logger.exception('Lead OCR processing failed')
-            return Response(
-                {'error': 'OCR processing failed'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-
-class LeadQuickLeadView(WorkspaceModulePermissionMixin, APIView):
-    """
-    POST /api/v1/{workspace_id}/leads/quick-lead/
-    POST /api/v1/{workspace_id}/leads/events/{event_id}/leads/quick-lead/
-    Multipart: image (JPEG/PNG, max 5 MB) plus optional bulk-OCR capture fields.
-    OCR then create/recapture the lead in one request. Not a batch/poll flow.
-    """
-
-    permission_module = "lead"
-    permission_classes = [permissions.IsAuthenticated]
-    parser_classes = [parsers.MultiPartParser, parsers.FormParser]
-
-    def get_required_permission_action(self):
-        return "create"
-
-    def initial(self, request, *args, **kwargs):
-        WorkspaceMemberMixin.initial(self, request, *args, **kwargs)
-        workspace_id = self.get_workspace_id()
-        action = self.get_required_permission_action()
-        if kwargs.get("event_id"):
-            require_scoped_permission(
-                request.user,
-                workspace_id,
-                "leads",
-                action,
-            )
-        else:
-            require_permission(
-                request.user,
-                workspace_id,
-                self.permission_module,
-                action,
-            )
-
-    def post(self, request, workspace_id=None, event_id=None):
-        from apps.leads.services.lead_card_scan_service import create_quick_lead
-
-        workspace = get_object_or_404(Workspace, id=workspace_id)
-        resolved_event_id = (
-            event_id or request.data.get("event_id") or request.data.get("event")
-        )
-        event = None
-        if resolved_event_id:
-            event = get_object_or_404(
-                Event, id=resolved_event_id, workspace_id=workspace_id
-            )
-
-        file_obj = request.FILES.get("image") or request.FILES.get("file")
-        if not file_obj:
-            return Response(
-                {"error": "image or file is required"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        enrich = _parse_enrich_flag(request.data.get("enrich", False))
-        from apps.billing.entitlements import PlanGateError
-
-        try:
-            result = create_quick_lead(
-                workspace=workspace,
-                event=event,
-                user=request.user,
-                file_obj=file_obj,
-                request_data=request.data,
-                enrich=enrich,
-            )
-        except PlanGateError as exc:
-            return Response(exc.to_dict(), status=status.HTTP_403_FORBIDDEN)
-        except ValueError as exc:
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        except Exception:
-            logger.exception("Quick-lead OCR processing failed")
-            return Response(
-                {"error": "OCR processing failed"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-        lead = result["lead"]
-        attachment = result.get("attachment")
-        payload = {
-            "outcome": result["outcome"],
-            "lead": LeadSerializer(
-                lead,
-                context={"request": request, "workspace_id": workspace_id},
-            ).data,
-            "extracted": result["extracted"],
-            "confidence": round(float(result["confidence"] or 0), 2),
-            "method": result["method"],
-            "needs_email": bool(result.get("needs_email")),
-            "needs_review": bool(
-                (result.get("extracted") or {}).get("needs_review")
-            ),
-            "validation_issues": (
-                (result.get("extracted") or {}).get("validation_issues") or []
-            ),
-            "attachment_id": str(attachment.id) if attachment else None,
-        }
-        if event:
-            payload["event_id"] = str(event.id)
-            payload["event_name"] = event.name or ""
-
-        status_code = (
-            status.HTTP_201_CREATED
-            if result["outcome"] == "created"
-            else status.HTTP_200_OK
-        )
-        return Response(payload, status=status_code)
 
 
 class LeadsPagination(PageNumberPagination):
@@ -346,7 +79,7 @@ def _emit_lead_assigned_notification(*, workspace_id, lead, assigned_to_id, acto
             'assigned_to_id': str(assigned_to_id),
             'actor_id': str(actor_id),
             'display_name': _lead_notification_display_name(lead),
-            'target_url': f'/events/{workspace_id}/leads/{lead.slug or lead.id}',
+            'target_url': f'/w/{workspace_id}/leads/{lead.slug or lead.id}',
         },
     )
 
@@ -380,17 +113,10 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
         return LeadSerializer
 
     def perform_create(self, serializer):
-        conversation = getattr(self, '_source_conversation', None)
-        with transaction.atomic() if conversation else nullcontext():
-            serializer.save(
-                workspace_id=self.kwargs.get('workspace_id'),
-                workspace_assignment_source='explicit',
-            )
-            if conversation:
-                # source "conversation": link the new lead to it; a failed link saves nothing.
-                from apps.conversations.services.lead_create import link_new_lead
-
-                link_new_lead(self.request, conversation, serializer.instance)
+        serializer.save(
+            workspace_id=self.kwargs.get('workspace_id'),
+            workspace_assignment_source='explicit',
+        )
 
     def get_queryset(self):
         from apps.leads.services.lead_list_queryset import (
@@ -399,7 +125,6 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
         )
 
         workspace_id = self.kwargs.get('workspace_id')
-        event_id = self.kwargs.get('event_id') or self.request.query_params.get('event_id')
 
         queryset = Lead.objects.all()
         if workspace_id:
@@ -407,31 +132,22 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
         return filter_workspace_leads_queryset(
             queryset,
             self.request,
-            event_id=event_id,
             workspace_id=workspace_id,
         ).select_related(
-            'event',
+            'account',
             'assigned_to',
             'team',
             'person',
             'captured_by',
-            'capture_activation',
-            'capture_activation__touchpoint_type',
         )
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
         page = self.paginate_queryset(queryset)
         leads = list(page) if page is not None else list(queryset)
-        from apps.events.services.activation_attendance import (
-            build_activations_attended_by_lead,
-        )
         from apps.leads.models.workspace_contact import WorkspaceContact
 
         context = self.get_serializer_context()
-        context["activations_attended_by_lead"] = build_activations_attended_by_lead(
-            [lead.id for lead in leads]
-        )
         person_ids = [lead.person_id for lead in leads if lead.person_id]
         workspace_id = self.kwargs.get("workspace_id")
         contacts_by_person = {}
@@ -454,7 +170,7 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
         return Response(serializer.data)
 
     def create(self, request, *args, **kwargs):
-        """Override create to handle person creation/lookup and event data auto-population"""
+        """Override create to handle person creation/lookup and duplicate detection."""
         workspace_id = self.kwargs.get('workspace_id')
         data = request.data.copy()
 
@@ -475,16 +191,6 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
             return Response(exc.payload, status=exc.status_code)
 
         workspace = Workspace.objects.filter(pk=workspace_id).first()
-
-        # source "conversation" (AI Notetaker): source_id is the conversation. Checked before
-        # anything is saved; the lead (new or recaptured) is then linked to it.
-        self._source_conversation = None
-        if data.get('source') == 'conversation':
-            from apps.conversations.services.lead_create import conversation_for_new_lead
-
-            self._source_conversation = conversation_for_new_lead(request, workspace_id, data.get('source_id'))
-            if not (data.get('event') or data.get('event_id')) and self._source_conversation.event_id:
-                data['event'] = str(self._source_conversation.event_id)
 
         if demo_booking_payload is not None:
             if not workspace:
@@ -545,38 +251,10 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
         email = normalize_lead_email(data.get('email'))
         data['email'] = email or None
 
-        # Event is optional - use if provided, otherwise create lead without event
-        event_id = data.get('event') or data.get('event_id') or self.kwargs.get('event_id')
-        event = None
-        if event_id:
-            try:
-                event = Event.objects.get(id=event_id, workspace_id=workspace_id)
-            except Event.DoesNotExist:
-                return Response(
-                    {'error': 'Event not found'},
-                    status=status.HTTP_404_NOT_FOUND
-                )
-
-        # Set event (optional)
-        data['event'] = str(event.id) if event else None
-        
-        # Auto-populate event-related fields from Event if provided, else use request data or empty
-        data['event_name'] = event.name if event else data.get('event_name', '')
-        data['event_date'] = event.start_date if event else data.get('event_date')
-        data['event_channel'] = data.get('event_channel', '')
-        data['venue_name'] = event.venue_name if event else data.get('venue_name', '')
-        data['address'] = event.address if event else data.get('address', '')
-        if event:
-            if 'city' not in data or not str(data.get('city', '')).strip():
-                data['city'] = event.city or ''
-            if 'state' not in data or not str(data.get('state', '')).strip():
-                data['state'] = event.state or ''
-            if 'country' not in data or not str(data.get('country', '')).strip():
-                data['country'] = event.country or ''
-        else:
-            data.setdefault('city', '')
-            data.setdefault('state', '')
-            data.setdefault('country', '')
+        data.setdefault('address', '')
+        data.setdefault('city', '')
+        data.setdefault('state', '')
+        data.setdefault('country', '')
 
         if any(str(data.get(f, '')).strip() for f in ('city', 'state', 'country')):
             data['location_source'] = 'contact'
@@ -587,11 +265,6 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
         
         # Set captured_by to current user
         data['captured_by'] = request.user.id
-
-        from apps.leads.services.lead_recapture import (
-            recapture_lead,
-            recapture_response_payload,
-        )
 
         def _attach_optional_demo_booking(lead, response_data):
             if demo_booking_payload is None:
@@ -633,7 +306,6 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
             name=identity_name,
             company=company,
             email=email,
-            event_id=event.id if event else None,
         )
         if same_email_lead:
             response_data = LeadSerializer(
@@ -655,7 +327,6 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
                     name=identity_name,
                     company=company,
                     email=email,
-                    event_id=event.id if event else None,
                 )
                 if existing_lead:
                     person = existing_lead.person
@@ -677,25 +348,7 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
                 )
                 serializer.is_valid(raise_exception=True)
 
-                if existing_lead:
-                    from apps.leads.services.lead_follow_up_notifications import (
-                        follow_up_snapshot,
-                    )
-
-                    follow_up_before = follow_up_snapshot(existing_lead)
-                    lead = recapture_lead(
-                        existing_lead,
-                        incoming_data=serializer.validated_data,
-                        user=request.user,
-                        source=serializer.validated_data.get('source', 'manual'),
-                    )
-                    conversation = self._source_conversation
-                    if conversation:
-                        # The visitor is already this lead: the conversation is linked to it.
-                        from apps.conversations.services.lead_create import link_new_lead
-
-                        link_new_lead(request, conversation, lead)
-                else:
+                if not existing_lead:
                     if workspace:
                         assert_contacts(workspace, delta=1)
                     self.perform_create(serializer)
@@ -703,34 +356,15 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
             return Response(exc.to_dict(), status=status.HTTP_403_FORBIDDEN)
 
         if existing_lead:
-            incoming_photo = getattr(serializer, '_incoming_photo_url', '')
-            if incoming_photo:
-                from apps.leads.services.lead_photo_fields import apply_incoming_photo_url
-
-                apply_incoming_photo_url(lead, incoming_photo)
-            _attach_card_image_from_request(request, lead)
-            try:
-                from apps.leads.services.lead_follow_up import sync_individual_follow_up_for_lead
-
-                sync_individual_follow_up_for_lead(lead, user=request.user)
-            except Exception:
-                logger.exception("Failed to sync individual follow-up on recapture")
-            _record_follow_up_change(lead, before=follow_up_before, actor=request.user)
+            # Same name + company already exists: return it instead of creating a duplicate.
             response_data = LeadSerializer(
-                lead,
+                existing_lead,
                 context=self.get_serializer_context(),
             ).data
-            response_data.update(recapture_response_payload(lead))
-            response_data = _attach_optional_demo_booking(lead, response_data)
-            try:
-                from apps.leads.tasks import schedule_lead_profile_photo_enrichment
-
-                schedule_lead_profile_photo_enrichment(lead)
-            except Exception:
-                logger.exception("Failed to schedule profile photo enrichment")
+            response_data['duplicate'] = True
+            response_data = _attach_optional_demo_booking(existing_lead, response_data)
             return Response(response_data, status=status.HTTP_200_OK)
 
-        # Return response with full LeadSerializer (which includes event object)
         lead = serializer.instance
 
         incoming_photo = getattr(serializer, '_incoming_photo_url', '')
@@ -738,8 +372,6 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
             from apps.leads.services.lead_photo_fields import apply_incoming_photo_url
 
             apply_incoming_photo_url(lead, incoming_photo)
-
-        _attach_card_image_from_request(request, lead)
 
         try:
             from apps.leads.services.lead_follow_up import sync_individual_follow_up_for_lead
@@ -759,17 +391,14 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
         # Log activity
         try:
             from .models.activity import LeadActivity
-            source_detail = "scanning event badge" if lead.source == "ocr" else lead.source
             LeadActivity.objects.create(
                 lead=lead,
                 user=request.user,
                 action='lead_created',
-                details=f'Lead created via {source_detail}'
+                details=f'Lead created via {lead.source}'
             )
-            from apps.leads.services.lead_event_attendance import log_lead_event_attendance
-            log_lead_event_attendance(lead, user=request.user)
-        except Exception as e:
-            print(f"Failed to log lead creation: {e}")
+        except Exception:
+            logger.exception("Failed to log lead creation")
 
         try:
             from apps.notifications.emitters import emit_notification_event
@@ -780,7 +409,7 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
                     'lead_id': str(lead.id),
                     'actor_id': str(request.user.id),
                     'display_name': lead.display_name or lead.email,
-                    'target_url': f'/events/{workspace_id}/leads/{lead.slug or lead.id}',
+                    'target_url': f'/w/{workspace_id}/leads/{lead.slug or lead.id}',
                 },
             )
             if lead.assigned_to_id:
@@ -804,7 +433,7 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
             from apps.leads.services.lifecycle import promote_from_lead
 
             apply_attribution_and_save(lead, created=True)
-            promote_from_lead(lead, source="event")
+            promote_from_lead(lead, source="outbound")
             lead.refresh_from_db()
         except Exception:
             logger.exception("Failed to apply contact lifecycle/attribution on create")
@@ -815,7 +444,6 @@ class LeadListCreateView(WorkspaceModulePermissionMixin, generics.ListCreateAPIV
             recompute_and_persist_lead_scores(
                 lead,
                 workspace=lead.workspace,
-                event=lead.event,
             )
             lead.refresh_from_db()
         except Exception:
@@ -862,14 +490,7 @@ class LeadDetailView(WorkspaceModulePermissionMixin, generics.RetrieveUpdateDest
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
-        from apps.events.services.activation_attendance import (
-            build_activations_attended_by_lead,
-        )
-
         context = self.get_serializer_context()
-        context["activations_attended_by_lead"] = build_activations_attended_by_lead(
-            [instance.id]
-        )
         serializer = self.get_serializer(instance, context=context)
         return Response(serializer.data)
 
@@ -963,7 +584,7 @@ class LeadDetailView(WorkspaceModulePermissionMixin, generics.RetrieveUpdateDest
                             'old_status': str(old_status or ''),
                             'actor_id': str(self.request.user.id),
                             'display_name': display_name,
-                            'target_url': f'/events/{workspace_id}/leads/{updated_instance.slug or updated_instance.id}',
+                            'target_url': f'/w/{workspace_id}/leads/{updated_instance.slug or updated_instance.id}',
                         },
                     )
 
@@ -984,7 +605,6 @@ class LeadDetailView(WorkspaceModulePermissionMixin, generics.RetrieveUpdateDest
             updated_instance,
             set(changes.keys()),
             workspace=updated_instance.workspace,
-            event=updated_instance.event,
             lead_score_manually_set='lead_score' in changes,
         ):
             updated_instance.refresh_from_db()
@@ -1014,38 +634,6 @@ class PersonDetailView(WorkspaceModulePermissionMixin, generics.RetrieveAPIView)
         return Person.objects.filter(
             leads__workspace_id=workspace_id,
         ).distinct()
-
-class PersonEventHistoryView(WorkspaceModulePermissionMixin, generics.ListAPIView):
-    permission_module = 'lead'
-    serializer_class = PersonEventHistoryEntrySerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        person_id = self.kwargs.get('person_id')
-        workspace_id = self.kwargs.get('workspace_id')
-        return _workspace_leads_queryset(workspace_id).filter(
-            person_id=person_id,
-        ).order_by('-event_date', '-captured_at')
-
-    def get_serializer_context(self):
-        context = super().get_serializer_context()
-        context['workspace_id'] = self.kwargs.get('workspace_id')
-        current_lead_id = self.request.query_params.get('current_lead_id')
-        if current_lead_id:
-            context['current_lead_id'] = current_lead_id
-        return context
-
-    def list(self, request, *args, **kwargs):
-        from apps.leads.services.person_event_history import (
-            build_person_event_history_entries,
-        )
-
-        entries = build_person_event_history_entries(
-            self.kwargs.get('workspace_id'),
-            self.kwargs.get('person_id'),
-            current_lead_id=request.query_params.get('current_lead_id'),
-        )
-        return Response(entries)
 
 class DemoBookingCreateView(WorkspaceModulePermissionMixin, generics.CreateAPIView):
     permission_module = 'demo'
@@ -1140,7 +728,7 @@ class LeadActivityLogView(WorkspaceModulePermissionMixin, generics.ListAPIView):
 
         def _activity_actor_avatar(user=None):
             try:
-                from apps.events.services.event_activity import user_avatar_url
+                from apps.users.services.avatar import user_avatar_url
                 actor = _activity_actor_user(user)
                 if not actor:
                     return None
@@ -1153,11 +741,6 @@ class LeadActivityLogView(WorkspaceModulePermissionMixin, generics.ListAPIView):
 
         for act in db_activities:
             act_details = act.details or ''
-            if act_details.lower() in ('lead created via ocr', 'lead was created via ocr'):
-                act_details = 'Lead created via scanning event badge'
-            elif 'via ocr' in act_details.lower():
-                import re
-                act_details = re.sub(r'(?i)\bvia ocr\b', 'via scanning event badge', act_details)
             activities.append({
                 'id': str(act.id),
                 'action': act.action,
@@ -1169,19 +752,6 @@ class LeadActivityLogView(WorkspaceModulePermissionMixin, generics.ListAPIView):
                 'changes': normalize_activity_changes(act.changes),
             })
 
-        from apps.leads.services.lead_event_attendance import (
-            build_previous_event_attendance_activities,
-        )
-        try:
-            history_activities = build_previous_event_attendance_activities(lead)
-        except Exception:
-            logger.exception(
-                'Failed to build previous event attendance for lead %s',
-                lead.id,
-            )
-            history_activities = []
-        activities.extend(history_activities)
-
         # A form or sync contact can already have an email or visit row and still
         # never have recorded that the contact was created. Keep that entry.
         has_capture = any(
@@ -1190,11 +760,7 @@ class LeadActivityLogView(WorkspaceModulePermissionMixin, generics.ListAPIView):
         )
         if not has_capture and lead.created_at:
             actor_name = _activity_actor_name()
-            source_label = (
-                "scanning event badge"
-                if lead.source == "ocr"
-                else lead.get_source_display()
-            )
+            source_label = lead.get_source_display()
             created_details = (
                 "Lead was created"
                 if actor_name == source_label
@@ -1237,25 +803,6 @@ class LeadActivityLogView(WorkspaceModulePermissionMixin, generics.ListAPIView):
         )
 
         return Response(activities)
-
-
-class LeadPreEventSignalsView(WorkspaceModulePermissionMixin, generics.ListAPIView):
-    """List pre-event social signals linked to a lead."""
-
-    permission_module = "lead"
-    permission_classes = [permissions.IsAuthenticated]
-
-    def list(self, request, *args, **kwargs):
-        workspace_id = self.kwargs.get("workspace_id")
-        lead_id = self.kwargs.get("lead_id")
-        lead = _get_workspace_lead(workspace_id, lead_id)
-
-        from apps.pre_event_signals.services.signal_lead_context import (
-            list_pre_event_context_for_lead,
-        )
-
-        results = list_pre_event_context_for_lead(lead, workspace_id=workspace_id)
-        return Response({"results": results, "count": len(results)})
 
 
 class LeadEnrichmentView(WorkspaceModulePermissionMixin, APIView):
@@ -1410,10 +957,15 @@ class LeadRecordEnrichmentView(WorkspaceModulePermissionMixin, APIView):
         return Response(result, status=status.HTTP_200_OK)
 
 
+def _parse_enrich_flag(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _bulk_import_csv_file_response(request, workspace_id, *, require_mapping: bool):
     """Shared validation for bulk-import preview and import."""
     file = request.FILES.get("file")
-    event_id = request.data.get("event_id")
 
     if not file:
         return None, Response(
@@ -1424,10 +976,6 @@ def _bulk_import_csv_file_response(request, workspace_id, *, require_mapping: bo
         return None, Response(
             {"error": "File is not a CSV"}, status=status.HTTP_400_BAD_REQUEST
         )
-
-    event = None
-    if event_id:
-        event = get_object_or_404(Event, id=event_id, workspace_id=workspace_id)
 
     try:
         from .services.csv_import import parse_csv_upload, resolve_mapping
@@ -1452,7 +1000,7 @@ def _bulk_import_csv_file_response(request, workspace_id, *, require_mapping: bo
         if map_err:
             return None, Response({"error": map_err}, status=status.HTTP_400_BAD_REQUEST)
 
-        return (rows, headers, mapping, used_llm, event), None
+        return (rows, headers, mapping, used_llm), None
     except json.JSONDecodeError:
         return None, Response(
             {"error": "Invalid mapping JSON"},
@@ -1504,11 +1052,9 @@ class LeadExportView(WorkspaceModulePermissionMixin, APIView):
             workspace_leads_queryset,
         )
 
-        event_id = request.query_params.get('event_id')
         queryset = resolve_leads_export_queryset(
             workspace_leads_queryset(workspace_id),
             request,
-            event_id=event_id,
             workspace_id=workspace_id,
         )
         try:
@@ -1748,7 +1294,7 @@ class BulkLeadImportView(WorkspaceModulePermissionMixin, APIView):
         if err:
             return err
 
-        rows, _, mapping, used_llm, event = parsed
+        rows, _, mapping, used_llm = parsed
         from apps.billing.entitlements import PlanGateError
         from .services.csv_import import run_bulk_lead_import
 
@@ -1756,7 +1302,6 @@ class BulkLeadImportView(WorkspaceModulePermissionMixin, APIView):
             result = run_bulk_lead_import(
                 rows,
                 mapping,
-                event=event,
                 user=request.user,
                 workspace_id=workspace_id,
                 enrich_missing_emails=_parse_enrich_flag(
@@ -1882,184 +1427,3 @@ class LeadAssetGroupViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSe
         lead = _get_workspace_lead(workspace_id, lead_id)
         serializer.save(lead=lead, created_by=self.request.user)
 
-
-def _parse_enrich_flag(value) -> bool:
-    if value is True or value is False:
-        return bool(value)
-    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-class LeadCardScanBatchCreateView(WorkspaceModulePermissionMixin, APIView):
-    """
-    POST /api/v1/{workspace_id}/leads/bulk-ocr/
-    Multipart: images[] (or image/file repeated), optional event_id, enrich (default false).
-    Prefer bulk-ocr/presign/ for large batches (direct S3 upload).
-    """
-
-    permission_module = "lead"
-    permission_classes = [permissions.IsAuthenticated]
-    parser_classes = [parsers.MultiPartParser, parsers.FormParser]
-
-    def get_required_permission_action(self):
-        return "create"
-
-    def post(self, request, workspace_id=None, event_id=None):
-        from apps.leads.services.lead_card_scan_service import (
-            create_batch_from_uploads,
-            enqueue_batch_items,
-        )
-
-        workspace = get_object_or_404(Workspace, id=workspace_id)
-        resolved_event_id = (
-            event_id
-            or request.data.get("event_id")
-            or request.data.get("event")
-        )
-        event = None
-        if resolved_event_id:
-            event = get_object_or_404(
-                Event, id=resolved_event_id, workspace_id=workspace_id
-            )
-
-        files = []
-        for key in ("images", "image", "file", "files"):
-            files.extend(request.FILES.getlist(key))
-        # Deduplicate if the same UploadedFile appears under multiple keys
-        seen = set()
-        unique_files = []
-        for f in files:
-            marker = id(f)
-            if marker in seen:
-                continue
-            seen.add(marker)
-            unique_files.append(f)
-
-        enrich = _parse_enrich_flag(request.data.get("enrich", False))
-
-        try:
-            batch = create_batch_from_uploads(
-                workspace=workspace,
-                event=event,
-                user=request.user,
-                files=unique_files,
-                enrich=enrich,
-            )
-        except ValueError as exc:
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-
-        enqueue_batch_items(batch)
-        batch.refresh_from_db()
-        return Response(
-            LeadCardScanBatchSerializer(batch).data,
-            status=status.HTTP_202_ACCEPTED,
-        )
-
-
-class LeadCardScanPresignView(WorkspaceModulePermissionMixin, APIView):
-    """
-    POST /api/v1/{workspace_id}/leads/bulk-ocr/presign/
-    JSON body: {
-      files: [{filename, content_type, file_size?}, ...],
-      event_id?, enrich?
-    }
-    Returns batch + per-file presigned PUT URLs for direct S3 upload.
-    """
-
-    permission_module = "lead"
-    permission_classes = [permissions.IsAuthenticated]
-    parser_classes = [parsers.JSONParser]
-
-    def get_required_permission_action(self):
-        return "create"
-
-    def post(self, request, workspace_id=None, event_id=None):
-        from apps.leads.services.lead_card_scan_service import create_batch_for_presign
-
-        workspace = get_object_or_404(Workspace, id=workspace_id)
-        data = request.data if isinstance(request.data, dict) else {}
-        resolved_event_id = (
-            event_id or data.get("event_id") or data.get("event")
-        )
-        event = None
-        if resolved_event_id:
-            event = get_object_or_404(
-                Event, id=resolved_event_id, workspace_id=workspace_id
-            )
-
-        files_meta = data.get("files") or data.get("images") or []
-        if not isinstance(files_meta, list):
-            return Response(
-                {"error": "files must be a list of {filename, content_type}"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        enrich = _parse_enrich_flag(data.get("enrich", False))
-        try:
-            batch, uploads = create_batch_for_presign(
-                workspace=workspace,
-                event=event,
-                user=request.user,
-                files_meta=files_meta,
-                enrich=enrich,
-            )
-        except ValueError as exc:
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-
-        return Response(
-            {
-                "batch": LeadCardScanBatchSerializer(batch).data,
-                "uploads": uploads,
-            },
-            status=status.HTTP_201_CREATED,
-        )
-
-
-class LeadCardScanBatchStartView(WorkspaceModulePermissionMixin, APIView):
-    """
-    POST /api/v1/{workspace_id}/leads/bulk-ocr/{batch_id}/start/
-    After client finishes PUT uploads, verify objects and enqueue OCR.
-    """
-
-    permission_module = "lead"
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_required_permission_action(self):
-        return "create"
-
-    def post(self, request, workspace_id=None, batch_id=None):
-        from apps.leads.models.card_scan import LeadCardScanBatch
-        from apps.leads.services.lead_card_scan_service import start_presigned_batch
-
-        batch = get_object_or_404(
-            LeadCardScanBatch.objects.prefetch_related("items"),
-            id=batch_id,
-            workspace_id=workspace_id,
-        )
-        try:
-            batch = start_presigned_batch(batch)
-        except ValueError as exc:
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(
-            LeadCardScanBatchSerializer(batch).data,
-            status=status.HTTP_202_ACCEPTED,
-        )
-
-
-class LeadCardScanBatchDetailView(WorkspaceModulePermissionMixin, APIView):
-    """
-    GET /api/v1/{workspace_id}/leads/bulk-ocr/{batch_id}/
-    Poll batch + per-item OCR / lead create status.
-    """
-
-    permission_module = "lead"
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get(self, request, workspace_id=None, batch_id=None):
-        from apps.leads.models.card_scan import LeadCardScanBatch
-
-        batch = get_object_or_404(
-            LeadCardScanBatch.objects.prefetch_related("items"),
-            id=batch_id,
-            workspace_id=workspace_id,
-        )
-        return Response(LeadCardScanBatchSerializer(batch).data)

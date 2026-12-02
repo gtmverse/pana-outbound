@@ -207,5 +207,4 @@ path(
     path('teams/test-notification/', teams.teams_test_notification, name='teams_test_notification'),
     # WhatsApp
     path('whatsapp/status/', whatsapp.whatsapp_status, name='whatsapp_status'),
-    path('whatsapp/campaigns/', whatsapp.whatsapp_campaigns, name='whatsapp_campaigns'),
 ]

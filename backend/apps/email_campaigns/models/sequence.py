@@ -19,8 +19,6 @@ class SequenceTriggerType(models.TextChoices):
     LEAD_CREATED = 'lead_created', 'Lead Created'
     LEAD_STATUS_CHANGE = 'lead_status_change', 'Lead Status Changed'
     LEAD_ASSIGNED = 'lead_assigned', 'Lead Assigned'
-    EVENT_FOLLOWUP = 'event_followup', 'Event Follow-up'
-    EVENT_REGISTRATION = 'event_registration', 'Event Registration'
     AUDIENCE = 'audience', 'Audience / list'
     MANUAL_ENROLLMENT = 'manual_enrollment', 'Manual Enrollment'
 

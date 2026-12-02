@@ -9,7 +9,6 @@ import {
   HiOutlineCalendarDays,
   HiOutlineLink,
   HiOutlineDocumentText,
-  HiOutlineMapPin,
   HiOutlinePhone,
   HiOutlineTag,
   HiOutlineUser,
@@ -19,15 +18,13 @@ import Link from "next/link";
 import useSWR from "swr";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import EditableRecordValue from "@/components/leads/editable-record-value";
-import EventRecordMultiline from "@/components/events/event-record-multiline";
-import EventRecordSelect from "@/components/events/event-record-select";
+import EventRecordMultiline from "@/components/shared/record/record-multiline";
 import SalesRepRecordSelect from "@/components/demo-bookings/sales-rep-record-select";
 import DemoStatusRecordSelect from "@/components/demo-bookings/demo-status-record-select";
 import apiClient from "@/lib/apiClient";
 import { workspacePath } from "@/lib/workspacePath";
 import { getDemoModeLabel } from "@/lib/demo-meeting-modes";
 import { updateDemoBooking, toastExternalSyncWarnings } from "@/lib/demoBookingsService";
-import { demoBookingLinkedEventName } from "@/lib/demo-booking-detail-ui";
 import {
   mergeLeadFieldAliases,
   normalizeLeadApiResponse,
@@ -179,24 +176,6 @@ export default function DemoBookingRecordSidebar({
     },
   );
 
-  const { data: eventsData, isLoading: eventsLoading } = useSWR(
-    workspaceId ? `demo-booking-events-${workspaceId}` : null,
-    () =>
-      apiClient.get(`/v1/${workspaceId}/events/`, {
-        params: { page_size: 500 },
-      }),
-  );
-
-  const eventOptions = useMemo(() => {
-    const rows = Array.isArray(eventsData)
-      ? eventsData
-      : eventsData?.results || [];
-    return rows.map((ev: { id: string; name?: string }) => ({
-      value: String(ev.id),
-      label: ev.name || "Event",
-    }));
-  }, [eventsData]);
-
   if (!booking) return null;
 
   const displayName = booking.lead_name || booking.lead_email || "Demo booking";
@@ -216,10 +195,6 @@ export default function DemoBookingRecordSidebar({
     }
   };
 
-  const eventDisplay = demoBookingLinkedEventName(booking);
-  const workspaceEventId = booking.workspace_event?.id
-    ? String(booking.workspace_event.id)
-    : null;
   const jobTitle = normalizeJobTitle(leadData?.job_title);
   const leadEmail = leadData?.email || booking.lead_email;
   const leadPhone = leadData?.phone;
@@ -272,33 +247,6 @@ export default function DemoBookingRecordSidebar({
             />
           </RecordDetailRow>
 
-          <RecordDetailRow icon={HiOutlineMapPin} label="Event">
-            {canEdit ? (
-              <EventRecordSelect
-                value={workspaceEventId}
-                displayLabel={eventDisplay}
-                options={eventOptions}
-                canEdit={canEdit}
-                isLoading={eventsLoading}
-                emptyLabel="No event"
-                onSave={(next) =>
-                  patchBooking({ workspace_event_id: next })
-                }
-              />
-            ) : workspaceEventId ? (
-              <Link
-                href={workspacePath(workspaceId, `/${workspaceEventId}`)}
-                className="block min-w-0 truncate text-sm text-[#8061FF] hover:underline"
-                title={eventDisplay}
-              >
-                {eventDisplay}
-              </Link>
-            ) : eventDisplay ? (
-              <RecordDetailText value={eventDisplay} />
-            ) : (
-              <span className="text-gray-400">—</span>
-            )}
-          </RecordDetailRow>
 
           <RecordDetailRow icon={HiOutlineUser} label="Source">
             <RecordDetailText

@@ -157,14 +157,6 @@ export const LEAD_CONDITION_FIELDS: FilterFieldDef[] = [
     options: PANA_LIFECYCLE_STAGES.map((s) => ({ value: s.value, label: s.label })),
   },
   {
-    key: "event",
-    label: "Event",
-    type: "select",
-    icon: "calendar",
-    operators: SELECT_OPERATORS,
-    options: [], // filled at runtime
-  },
-  {
     key: "lead_score",
     label: "Lead score",
     type: "number",

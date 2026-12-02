@@ -55,10 +55,13 @@ class AudienceFilterTests(TestCase):
     def test_audience_filter_to_params(self):
         params = audience_filter_to_params({
             'event_id': 'abc',
+            'source': 'apollo',
             'status': 'new',
             'cf_industry': 'tech',
         })
-        self.assertEqual(params['event_id'], 'abc')
+        # Event scoping is gone; the key is ignored.
+        self.assertNotIn('event_id', params)
+        self.assertEqual(params['source'], 'apollo')
         self.assertEqual(params['status'], 'new')
         self.assertEqual(params['cf_industry'], 'tech')
 

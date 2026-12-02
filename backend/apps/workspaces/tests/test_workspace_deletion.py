@@ -133,7 +133,7 @@ class WorkspaceDeletionTests(TestCase):
 
         self.client.force_authenticate(user=self.owner)
         response = self.client.get(
-            f'/api/v1/{self.workspace.id}/events/',
+            f'/api/v1/{self.workspace.id}/leads/',
         )
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.data['code'], 'WORKSPACE_SCHEDULED_FOR_DELETION')

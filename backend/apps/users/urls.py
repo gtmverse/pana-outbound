@@ -1,4 +1,3 @@
-# event-management/backend/apps/users/urls.py
 from django.urls import path
 from apps.users.api import (
     auth_login,
@@ -7,7 +6,6 @@ from apps.users.api import (
     auth_otp,
     profile,
     auth_logout,
-    business_card,
     token_refresh,
     company,
     auth_invite,
@@ -15,13 +13,10 @@ from apps.users.api import (
     auth_password_reset,
     profile_picture,
     domain_access,
-    business_card_image,
     account_deletion,
     plan_segment,
     unsplash,
-    individual_qr,
     individual_meetings,
-    individual_expenses,
     individual_follow_ups,
 )
 
@@ -65,31 +60,6 @@ urlpatterns = [
         name='unsplash_download_track',
     ),
     path(
-        'workspaces/<uuid:workspace_id>/individual-qr/',
-        individual_qr.save_individual_qr_link,
-        name='individual_qr_link_save',
-    ),
-    path(
-        'workspaces/<uuid:workspace_id>/individual-qr/summary/',
-        individual_qr.individual_qr_analytics_summary,
-        name='individual_qr_analytics_summary',
-    ),
-    path(
-        'workspaces/<uuid:workspace_id>/individual-qr/share-card/',
-        individual_qr.individual_qr_share_card,
-        name='individual_qr_share_card',
-    ),
-    path(
-        'workspaces/<uuid:workspace_id>/individual-qr/<slug:slug>/analytics/',
-        individual_qr.individual_qr_analytics,
-        name='individual_qr_link_analytics',
-    ),
-    path(
-        'workspaces/<uuid:workspace_id>/individual-qr/<slug:slug>/',
-        individual_qr.delete_individual_qr_link,
-        name='individual_qr_link_delete',
-    ),
-    path(
         'workspaces/<uuid:workspace_id>/meetings/summary/',
         individual_meetings.individual_meetings_summary,
         name='individual_meetings_summary',
@@ -105,21 +75,6 @@ urlpatterns = [
         name='individual_meetings',
     ),
     path(
-        'workspaces/<uuid:workspace_id>/expenses/summary/',
-        individual_expenses.individual_expenses_summary,
-        name='individual_expenses_summary',
-    ),
-    path(
-        'workspaces/<uuid:workspace_id>/expenses/<uuid:expense_id>/',
-        individual_expenses.individual_expense_detail,
-        name='individual_expense_detail',
-    ),
-    path(
-        'workspaces/<uuid:workspace_id>/expenses/',
-        individual_expenses.individual_expenses,
-        name='individual_expenses',
-    ),
-    path(
         'workspaces/<uuid:workspace_id>/follow-ups/summary/',
         individual_follow_ups.individual_follow_ups_summary,
         name='individual_follow_ups_summary',
@@ -133,33 +88,5 @@ urlpatterns = [
         'workspaces/<uuid:workspace_id>/follow-ups/',
         individual_follow_ups.individual_follow_ups,
         name='individual_follow_ups',
-    ),
-    path('business-card/', business_card.business_card_view, name='business_card'),
-    path('business-card/delete/', business_card.business_card_delete, name='business_card_delete'),
-    path('workspaces/<uuid:workspace_id>/business-cards/batch/', business_card.batch_workspace_cards_view, name='batch_business_cards'),
-    path(
-        'workspaces/<uuid:workspace_id>/business-cards/apply-template/',
-        business_card.apply_workspace_template_view,
-        name='apply_workspace_business_card_template',
-    ),
-    path('workspaces/<uuid:workspace_id>/business-cards/status/', business_card.list_workspace_members_cards_status_view, name='workspace_members_cards_status'),
-    path(
-        'workspaces/<uuid:workspace_id>/business-cards/<uuid:card_id>/image/',
-        business_card.business_card_image_download_view,
-        name='business_card_image_download',
-    ),
-    path('workspaces/<uuid:workspace_id>/business-cards/<uuid:card_id>/', business_card.business_card_detail_view, name='business_card_detail'),
-    path('workspaces/<uuid:workspace_id>/business-cards/presigned-url/', business_card.business_card_presigned_url_view, name='business_card_presigned_url'),
-    path('workspaces/<uuid:workspace_id>/business-card-templates/', business_card.business_card_template_view, name='business_card_templates'),
-    path('workspaces/<uuid:workspace_id>/business-card-templates/<uuid:template_id>/', business_card.business_card_template_detail_view, name='business_card_template_detail'),
-    path(
-        'workspaces/<uuid:workspace_id>/lead-capture/connection-follow-up-test/',
-        business_card.connection_follow_up_test_email_view,
-        name='connection_follow_up_test_email',
-    ),
-    path(
-        'workspaces/<uuid:workspace_id>/business-cards-image/',
-        business_card_image.business_cards_image_list_view,
-        name='workspace_business_cards_images',
     ),
 ]

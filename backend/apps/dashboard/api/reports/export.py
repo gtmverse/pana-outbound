@@ -14,10 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.dashboard.api.insights._shared import require_membership
-from apps.dashboard.api.reports.budgets import get_budgets_report_data
 from apps.dashboard.api.reports.demo_bookings import get_demo_bookings_report_data
-from apps.dashboard.api.reports.events import get_events_report_data
-from apps.dashboard.api.reports.expenses import get_expenses_report_data
 from apps.dashboard.api.reports.leads import get_leads_report_data
 from apps.dashboard.services.module_report_pdf import generate_module_report_pdf
 from apps.workspaces.models import Workspace
@@ -25,9 +22,6 @@ from apps.workspaces.models import Workspace
 _REPORT_MODULES = {
     "demo-bookings": (get_demo_bookings_report_data, "Demo Bookings Report"),
     "leads": (get_leads_report_data, "Leads Report"),
-    "expenses": (get_expenses_report_data, "Expenses Report"),
-    "budgets": (get_budgets_report_data, "Budgets Report"),
-    "events": (get_events_report_data, "Events Report"),
 }
 
 

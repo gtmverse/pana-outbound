@@ -1,10 +1,11 @@
 """Tests for IP geo capture on leads."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
 
+from apps.leads.models import Person
 from apps.leads.models.lead import Lead
 from apps.leads.services.ip_geo import apply_capture_ip_to_lead
 from apps.workspaces.models import Workspace
@@ -24,6 +25,7 @@ class ApplyCaptureIpToLeadTests(TestCase):
     def _make_lead(self, **kwargs):
         defaults = {
             "workspace": self.workspace,
+            "person": Person.objects.create(full_name="Test Lead"),
             "first_name": "Test",
             "last_name": "Lead",
             "captured_by": self.user,

@@ -35,11 +35,6 @@ function routeHeaders(frameAncestors = "'self'", permissionsPolicy) {
   return headers;
 }
 
-const embedFrameHeaders = [
-  ...baseSecurityHeaders,
-  ...cspHeaders("'self' https:"),
-];
-
 const staticAssetHeaders = [staticAssetCorpHeader()];
 
 const nextConfig = {
@@ -141,49 +136,10 @@ const nextConfig = {
         headers: [{ key: "Content-Type", value: "application/json" }],
       },
       {
-        source: "/embed.js",
-        headers: [
-          ...routeHeaders("'self'"),
-          {
-            key: "Cache-Control",
-            value: "public, max-age=3600, stale-while-revalidate=86400",
-          },
-        ],
-      },
-      {
-        source: "/f/:path*",
-        headers: embedFrameHeaders,
-      },
-      {
-        source: "/bc/:path*",
-        headers: embedFrameHeaders,
-      },
-      {
-        source: "/events/:path*",
-        headers: [
-          ...routeHeaders(
-            "'self'",
-            "camera=(self), microphone=(self), geolocation=()",
-          ),
-          { key: "X-Frame-Options", value: "DENY" },
-        ],
-      },
-      {
         source: "/:path*",
         headers: [
           ...routeHeaders("'self'"),
           { key: "X-Frame-Options", value: "DENY" },
-        ],
-      },
-      // AI Notetaker records from the microphone. Must stay after "/:path*": for the same
-      // header key the last matching rule wins, so every other page keeps microphone=().
-      {
-        source: "/events/:workspaceId/ai-notetaker",
-        headers: [
-          {
-            key: "Permissions-Policy",
-            value: "camera=(self), microphone=(self), geolocation=()",
-          },
         ],
       },
     ];
@@ -191,24 +147,15 @@ const nextConfig = {
 
   async redirects() {
     return [
+      // Workspace pages moved from /events/<workspaceId>/... to /w/<workspaceId>/...
       {
-        source: "/:workspaceId/events",
-        destination: "/events/:workspaceId/events",
-        permanent: false,
-      },
-      {
-        source: "/:workspaceId/events/:path*",
-        destination: "/events/:workspaceId/:path*",
-        permanent: false,
-      },
-      {
-        source: "/settings/business-cards",
-        destination: "/business-cards",
+        source: "/events/:workspaceId",
+        destination: "/w/:workspaceId",
         permanent: true,
       },
       {
-        source: "/settings/business-cards/editor",
-        destination: "/business-cards/editor",
+        source: "/events/:workspaceId/:path*",
+        destination: "/w/:workspaceId/:path*",
         permanent: true,
       },
       {

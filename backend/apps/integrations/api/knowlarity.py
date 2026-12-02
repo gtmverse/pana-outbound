@@ -79,9 +79,7 @@ def knowlarity_status(request):
         'last_event_at': last_event_at.isoformat() if last_event_at else None,
         'webhook_url': webhook_url,
         'webhook_secret_configured': bool(adapter.webhook_secret),
-        'form_id': str(adapter.form_id) if adapter.form_id else None,
         'call_status_custom_field': adapter.call_status_custom_field,
-        'default_event_id': str(adapter.default_event_id) if adapter.default_event_id else None,
         'stream_url': KNOWLARITY_STREAM_URL.format(sr_api_key='***'),
     })
 

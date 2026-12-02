@@ -5,7 +5,6 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -26,12 +25,6 @@ class LeadConsentTests(TestCase):
             role="admin",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Consent Summit",
-            owner=self.user,
-            start_date="2026-06-01",
-        )
         self.url = f"/api/v1/{self.workspace.id}/leads/"
 
         def make_lead(email, *, consent):
@@ -41,7 +34,6 @@ class LeadConsentTests(TestCase):
             )
             return Lead.objects.create(
                 workspace=self.workspace,
-                event=self.event,
                 person=person,
                 first_name=email.split("@")[0],
                 last_name="Test",

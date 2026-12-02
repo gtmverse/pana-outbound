@@ -5,7 +5,6 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.services.lead_assignee import resolve_workspace_assignee_user_id
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -72,11 +71,6 @@ class LeadCreateAssigneeApiTests(TestCase):
             role="sales_rep",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.admin,
-        )
         self.client = APIClient()
         self.client.force_authenticate(user=self.admin)
         self.url = f"/api/v1/{self.workspace.id}/leads/"
@@ -89,7 +83,6 @@ class LeadCreateAssigneeApiTests(TestCase):
                 "first_name": "Buyer",
                 "last_name": "Lead",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "source": "manual",
                 "assigned_to_id": str(self.assignee_membership.id),
             },
@@ -106,7 +99,6 @@ class LeadCreateAssigneeApiTests(TestCase):
                 "first_name": "Buyer",
                 "last_name": "Two",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "source": "manual",
                 "assigned_to_id": str(self.assignee.id),
             },

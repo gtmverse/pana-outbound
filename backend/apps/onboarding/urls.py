@@ -1,4 +1,3 @@
-# event-management/backend/apps/onboarding.urls.py
 from django.urls import path
 from apps.onboarding.api import (
     update_company,

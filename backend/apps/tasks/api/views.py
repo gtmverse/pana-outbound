@@ -3,72 +3,57 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 import django_filters
-from django.db import models
 from common.mixins import WorkspaceModulePermissionMixin
 from apps.tasks.models import Task, TaskGroup
 from apps.tasks.serializers import TaskSerializer, TaskGroupSerializer
 from django_filters.rest_framework import DjangoFilterBackend
+
+
+def _scope_queryset(queryset, kwargs, request):
+    """Limit to one lead (nested route) or to ?module_type=&module_id= when given."""
+    lead_id = kwargs.get('lead_id')
+    if lead_id:
+        return queryset.filter(module_type='lead', module_id=lead_id)
+    module_type = request.query_params.get('module_type')
+    module_id = request.query_params.get('module_id')
+    if module_type:
+        queryset = queryset.filter(module_type=module_type)
+    if module_id:
+        queryset = queryset.filter(module_id=module_id)
+    return queryset
+
+
+def _module_from_request(kwargs, request):
+    """module_type/module_id from the payload, else from the nested lead route."""
+    module_type = request.data.get('module_type') if hasattr(request.data, 'get') else None
+    module_id = request.data.get('module_id') if hasattr(request.data, 'get') else None
+    lead_id = kwargs.get('lead_id')
+    if (not module_type or not module_id) and lead_id:
+        module_type, module_id = 'lead', lead_id
+    return module_type, module_id
 
 class TaskGroupViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
     permission_scope_module = 'tasks'
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = TaskGroupSerializer
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['event', 'workspace']
+    filterset_fields = ['workspace', 'module_type', 'module_id']
     search_fields = ['title', 'description']
     ordering_fields = ['order', 'created_at']
 
     def get_queryset(self):
-        workspace_id = self.kwargs.get('workspace_id')
-        event_id = self.kwargs.get('event_id')
-        lead_id = self.kwargs.get('lead_id')
-        
-        queryset = TaskGroup.objects.filter(workspace_id=workspace_id)
-        
-        # Filter by module type and module id
-        if event_id:
-            # For events, filter by module_type='event' and module_id=event_id
-            queryset = queryset.filter(
-                models.Q(module_type='event', module_id=event_id) |
-                models.Q(event_id=event_id, module_type__isnull=True)  # Legacy support
-            )
-        elif lead_id:
-            # For leads, filter by module_type='lead' and module_id=lead_id
-            queryset = queryset.filter(module_type='lead', module_id=lead_id)
-        
-        return queryset
+        return _scope_queryset(
+            TaskGroup.objects.filter(workspace_id=self.kwargs.get('workspace_id')),
+            self.kwargs,
+            self.request,
+        )
 
     def perform_create(self, serializer):
-        workspace_id = self.kwargs.get('workspace_id')
-        event_id = self.kwargs.get('event_id')
-        lead_id = self.kwargs.get('lead_id')
-        
-        # Determine module_type and module_id
-        module_type = self.request.data.get('module_type')
-        module_id = self.request.data.get('module_id')
-        
-        # If module info not provided, infer from URL parameters
-        if not module_type or not module_id:
-            if lead_id:
-                module_type = 'lead'
-                module_id = lead_id
-                # Get event from lead for the event field (for backward compatibility)
-                if not event_id:
-                    from apps.leads.models.lead import Lead
-                    try:
-                        lead = Lead.objects.get(id=lead_id)
-                        event_id = lead.event_id
-                    except Lead.DoesNotExist:
-                        pass
-            elif event_id:
-                module_type = 'event'
-                module_id = event_id
-        
+        module_type, module_id = _module_from_request(self.kwargs, self.request)
         serializer.save(
-            workspace_id=workspace_id,
-            event_id=event_id,
+            workspace_id=self.kwargs.get('workspace_id'),
             module_type=module_type,
-            module_id=module_id
+            module_id=module_id,
         )
 
 class TaskFilter(django_filters.FilterSet):
@@ -95,50 +80,18 @@ class TaskViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
     ordering_fields = ['due_date', 'priority', 'created_at', 'title', 'status', 'assignee']
 
     def get_queryset(self):
-        workspace_id = self.kwargs.get('workspace_id')
-        event_id = self.kwargs.get('event_id')
-        lead_id = self.kwargs.get('lead_id')
-        
-        queryset = Task.objects.filter(workspace_id=workspace_id)
-        
-        # If event_id is provided, filter by event (legacy support) or module
-        if event_id:
-            queryset = queryset.filter(
-                models.Q(event_id=event_id) | 
-                models.Q(module_type='event', module_id=event_id)
-            )
-        # If lead_id is provided, filter by lead module
-        elif lead_id:
-            queryset = queryset.filter(module_type='lead', module_id=lead_id)
-        
-        return queryset
+        return _scope_queryset(
+            Task.objects.filter(workspace_id=self.kwargs.get('workspace_id')),
+            self.kwargs,
+            self.request,
+        )
 
     def perform_create(self, serializer):
         workspace_id = self.kwargs.get('workspace_id')
-        event_id = self.kwargs.get('event_id')
-        lead_id = self.kwargs.get('lead_id')
-        
-        module_type = self.request.data.get('module_type')
-        module_id = self.request.data.get('module_id')
-        
-        if not module_type or not module_id:
-            if lead_id:
-                module_type = 'lead'
-                module_id = lead_id
-                if not event_id:
-                    from apps.leads.models.lead import Lead
-                    try:
-                        lead = Lead.objects.get(id=lead_id)
-                        event_id = lead.event_id
-                    except Lead.DoesNotExist:
-                        pass
-            elif event_id:
-                module_type = 'event'
-                module_id = event_id
-        
+        module_type, module_id = _module_from_request(self.kwargs, self.request)
+
         task = serializer.save(
             workspace_id=workspace_id,
-            event_id=event_id,
             module_type=module_type,
             module_id=module_id,
             created_by=self.request.user
@@ -153,7 +106,7 @@ class TaskViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
                     'task_id': str(task.id),
                     'assignee_id': str(task.assignee_id),
                     'actor_id': str(self.request.user.id),
-                    'target_url': f'/events/{workspace_id}/tasks?taskId={task.id}',
+                    'target_url': f'/w/{workspace_id}/tasks?taskId={task.id}',
                 },
             )
 
@@ -174,7 +127,7 @@ class TaskViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
                     'task_id': str(task.id),
                     'assignee_id': str(task.assignee_id),
                     'actor_id': str(self.request.user.id),
-                    'target_url': f'/events/{workspace_id}/tasks?taskId={task.id}',
+                    'target_url': f'/w/{workspace_id}/tasks?taskId={task.id}',
                 },
             )
 
@@ -187,7 +140,7 @@ class TaskViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
                     'new_status': task.status,
                     'old_status': old_status,
                     'actor_id': str(self.request.user.id),
-                    'target_url': f'/events/{workspace_id}/tasks?taskId={task.id}',
+                    'target_url': f'/w/{workspace_id}/tasks?taskId={task.id}',
                 },
             )
 
@@ -202,11 +155,8 @@ class TaskViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
     def perform_bulk_create(self, serializer):
-        workspace_id = self.kwargs.get('workspace_id')
-        event_id = self.kwargs.get('event_id')
         serializer.save(
-            workspace_id=workspace_id,
-            event_id=event_id,
+            workspace_id=self.kwargs.get('workspace_id'),
             created_by=self.request.user
         )
     @action(detail=False, methods=['post'])

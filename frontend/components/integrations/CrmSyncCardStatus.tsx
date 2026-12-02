@@ -30,9 +30,6 @@ export function CrmSyncCardStatus({ run, className }: CrmSyncCardStatusProps) {
       ) : null}
       <div className="min-w-0 space-y-0.5">
         <p className="font-medium leading-snug">{formatActiveSyncLabel(run)}</p>
-        {run.event_name ? (
-          <p className="text-[11px] opacity-80">Event: {run.event_name}</p>
-        ) : null}
         {isQueued && run.queue_position && run.queue_position > 1 ? (
           <p className="text-[11px] opacity-80">
             Waiting for the current {run.provider_key} job to finish. Other CRMs can sync in

@@ -30,6 +30,10 @@ class MailboxConnectionSerializer(serializers.ModelSerializer):
             'daily_send_count',
             'daily_send_limit',
             'last_error',
+            'origin',
+            'warmup_status',
+            'health_score',
+            'paused_reason',
             'created_at',
             'updated_at',
         ]

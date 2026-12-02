@@ -1,6 +1,6 @@
 """One message per log row, even when two senders arrive together.
 
-Found live: a reminder reached the recipient twice while the log recorded a
+Found live: a message reached the recipient twice while the log recorded a
 single send. Two runners both read the row at QUEUED — the status the row sits
 at for the whole of the Meta call — and both went ahead. The log is one row
 under a unique constraint, so the second send overwrote the first's message id
@@ -9,13 +9,10 @@ and every dashboard reported one message.
 The status check is a read; claiming is the decision.
 """
 
-from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
-from django.utils import timezone
 
-from apps.events.models.event import Event
 from apps.leads.models import Person
 from apps.leads.models.lead import Lead
 from apps.users.models.user import User
@@ -25,7 +22,7 @@ from apps.whatsapp.models.campaign import (
     WhatsAppCampaignEnrollment,
     WhatsAppCampaignStep,
 )
-from apps.whatsapp.tasks import claim_for_send, send_pre_event_reminder_task
+from apps.whatsapp.tasks import claim_for_send, send_campaign_step_task
 from apps.workspaces.models.workspace import Workspace
 
 PHONE = '919000012345'
@@ -70,7 +67,7 @@ class ClaimForSendTest(TestCase):
         self.assertFalse(claim_for_send(self.log))
 
 
-class DuplicateReminderTest(TestCase):
+class DuplicateStepSendTest(TestCase):
     """The whole task, run twice, must reach Meta once."""
 
     def setUp(self):
@@ -80,33 +77,29 @@ class DuplicateReminderTest(TestCase):
         self.workspace = Workspace.objects.create(
             name='Dupe WS', owner=self.user, is_whatsapp_enabled=True,
         )
-        starts_at = timezone.now() + timedelta(days=2)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Dupe Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-            end_date=starts_at.date(), end_time=starts_at.time(),
-            timezone='UTC', status='active',
-        )
         self.lead = Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name='D', primary_phone=PHONE),
+            workspace=self.workspace, person=Person.objects.create(full_name='D', primary_phone=PHONE),
             first_name='D', phone=PHONE, whatsapp_phone=PHONE, source='manual',
         )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='Dupe C',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='Dupe C',
+            trigger_type='manual_enrollment', status='active',
         )
-        WhatsAppCampaignStep.objects.create(
+        self.step = WhatsAppCampaignStep.objects.create(
             campaign=self.campaign, step_order=1,
-            template_type='pre_event_reminder',
-            delay_anchor='before_event_start', delay_hours=2,
+            template_name='pre_event_reminder',
+            body_variables=['first_name', 'company'],
+            delay_hours=2,
+        )
+        self.enrollment = WhatsAppCampaignEnrollment.objects.create(
+            campaign=self.campaign, lead=self.lead, status='active',
         )
 
     def test_running_the_task_twice_sends_one_message(self):
         with patch('apps.whatsapp.tasks.send_whatsapp_message') as send:
             send.return_value = {'messages': [{'id': 'wamid.ONCE'}]}
-            send_pre_event_reminder_task(self.lead.id, self.campaign.id)
-            send_pre_event_reminder_task(self.lead.id, self.campaign.id)
+            send_campaign_step_task(self.enrollment.id, self.step.id)
+            send_campaign_step_task(self.enrollment.id, self.step.id)
 
         self.assertEqual(
             send.call_count, 1,
@@ -117,16 +110,16 @@ class DuplicateReminderTest(TestCase):
     def test_the_second_run_says_why_it_stopped(self):
         with patch('apps.whatsapp.tasks.send_whatsapp_message') as send:
             send.return_value = {'messages': [{'id': 'wamid.ONCE'}]}
-            send_pre_event_reminder_task(self.lead.id, self.campaign.id)
-            result = send_pre_event_reminder_task(self.lead.id, self.campaign.id)
+            send_campaign_step_task(self.enrollment.id, self.step.id)
+            result = send_campaign_step_task(self.enrollment.id, self.step.id)
 
         self.assertIn('lready', str(result))
 
     def test_only_one_log_row_exists(self):
         with patch('apps.whatsapp.tasks.send_whatsapp_message') as send:
             send.return_value = {'messages': [{'id': 'wamid.ONCE'}]}
-            send_pre_event_reminder_task(self.lead.id, self.campaign.id)
-            send_pre_event_reminder_task(self.lead.id, self.campaign.id)
+            send_campaign_step_task(self.enrollment.id, self.step.id)
+            send_campaign_step_task(self.enrollment.id, self.step.id)
 
         self.assertEqual(
             WhatsAppMessageLog.objects.filter(
@@ -139,7 +132,7 @@ class DuplicateReminderTest(TestCase):
     def test_a_failed_send_can_still_be_retried(self):
         """Claiming must not strand a message that genuinely failed."""
         log = WhatsAppMessageLog.objects.create(
-            event=self.event, campaign=self.campaign,
+            campaign=self.campaign,
             recipient_phone=PHONE, template_name='pre_event_reminder',
             status=WhatsAppMessageLog.MessageStatus.FAILED,
             error_message='Meta was down',
@@ -147,7 +140,7 @@ class DuplicateReminderTest(TestCase):
 
         with patch('apps.whatsapp.tasks.send_whatsapp_message') as send:
             send.return_value = {'messages': [{'id': 'wamid.RETRY'}]}
-            send_pre_event_reminder_task(self.lead.id, self.campaign.id)
+            send_campaign_step_task(self.enrollment.id, self.step.id)
 
         self.assertEqual(send.call_count, 1)
         log.refresh_from_db()

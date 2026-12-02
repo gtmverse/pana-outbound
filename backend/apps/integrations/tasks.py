@@ -36,13 +36,12 @@ def sync_hubspot_contacts_auto():
             result = start_crm_contact_sync(
                 connection,
                 target.user,
-                {'event_id': target.event_id, 'incremental': True},
+                {'incremental': True},
                 queue=False,
             )
             logger.info(
-                'HubSpot auto-sync workspace=%s event=%s created=%s updated=%s status=%s',
+                'HubSpot auto-sync workspace=%s created=%s updated=%s status=%s',
                 target.workspace_id,
-                target.event_id,
                 result.get('created', 0),
                 result.get('updated', 0),
                 result.get('status'),
@@ -110,13 +109,11 @@ def sync_attio_contacts_auto():
             with transaction.atomic():
                 result = attio_service.sync_contacts_to_leads(
                     workspace_id=str(target.workspace_id),
-                    event_id=target.event_id,
                     user=target.user,
                 )
             logger.info(
-                'Attio auto-sync workspace=%s event=%s created=%s updated=%s',
+                'Attio auto-sync workspace=%s created=%s updated=%s',
                 target.workspace_id,
-                target.event_id,
                 result.get('created', 0),
                 result.get('updated', 0),
             )
@@ -148,13 +145,11 @@ def sync_zoho_crm_contacts_auto():
             with transaction.atomic():
                 result = zohocrmservice.sync_contacts_to_leads(
                     workspace_id=str(target.workspace_id),
-                    event_id=target.event_id,
                     user=target.user,
                 )
             logger.info(
-                'Zoho CRM auto-sync workspace=%s event=%s created=%s updated=%s',
+                'Zoho CRM auto-sync workspace=%s created=%s updated=%s',
                 target.workspace_id,
-                target.event_id,
                 result.get('created', 0),
                 result.get('updated', 0),
             )
@@ -211,13 +206,11 @@ def sync_microsoft_dynamics_365_contacts_auto():
             with transaction.atomic():
                 result = microsoft_dynamics_365_service.sync_contacts_to_leads(
                     workspace_id=str(target.workspace_id),
-                    event_id=target.event_id,
                     user=target.user,
                 )
             logger.info(
-                'Microsoft Dynamics 365 auto-sync workspace=%s event=%s created=%s updated=%s',
+                'Microsoft Dynamics 365 auto-sync workspace=%s created=%s updated=%s',
                 target.workspace_id,
-                target.event_id,
                 result.get('created', 0),
                 result.get('updated', 0),
             )

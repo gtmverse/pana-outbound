@@ -8,7 +8,6 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services import hubspot_crm_snapshot, hubspot_properties, hubspot_service
 from apps.integrations.services.crm_sync.types import CanonicalContact
@@ -258,21 +257,13 @@ class HubSpotPropertyValueTests(TestCase):
             expires_at=timezone.now() + timedelta(hours=1),
             created_by=self.user,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Pana Summit 2026",
-            owner=self.user,
-            start_date="2026-06-01",
-            end_date="2026-06-02",
-        )
         self.person = Person.objects.create(primary_email="asha@example.com", full_name="Asha")
 
     def _lead(self, **kwargs):
         defaults = dict(
             workspace=self.workspace,
             person=self.person,
-            event=self.event,
-            event_name=self.event.name,
+            event_name='Pana Summit 2026',
             source="manual",
             email="asha@example.com",
             first_name="Asha",
@@ -304,7 +295,7 @@ class HubSpotPropertyValueTests(TestCase):
         self.assertEqual(props["linkedin_url"], "https://linkedin.com/in/asha")
         self.assertEqual(
             props["pana_lead_url"],
-            f"https://app.pana.test/events/{self.workspace.id}/leads/{lead.slug or lead.id}",
+            f"https://app.pana.test/w/{self.workspace.id}/leads/{lead.slug or lead.id}",
         )
         self.assertTrue(props["next_follow_up_date"].endswith("Z"))
 
@@ -478,18 +469,10 @@ class HubSpotCrmSnapshotTests(TestCase):
 
         self.user = User.objects.create_user(email="hs-snap@test.com", password="secret123")
         self.workspace = Workspace.objects.create(name="HS Snapshot WS")
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Expo",
-            owner=self.user,
-            start_date="2026-06-01",
-            end_date="2026-06-02",
-        )
         self.person = Person.objects.create(primary_email="ravi@acme.io", full_name="Ravi")
         self.lead = Lead.objects.create(
             workspace=self.workspace,
             person=self.person,
-            event=self.event,
             source="hubspot",
             email="ravi@acme.io",
             first_name="Ravi",
@@ -632,7 +615,6 @@ class HubSpotCrmSnapshotTests(TestCase):
         result = upsert_contacts_batch(
             workspace_id=self.workspace.id,
             provider_key="hubspot",
-            event=self.event,
             user=self.user,
             contacts=[contact],
             on_upserted=lambda pairs: seen.extend(pairs) or ["hook note"],

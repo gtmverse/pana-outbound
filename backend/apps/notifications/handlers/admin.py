@@ -34,7 +34,7 @@ def handle_member_joined(event):
         verb='member_joined',
         title=f'{name} joined the workspace',
         target_type='workspace',
-        target_url=p.get('target_url', f'/events/{event.workspace_id}/settings/team'),
+        target_url=p.get('target_url', f'/w/{event.workspace_id}/settings/team'),
         idempotency_key_template=f'member.joined:{joined_user.id}:{event.workspace_id}:{{recipient_id}}',
         source_event=event,
     )
@@ -66,7 +66,7 @@ def handle_role_changed(event):
         verb='role_changed',
         title=f"{name}'s role changed to {new_role}",
         target_type='workspace',
-        target_url=p.get('target_url', f'/events/{event.workspace_id}/settings/team'),
+        target_url=p.get('target_url', f'/w/{event.workspace_id}/settings/team'),
         idempotency_key_template=f'member.role:{affected_user.id}:{event.workspace_id}:{new_role}:{{recipient_id}}',
         source_event=event,
     )

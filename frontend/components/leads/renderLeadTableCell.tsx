@@ -43,7 +43,6 @@ import {
 import { formatCustomFieldDisplayValue } from "@/lib/formatCustomFieldDisplay";
 import { LeadListProfilePreview } from "@/components/leads/LeadListProfilePreview";
 import { LeadCopyableContactCell } from "@/components/leads/LeadCopyableContactCell";
-import { LeadEventTableCell, type LeadEventOption } from "@/components/leads/LeadEventTableCell";
 import AssigneeRecordSelect from "@/components/leads/assignee-record-select";
 import TagsRecordSelect from "@/components/leads/tags-record-select";
 import {
@@ -80,10 +79,6 @@ export type LeadTableCellContext = {
   updatingSourceLeadId?: string | null;
   leadSources?: LeadSourceOption[];
   leadSourceMap?: Map<string, string>;
-  /** Workspace events offered when changing a lead's event inline. */
-  events?: LeadEventOption[];
-  onEventChange?: (lead: any, eventId: string | null) => void | Promise<void>;
-  updatingEventLeadId?: string | null;
   workspaceId?: string;
   onAssigneeChange?: (
     lead: any,
@@ -130,10 +125,6 @@ function leadAvatarName(lead: any): string {
     return `${lead.first_name || ""} ${lead.last_name || ""}`.trim();
   }
   return lead.display_name || lead.email || "";
-}
-
-function getLeadEventName(lead: any): string {
-  return (lead.event?.name || lead.event_name || "").trim();
 }
 
 
@@ -772,9 +763,6 @@ export function renderLeadTableCell(
     updatingSourceLeadId,
     leadSources,
     leadSourceMap,
-    events,
-    onEventChange,
-    updatingEventLeadId,
     workspaceId,
     onAssigneeChange,
     canEditAssignee = false,
@@ -1039,18 +1027,6 @@ export function renderLeadTableCell(
         >
           {typeof lead.lead_score === "number" ? lead.lead_score : "—"}
         </TableCell>
-      );
-    case "event_name":
-      return (
-        <LeadEventTableCell
-          key={col.id}
-          lead={lead}
-          colId={col.id}
-          eventName={getLeadEventName(lead)}
-          events={events}
-          onEventChange={onEventChange}
-          updatingEventLeadId={updatingEventLeadId}
-        />
       );
     case "activations_attended": {
       const rows = Array.isArray(lead.activations_attended)

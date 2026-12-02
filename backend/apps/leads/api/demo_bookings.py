@@ -19,10 +19,6 @@ from apps.leads.services.demo_booking_conversion import (
     maybe_auto_convert_demo_booking,
     set_demo_bookings_settings,
 )
-from apps.leads.services.demo_booking_create import (
-    DemoBookingCreateError,
-    resolve_workspace_event,
-)
 from apps.leads.services.demo_booking_overlap import (
     find_overlapping_demo_booking,
     overlap_conflict_payload,
@@ -61,28 +57,6 @@ def _resolve_demo_booking_person_id(lead, person_id):
             return pid
     return None
 
-
-
-def _workspace_event_summary(booking):
-    """Minimal workspace Event info for API (from DemoBooking.workspace_event)."""
-    ev = booking.workspace_event
-    if not ev:
-        return None
-    return {
-        "id": str(ev.id),
-        "name": ev.name,
-        "start_date": ev.start_date.isoformat() if ev.start_date else None,
-    }
-
-
-def _event_channel_from_workspace_event(ev):
-    if not ev:
-        return ""
-    if getattr(ev, "event_type_id", None) and ev.event_type:
-        return getattr(ev.event_type, "name", "") or ""
-    if getattr(ev, "category_id", None) and ev.category:
-        return getattr(ev.category, "name", "") or ""
-    return ""
 
 
 def get_user_workspace(user):
@@ -325,7 +299,6 @@ def list_demo_bookings(request):
     - source: Filter by source
     - mode: Filter by mode
     - sales_rep: Filter by assigned sales rep (email, case-insensitive)
-    - workspace_event_id: Filter by linked workspace event UUID
     - lead_id: Filter by linked Lead UUID (e.g. lead detail demo tab)
     - start_date_from: Filter demo start_time date >= YYYY-MM-DD
     - start_date_to: Filter demo start_time date <= YYYY-MM-DD
@@ -364,10 +337,7 @@ def list_demo_bookings(request):
 
     _require_demo_permission(request.user, workspace, 'read')
     
-    bookings = DemoBooking.objects.filter(workspace=workspace).select_related(
-        "rep",
-        "workspace_event",
-    )
+    bookings = DemoBooking.objects.filter(workspace=workspace).select_related("rep")
     
     # Apply filters
     status_filter = (request.query_params.get('status') or '').strip()
@@ -386,9 +356,6 @@ def list_demo_bookings(request):
     if sales_rep_filter and sales_rep_filter.lower() != 'all':
         bookings = bookings.filter(rep__email__iexact=sales_rep_filter)
 
-    workspace_event_id_filter = (request.query_params.get('workspace_event_id') or '').strip()
-    if workspace_event_id_filter and workspace_event_id_filter.lower() != 'all':
-        bookings = bookings.filter(workspace_event_id=workspace_event_id_filter)
 
     conversion_filter = (request.query_params.get('conversion') or '').strip().lower()
     if conversion_filter == 'converted':
@@ -442,8 +409,7 @@ def list_demo_bookings(request):
         bookings = bookings.filter(
             Q(lead_name__icontains=search_query) |
             Q(lead_email__icontains=search_query) |
-            Q(event_name__icontains=search_query) |
-            Q(workspace_event__name__icontains=search_query)
+            Q(event_name__icontains=search_query)
         )
 
     from apps.common.condition_filters import apply_demo_booking_condition_filters
@@ -452,7 +418,7 @@ def list_demo_bookings(request):
 
     bookings = bookings.annotate(
         _event_display_sort=Coalesce(
-            'workspace_event__name',
+            'event_name',
             Value(''),
             output_field=CharField(),
         )
@@ -542,7 +508,6 @@ def list_demo_bookings(request):
             'updated_at': booking.updated_at.isoformat(),
             'converted_to_lead': booking.lead_id is not None,
             'lead_id': str(booking.lead_id) if booking.lead_id else None,
-            'workspace_event': _workspace_event_summary(booking),
             'calendar_event_id': booking.calendar_event_id or '',
             'calendar_web_link': booking.calendar_web_link or '',
             'calendar_provider': booking.calendar_provider or '',
@@ -577,9 +542,6 @@ def get_demo_booking(request, booking_id):
     try:
         booking = DemoBooking.objects.select_related(
             "rep",
-            "workspace_event",
-            "workspace_event__event_type",
-            "workspace_event__category",
         ).get(id=booking_id, workspace=workspace)
     except DemoBooking.DoesNotExist:
         return Response(
@@ -609,7 +571,6 @@ def get_demo_booking(request, booking_id):
         'updated_at': booking.updated_at.isoformat(),
         'converted_to_lead': booking.lead_id is not None,
         'lead_id': str(booking.lead_id) if booking.lead_id else None,
-        'workspace_event': _workspace_event_summary(booking),
         'calendar_event_id': booking.calendar_event_id or '',
         'calendar_web_link': booking.calendar_web_link or '',
         'calendar_provider': booking.calendar_provider or '',
@@ -653,27 +614,10 @@ def update_demo_booking(request, booking_id):
     old_event_name = booking.event_name or ""
     old_mode = booking.mode or ""
     old_meeting_link = booking.meeting_link or ""
-    old_workspace_event_id = booking.workspace_event_id
 
     # Update allowed fields
     if 'event_name' in request.data:
         booking.event_name = request.data.get('event_name') or ''
-    if 'workspace_event_id' in request.data:
-        ws_ev_id = request.data.get('workspace_event_id')
-        if ws_ev_id is None or ws_ev_id == '':
-            booking.workspace_event = None
-        else:
-            from apps.events.models import Event
-            try:
-                booking.workspace_event = Event.objects.get(
-                    id=ws_ev_id,
-                    workspace=workspace,
-                )
-            except Event.DoesNotExist:
-                return Response(
-                    {'error': 'Event not found'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
     if 'start_time' in request.data:
         st = _parse_iso_datetime(request.data['start_time'])
         if st is None:
@@ -844,15 +788,6 @@ def update_demo_booking(request, booking_id):
                 "old": old_event_name,
                 "new": booking.event_name or "",
             }
-        if "workspace_event_id" in request.data:
-            new_ws_id = (
-                str(booking.workspace_event_id) if booking.workspace_event_id else None
-            )
-            old_ws_id = (
-                str(old_workspace_event_id) if old_workspace_event_id else None
-            )
-            if new_ws_id != old_ws_id:
-                changes["workspace_event_id"] = {"old": old_ws_id, "new": new_ws_id}
         if "start_time" in request.data and _fmt_dt(booking.start_time) != _fmt_dt(old_start):
             changes["start_time"] = {
                 "old": _fmt_dt(old_start),
@@ -891,7 +826,7 @@ def update_demo_booking(request, booking_id):
                     'old_status': old_status,
                     'lead_name': booking.lead_name or '',
                     'actor_id': str(request.user.id),
-                    'target_url': f'/events/{workspace.id}/demo-bookings/{booking.id}',
+                    'target_url': f'/w/{workspace.id}/demo-bookings/{booking.id}',
                 },
             )
     except Exception:
@@ -1043,15 +978,6 @@ def create_demo_booking(request):
     if rep_id == '':
         rep_id = None
 
-    try:
-        workspace_event = resolve_workspace_event(
-            workspace=workspace,
-            payload=request.data,
-            lead=lead,
-        )
-    except DemoBookingCreateError as exc:
-        return Response(exc.payload, status=exc.status_code)
-
     create_kwargs = {
         'workspace': workspace,
         'lead': lead,
@@ -1060,7 +986,6 @@ def create_demo_booking(request):
         'lead_email': request.data['lead_email'],
         'company': request.data.get('company', ''),
         'event_name': request.data.get('event_name', ''),
-        'workspace_event': workspace_event,
         'start_time': start_time,
         'end_time': end_time,
         'timezone': request.data.get('timezone', 'UTC'),
@@ -1112,7 +1037,7 @@ def create_demo_booking(request):
                 'booking_id': str(booking.id),
                 'lead_name': booking.lead_name or '',
                 'actor_id': str(request.user.id),
-                'target_url': f'/events/{workspace.id}/demo-bookings/{booking.id}',
+                'target_url': f'/w/{workspace.id}/demo-bookings/{booking.id}',
             },
         )
     except Exception:

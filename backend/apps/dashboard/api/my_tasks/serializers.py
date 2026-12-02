@@ -20,19 +20,11 @@ class MyTasksLeadSerializer(serializers.Serializer):
     email = serializers.EmailField(read_only=True, allow_null=True)
     phone = serializers.CharField(read_only=True, allow_null=True)
     status = serializers.CharField(read_only=True, allow_blank=True)
-    event_id = serializers.SerializerMethodField()
-    event_name = serializers.SerializerMethodField()
     next_follow_up_date = serializers.DateTimeField(read_only=True, allow_null=True)
 
     def get_name(self, obj):
         return self.context.get("lead_name") or ""
 
-    def get_event_id(self, obj):
-        return str(obj.event_id) if obj.event_id else None
-
-    def get_event_name(self, obj):
-        event = getattr(obj, "event", None)
-        return (getattr(event, "name", None) or obj.event_name or "") or None
 
 
 class MyTasksAssigneeSerializer(serializers.Serializer):

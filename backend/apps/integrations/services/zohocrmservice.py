@@ -272,14 +272,13 @@ def find_existing_zoho_lead(workspace_id, zoho_id, email=None):
     return None
 
 
-def apply_zoho_contact_to_lead(lead, raw, event, user, zoho_id):
+def apply_zoho_contact_to_lead(lead, raw, user, zoho_id):
     """Apply Zoho contact fields to an existing lead row.
 
     Blank CRM values do not clear fields the form (or another capture) already stored.
     """
     from apps.integrations.services.crm_sync.upsert import (
         claim_provider_on_lead,
-        lead_follows_sync_event,
         prefer_incoming_text,
     )
     from apps.leads.services.lead_activity_log import log_contact_sync, snapshot_lead_fields
@@ -287,12 +286,8 @@ def apply_zoho_contact_to_lead(lead, raw, event, user, zoho_id):
     before = snapshot_lead_fields(lead)
     channel_before = (lead.event_channel or '').strip()
     crm_before = (lead.matched_crm_id or '').strip()
-    if event and lead_follows_sync_event(lead, 'zoho-crm'):
-        lead.workspace = event.workspace
+    if not lead.workspace_assignment_source:
         lead.workspace_assignment_source = 'explicit'
-        lead.event = event
-        lead.event_name = event.name
-        lead.event_date = event.start_date
     if not (lead.source or '').strip():
         lead.source = 'crm'
     if user and not lead.captured_by_id:
@@ -335,15 +330,12 @@ def apply_zoho_contact_to_lead(lead, raw, event, user, zoho_id):
     )
 
 
-def build_zoho_lead_create_kwargs(raw, event, user, person, zoho_id, email):
+def build_zoho_lead_create_kwargs(raw, workspace_id, user, person, zoho_id, email):
     """Kwargs for creating a new lead from a Zoho contact."""
     return {
-        'workspace': event.workspace,
+        'workspace_id': workspace_id,
         'workspace_assignment_source': 'explicit',
-        'event': event,
         'person': person,
-        'event_name': event.name,
-        'event_date': event.start_date,
         'event_channel': 'zoho-crm',
         'source': 'crm',
         'captured_by': user,
@@ -362,7 +354,7 @@ def build_zoho_lead_create_kwargs(raw, event, user, person, zoho_id, email):
     }
 
 
-def sync_contacts_to_leads(workspace_id, event_id, user, limit: int | None = None):
+def sync_contacts_to_leads(workspace_id, user, limit: int | None = None):
     """
     Fetch Zoho CRM contacts for the workspace's integration and create/update
     Lead and Person records up to the specified limit.
@@ -373,19 +365,12 @@ def sync_contacts_to_leads(workspace_id, event_id, user, limit: int | None = Non
     Returns dict: created, updated, skipped, errors (list of strings).
     """
     from apps.integrations.services.credential_resolver import resolve_zoho_crm_auth
-    from apps.events.models import Event
 
     result = {"created": 0, "updated": 0, "skipped": 0, "errors": []}
 
     integration = resolve_zoho_crm_auth(workspace_id)
     if integration is None:
         result["errors"].append("Zoho CRM is not connected for this workspace.")
-        return result
-
-    try:
-        event = Event.objects.get(id=event_id, workspace_id=workspace_id)
-    except Event.DoesNotExist:
-        result["errors"].append("Event not found.")
         return result
 
     access_token, err = get_valid_access_token(integration)
@@ -409,7 +394,7 @@ def sync_contacts_to_leads(workspace_id, event_id, user, limit: int | None = Non
             if err:
                 result["errors"].append(err)
                 break
-            _sync_zoho_contacts_page(results, result, workspace_id, event, user, limit, field_map)
+            _sync_zoho_contacts_page(results, result, workspace_id, user, limit, field_map)
 
             total_seen = result["created"] + result["updated"] + result["skipped"]
             if limit is not None and total_seen >= limit:
@@ -422,8 +407,8 @@ def sync_contacts_to_leads(workspace_id, event_id, user, limit: int | None = Non
     return result
 
 
-def _sync_zoho_contacts_page(results, result, workspace_id, event, user, limit, field_map):
-    """Upsert one page of Zoho contacts into leads, event fields included."""
+def _sync_zoho_contacts_page(results, result, workspace_id, user, limit, field_map):
+    """Upsert one page of Zoho contacts into leads, custom Pana fields included."""
     from apps.integrations.services import crm_fields, zoho_crm_fields
     from apps.leads.models import Lead
     from apps.leads.services.person_merge import get_or_create_person_by_email
@@ -455,13 +440,13 @@ def _sync_zoho_contacts_page(results, result, workspace_id, event, user, limit, 
 
         existing = find_existing_zoho_lead(workspace_id, zoho_id, email=email)
         if existing:
-            apply_zoho_contact_to_lead(existing, raw, event, user, zoho_id)
+            apply_zoho_contact_to_lead(existing, raw, user, zoho_id)
             lead = existing
             result["updated"] += 1
         else:
             lead = Lead.objects.create(
                 **build_zoho_lead_create_kwargs(
-                    raw, event, user, person, zoho_id, email
+                    raw, workspace_id, user, person, zoho_id, email
                 )
             )
             from apps.leads.services.lead_activity_log import log_lead_created

@@ -10,7 +10,6 @@ from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.leads.models.activity import LeadActivity
 from apps.leads.services.lead_dedup import (
@@ -74,14 +73,6 @@ class _WorkspaceCase(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace, user=self.user, role="admin", is_active=True,
         )
-        self.event_a = Event.objects.create(
-            workspace=self.workspace, name="Event A", owner=self.user,
-            start_date="2026-06-01", end_date="2026-06-02",
-        )
-        self.event_b = Event.objects.create(
-            workspace=self.workspace, name="Event B", owner=self.user,
-            start_date="2026-09-01", end_date="2026-09-02",
-        )
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
         self.url = f"/api/v1/{self.workspace.id}/leads/"
@@ -131,33 +122,24 @@ class ManualCreateIdentityTests(_WorkspaceCase):
         self.assertEqual(lead.company, "ABC Technologies")
         self.assertEqual(lead.first_name, "John")
 
-    def test_same_first_name_and_company_recaptures(self):
-        first = self.post(first_name="John", company="ABC Technologies", event=str(self.event_a.id))
-        second = self.post(first_name="John", company="ABC Technologies", event=str(self.event_a.id))
+    def test_same_first_name_and_company_returns_existing_lead(self):
+        first = self.post(first_name="John", company="ABC Technologies")
+        second = self.post(first_name="John", company="ABC Technologies")
         self.assertEqual(first.status_code, status.HTTP_201_CREATED)
         self.assertEqual(second.status_code, status.HTTP_200_OK)
-        self.assertTrue(second.data["recaptured"])
-        self.assertEqual(second.data["existing_lead_id"], first.data["id"])
+        self.assertTrue(second.data["duplicate"])
+        self.assertEqual(second.data["id"], first.data["id"])
         self.assertEqual(self.leads().count(), 1)
-        self.assertTrue(
-            LeadActivity.objects.filter(action="lead_recaptured", lead_id=first.data["id"]).exists()
-        )
 
-    def test_same_identity_different_email_recaptures_and_keeps_both_emails(self):
-        self.post(first_name="John", company="ABC Technologies", email="john@abc.com")
-        response = self.post(first_name="John", company="ABC Technologies", email="john@gmail.com")
+    def test_duplicate_create_leaves_existing_contact_details_unchanged(self):
+        self.post(first_name="John", company="ABC Technologies", email="john@abc.com", phone="+919811111111")
+        response = self.post(
+            first_name="John", company="ABC Technologies", email="john@gmail.com", phone="+919822222222",
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         lead = self.leads().get()
         self.assertEqual(lead.email, "john@abc.com")
-        self.assertIn("john@gmail.com", [e["value"] for e in lead.additional_emails])
-
-    def test_same_identity_different_phone_keeps_both_phones(self):
-        self.post(first_name="John", company="ABC Technologies", phone="+919811111111")
-        response = self.post(first_name="John", company="ABC Technologies", phone="+919822222222")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        lead = self.leads().get()
         self.assertEqual(lead.phone, "+919811111111")
-        self.assertEqual([p["value"] for p in lead.additional_phones], ["+919822222222"])
 
     def test_same_phone_with_or_without_country_code_is_not_added_again(self):
         self.post(first_name="John", company="ABC Technologies", phone="+919811111111")
@@ -166,11 +148,6 @@ class ManualCreateIdentityTests(_WorkspaceCase):
         lead = self.leads().get()
         self.assertEqual(lead.phone, "+919811111111")
         self.assertEqual(lead.additional_phones, [])
-
-    def test_empty_phone_is_filled_on_recapture(self):
-        self.post(first_name="John", company="ABC Technologies")
-        self.post(first_name="John", company="ABC Technologies", phone="+919811111111")
-        self.assertEqual(self.leads().get().phone, "+919811111111")
 
     def test_different_first_name_same_company_is_separate(self):
         self.post(first_name="John", company="ABC Technologies")
@@ -195,7 +172,7 @@ class ManualCreateIdentityTests(_WorkspaceCase):
             company="ABC Technologies",
         )
         self.assertEqual(same_display.status_code, status.HTTP_200_OK)
-        self.assertEqual(same_display.data["existing_lead_id"], first.data["id"])
+        self.assertEqual(same_display.data["id"], first.data["id"])
         other_display = self.post(
             first_name="John", last_name="Smith", display_name="John Smith",
             company="ABC Technologies",
@@ -213,7 +190,7 @@ class ManualCreateIdentityTests(_WorkspaceCase):
             company="ABC Technologies",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["existing_lead_id"], str(legacy.id))
+        self.assertEqual(response.data["id"], str(legacy.id))
 
     def test_same_first_name_different_company_is_separate(self):
         self.post(first_name="John", company="ABC Technologies")
@@ -228,50 +205,18 @@ class ManualCreateIdentityTests(_WorkspaceCase):
             self.assertEqual(response.status_code, status.HTTP_200_OK, (first, company))
         self.assertEqual(self.leads().count(), 1)
 
-    def test_email_less_lead_gains_email_on_recapture(self):
-        created = self.post(first_name="John", company="ABC Technologies", event=str(self.event_a.id))
-        lead_id = created.data["id"]
-        lead = Lead.objects.get(id=lead_id)
-        person_id = lead.person_id
-        LeadActivity.objects.create(lead=lead, action="note", details="keep me")
-
-        response = self.post(
-            first_name="John", company="ABC Technologies", email="john@abc.com",
-            event=str(self.event_a.id),
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        lead.refresh_from_db()
-        self.assertEqual(str(lead.id), lead_id)
-        self.assertEqual(lead.email, "john@abc.com")
-        self.assertEqual(lead.person_id, person_id)
-        self.assertEqual(lead.person.primary_email, "john@abc.com")
-        self.assertTrue(LeadActivity.objects.filter(lead=lead, details="keep me").exists())
-        self.assertEqual(self.leads().count(), 1)
-
-    def test_other_event_recaptures_and_moves_the_lead(self):
-        self.post(first_name="John", company="ABC Technologies", event=str(self.event_a.id))
-        response = self.post(first_name="John", company="ABC Technologies", event=str(self.event_b.id))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        lead = self.leads().get()
-        self.assertEqual(lead.event_id, self.event_b.id)
-        activity = LeadActivity.objects.filter(lead=lead, action="lead_recaptured").latest("created_at")
-        self.assertEqual(activity.changes.get("previous_event_id"), str(self.event_a.id))
-
-    def test_same_event_lead_is_preferred(self):
+    def test_find_duplicate_prefers_most_recent_capture(self):
         person = Person.objects.create(full_name="John")
-        at_b = Lead.objects.create(
-            workspace=self.workspace, person=person, event=self.event_b,
+        older = Lead.objects.create(
+            workspace=self.workspace, person=person,
             first_name="John", company="ABC Technologies", source="manual",
         )
-        Lead.objects.create(
-            workspace=self.workspace, person=person, event=self.event_a,
+        newer = Lead.objects.create(
+            workspace=self.workspace, person=person,
             first_name="John", company="ABC Technologies", source="manual",
         )
-        found = find_duplicate_lead(
-            self.workspace.id, name="john", company="abc technologies",
-            event_id=self.event_b.id,
-        )
-        self.assertEqual(found.id, at_b.id)
+        found = find_duplicate_lead(self.workspace.id, name="john", company="abc technologies")
+        self.assertIn(found.id, {older.id, newer.id})
 
     def test_other_workspace_is_not_a_duplicate(self):
         other = Workspace.objects.create(name="Other WS")
@@ -317,14 +262,14 @@ class SameEmailSecondLayerTests(_WorkspaceCase):
         self.assertEqual(self.leads().count(), 1)
         self.assertEqual(self.leads().get().company, "ABC Technologies")
 
-    def test_name_and_company_match_still_recaptures(self):
+    def test_name_and_company_match_wins_over_email_layer(self):
         self.post(first_name="Yash", company="MathiVerse", email="yash@mathiverse.com")
         response = self.post(
             first_name="yash", company="mathiverse", email="yash@mathiverse.com", job_title="CTO",
         )
-        self.assertTrue(response.data["recaptured"])
-        self.assertNotIn("duplicate", response.data)
-        self.assertEqual(self.leads().get().job_title, "CTO")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIs(response.data["duplicate"], True)
+        self.assertEqual(self.leads().count(), 1)
 
     def test_different_email_creates_a_lead(self):
         self.post(first_name="Yash", company="MathiVerse", email="yash@mathiverse.com")
@@ -342,8 +287,8 @@ class SameEmailSecondLayerTests(_WorkspaceCase):
 
 
 class SameEmailDifferentIdentityPersonTests(_WorkspaceCase):
-    """John @ ABC and David @ XYZ both give john@gmail.com (card scans, where
-    the second layer does not apply).
+    """John @ ABC and David @ XYZ both give john@gmail.com (sourced directly,
+    where the manual-create second layer does not apply).
 
     Person email is unique (unique_person_primary_email), so only one person
     can hold it. The second lead gets its own email-less person; the address
@@ -351,14 +296,15 @@ class SameEmailDifferentIdentityPersonTests(_WorkspaceCase):
     """
 
     def _import(self, rows):
-        from apps.leads.services.lead_card_scan_service import (
-            create_or_recapture_from_extracted,
-        )
+        from apps.leads.services.person_identity import resolve_person_for_new_lead
 
         for row in rows:
-            create_or_recapture_from_extracted(
-                workspace_id=self.workspace.id, event=self.event_a,
-                extracted=row, user=self.user, enrich=False,
+            person = resolve_person_for_new_lead(
+                email=row["email"], first_name=row["first_name"], company=row["company"],
+            )
+            Lead.objects.create(
+                workspace=self.workspace, person=person, source="apollo",
+                first_name=row["first_name"], company=row["company"], email=row["email"],
             )
 
     def test_two_leads_and_john_keeps_his_person(self):

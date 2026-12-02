@@ -9,7 +9,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.notifications.models import Notification, NotificationPreference
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -58,12 +57,9 @@ class LeadNotificationTestBase(TestCase):
             NotificationPreference.objects.create(
                 user=user, workspace=self.workspace, category='lead', in_app_enabled=True, email_enabled=True,
             )
-        self.event = Event.objects.create(
-            workspace=self.workspace, name='Summit', owner=self.admin, start_date='2026-12-01',
-        )
         person = Person.objects.create(primary_email='taylor@example.com', full_name='Taylor Lead')
         self.lead = Lead.objects.create(
-            workspace=self.workspace, person=person, event=self.event,
+            workspace=self.workspace, person=person,
             first_name='Taylor', last_name='Lead', display_name='Taylor Lead',
             email='taylor@example.com', company='Acme', captured_by=self.admin, source='manual',
         )
@@ -100,12 +96,12 @@ class LeadAssignedNotificationTests(LeadNotificationTestBase):
 
         [note] = self._notes(self.rep, 'assigned_to_you')
         self.assertEqual(note.title, 'New lead assigned to you: Taylor Lead')
-        self.assertEqual(note.description, 'Taylor Lead from Summit was assigned to you by Admin User.')
-        self.assertEqual(note.target_url, f'/events/{self.workspace.id}/leads/{self.lead.slug or self.lead.id}')
+        self.assertEqual(note.description, 'Taylor Lead was assigned to you by Admin User.')
+        self.assertEqual(note.target_url, f'/w/{self.workspace.id}/leads/{self.lead.slug or self.lead.id}')
 
         self.push.assert_called_once()
         self.assertEqual(self.push.call_args.kwargs['title'], 'New lead assigned to you: Taylor Lead')
-        self.assertEqual(self.push.call_args.kwargs['body'], 'Taylor Lead from Summit was assigned to you.')
+        self.assertEqual(self.push.call_args.kwargs['body'], 'Taylor Lead was assigned to you.')
 
         self.email.assert_called_once()
         email = self.email.call_args.kwargs
@@ -118,7 +114,7 @@ class LeadAssignedNotificationTests(LeadNotificationTestBase):
         )
         self.assertEqual(
             [(d['label'], d['value']) for d in props['details']],
-            [('Lead Name', 'Taylor Lead'), ('Event', 'Summit'), ('Assigned by', 'Admin User')],
+            [('Lead Name', 'Taylor Lead'), ('Assigned by', 'Admin User')],
         )
         self.assertEqual(props['paragraphs'], [
             'Want to make sure you follow up with Taylor Lead on time?',
@@ -128,7 +124,7 @@ class LeadAssignedNotificationTests(LeadNotificationTestBase):
         self.assertEqual(props['primary_label'], 'View lead')
         self.assertEqual(props['closing'], '')
         self.assertEqual(props['sign_off'], 'Team Pana Outbound')
-        self.assertTrue(email['props']['primary_url'].startswith('https://events.test/events/'))
+        self.assertTrue(email['props']['primary_url'].startswith('https://events.test/w/'))
         self.assertEqual(email['props']['secondary_label'], 'Set a follow-up reminder')
         self.assertTrue(email['props']['secondary_url'].endswith('?focus=follow-up'))
 
@@ -191,14 +187,6 @@ class LeadAssignedNotificationTests(LeadNotificationTestBase):
         self.assertEqual(len(self._notes(self.rep, 'assigned_to_you')), 1)
         self.assertEqual(self.email.call_count, 1)
 
-    def test_lead_without_event_drops_the_event_wording(self):
-        self.lead.event = None
-        self.lead.event_name = ''
-        self.lead.save(update_fields=['event', 'event_name'])
-        self._assign(self.rep)
-        [note] = self._notes(self.rep, 'assigned_to_you')
-        self.assertEqual(note.description, 'Taylor Lead was assigned to you by Admin User.')
-
 
 class FollowUpScheduledNotificationTests(LeadNotificationTestBase):
     FOLLOW_UP = {
@@ -222,10 +210,10 @@ class FollowUpScheduledNotificationTests(LeadNotificationTestBase):
         self.assertEqual(note.title, 'New follow-up scheduled: Taylor Lead')
         self.assertEqual(
             note.description,
-            f'Admin User scheduled a follow-up for you with Taylor Lead from Summit for {when}.',
+            f'Admin User scheduled a follow-up for you with Taylor Lead for {when}.',
         )
         # Plain lead path (also sent to phones); the web app adds the follow-up focus.
-        self.assertEqual(note.target_url, f'/events/{self.workspace.id}/leads/{self.lead.slug or self.lead.id}')
+        self.assertEqual(note.target_url, f'/w/{self.workspace.id}/leads/{self.lead.slug or self.lead.id}')
         self.assertEqual(self.push.call_args.kwargs['title'], 'New follow-up scheduled: Taylor Lead')
         self.assertEqual(
             self.push.call_args.kwargs['body'],
@@ -244,7 +232,6 @@ class FollowUpScheduledNotificationTests(LeadNotificationTestBase):
             [(d['label'], d['value']) for d in props['details']],
             [
                 ('Lead Name', 'Taylor Lead'),
-                ('Event', 'Summit'),
                 ('Follow-up Date', when),
                 ('Next steps for this lead', 'Call — Walk through pricing'),
             ],
@@ -276,7 +263,7 @@ class FollowUpScheduledNotificationTests(LeadNotificationTestBase):
         self.assertEqual(note.title, 'Follow-up scheduled: Taylor Lead')
         self.assertEqual(
             note.description,
-            'You scheduled a follow-up with Taylor Lead from Summit for Nov 30, 2026 at 2:30 PM IST.',
+            'You scheduled a follow-up with Taylor Lead for Nov 30, 2026 at 2:30 PM IST.',
         )
         self.assertEqual(
             self.push.call_args.kwargs['body'],
@@ -435,7 +422,7 @@ class OlaiPlansTests(LeadNotificationTestBase):
     def test_olai_email_links_open_olai(self):
         self._assign_on('olai_team')
         props = self.email.call_args.kwargs['props']
-        self.assertTrue(props['primary_url'].startswith('https://olai.test/events/'))
+        self.assertTrue(props['primary_url'].startswith('https://olai.test/w/'))
 
     def test_other_notifications_are_not_gated(self):
         # Only assignment / follow-up notifications are Team-only in Olai.

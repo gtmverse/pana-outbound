@@ -139,7 +139,6 @@ export type ChiliPiperConfirmPayload = {
   /** Saved on the DemoBooking (Schedule demo sheet). */
   event_name?: string;
   notes?: string;
-  workspace_event_id?: string;
 };
 
 /** Field the router requires but the lead could not fill — returned with a 400. */

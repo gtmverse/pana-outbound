@@ -7,9 +7,6 @@ from django.db.models import Q
 
 class PublicHostServiceType(models.TextChoices):
     SHARE = "share", "All public pages"
-    FORMS = "forms", "Forms"
-    EVENTS = "events", "Events & landing pages"
-    BUSINESS_CARDS = "business_cards", "Business cards"
 
 
 class PublicHostStatus(models.TextChoices):
@@ -21,7 +18,7 @@ class PublicHostStatus(models.TextChoices):
 
 
 class WorkspacePublicHost(models.Model):
-    """Custom hostname for workspace public share surfaces (forms, events, cards)."""
+    """Custom hostname for workspace public share surfaces."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(

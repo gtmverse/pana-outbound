@@ -6,7 +6,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import DemoBooking, Lead, Person
 from apps.leads.models.activity import LeadActivity
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -27,13 +26,6 @@ class LeadCreateWithDemoBookingTests(TestCase):
             user=self.user,
             role="admin",
             is_active=True,
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit 2026",
-            owner=self.user,
-            start_date="2026-06-01",
-            end_date="2026-06-02",
         )
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
@@ -60,7 +52,6 @@ class LeadCreateWithDemoBookingTests(TestCase):
                 "first_name": "Plain",
                 "last_name": "Lead",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "source": "manual",
             },
             format="json",
@@ -77,7 +68,6 @@ class LeadCreateWithDemoBookingTests(TestCase):
                 "first_name": "Jane",
                 "last_name": "Doe",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "source": "manual",
                 "demo_booking": self._demo_payload(),
             },
@@ -89,10 +79,6 @@ class LeadCreateWithDemoBookingTests(TestCase):
         self.assertTrue(booking_data["id"])
         self.assertEqual(booking_data["mode"], "virtual")
         self.assertEqual(booking_data["notes"], "Booth demo")
-        self.assertEqual(
-            booking_data["workspace_event_id"],
-            str(self.event.id),
-        )
 
         lead = Lead.objects.get(id=response.data["id"])
         self.assertEqual(lead.source, "manual")
@@ -102,7 +88,6 @@ class LeadCreateWithDemoBookingTests(TestCase):
         self.assertEqual(booking.lead_id, lead.id)
         self.assertEqual(booking.lead_email, "with-demo@example.com")
         self.assertEqual(booking.company, "Acme")
-        self.assertEqual(str(booking.workspace_event_id), str(self.event.id))
 
         self.assertTrue(
             LeadActivity.objects.filter(
@@ -118,7 +103,6 @@ class LeadCreateWithDemoBookingTests(TestCase):
                 "first_name": "Bad",
                 "last_name": "Demo",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "demo_booking": {
                     "start_time": self.end.isoformat(),
                     "end_time": self.start.isoformat(),
@@ -148,7 +132,6 @@ class LeadCreateWithDemoBookingTests(TestCase):
                 "first_name": "Over",
                 "last_name": "Lap",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "demo_booking": self._demo_payload(mode="google_meet"),
             },
             format="json",
@@ -157,7 +140,7 @@ class LeadCreateWithDemoBookingTests(TestCase):
         self.assertEqual(response.data.get("code"), "demo_booking_time_overlap")
         self.assertEqual(Lead.objects.filter(email="overlap@example.com").count(), 0)
 
-    def test_recapture_still_creates_demo_booking(self):
+    def test_duplicate_lead_still_creates_demo_booking(self):
         person = Person.objects.create(
             primary_email="recap@example.com",
             full_name="Recap Lead",
@@ -165,7 +148,6 @@ class LeadCreateWithDemoBookingTests(TestCase):
         existing = Lead.objects.create(
             workspace=self.workspace,
             person=person,
-            event=self.event,
             email="recap@example.com",
             first_name="Recap",
             last_name="Lead",
@@ -180,13 +162,12 @@ class LeadCreateWithDemoBookingTests(TestCase):
                 "first_name": "Recap",
                 "last_name": "lead",
                 "company": "old co",
-                "event": str(self.event.id),
                 "demo_booking": self._demo_payload(),
             },
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertTrue(response.data.get("recaptured"))
+        self.assertIs(response.data.get("duplicate"), True)
         self.assertIn("demo_booking", response.data)
         existing.refresh_from_db()
         self.assertEqual(existing.last_name, "Lead")

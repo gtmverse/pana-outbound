@@ -5,7 +5,6 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -23,22 +22,13 @@ class LeadScoreClearTests(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
             user=self.user,
-            is_active=True,
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-            start_date="2026-06-01",
-            end_date="2026-06-02",
-        )
+            is_active=True, role="admin")
         self.person = Person.objects.create(
             primary_email="score@example.com",
             full_name="Score Lead",
         )
         self.lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person,
             source="manual",
             first_name="Score",

@@ -1,19 +1,16 @@
-"""Shared helpers for lead/event note mentions + attachment payloads."""
+"""Shared helpers for lead / demo booking note mentions + attachment payloads."""
 
 from __future__ import annotations
 
 import logging
 import uuid
 
-from apps.events.services.event_activity import serialize_activity_actor
+from apps.users.services.avatar import serialize_activity_actor
 
 logger = logging.getLogger(__name__)
 
 LEAD_NOTE_ATTACHMENT_MODULE = "lead_note"
-EVENT_NOTE_ATTACHMENT_MODULE = "event_note"
 DEMO_BOOKING_NOTE_ATTACHMENT_MODULE = "demo_booking_note"
-EXPENSE_NOTE_ATTACHMENT_MODULE = "expense_note"
-BUDGET_NOTE_ATTACHMENT_MODULE = "budget_note"
 
 
 def _body_preview(note) -> str:
@@ -118,34 +115,12 @@ def emit_lead_note_mentioned(*, workspace_id, lead, note, actor, mentioned_user_
                 "mentioned_user_ids": mentioned_user_ids,
                 "display_name": lead.display_name or lead.email or str(lead.id),
                 "body_preview": _body_preview(note),
-                "target_url": f"/events/{workspace_id}/leads/{lead.slug or lead.id}",
+                "target_url": f"/w/{workspace_id}/leads/{lead.slug or lead.id}",
             },
         )
     except Exception:
         logger.exception("Failed to emit lead.note_mentioned for note %s", note.id)
 
-
-def emit_event_note_mentioned(*, workspace_id, event, note, actor, mentioned_user_ids: list[str]):
-    if not mentioned_user_ids:
-        return
-    try:
-        from apps.notifications.emitters import emit_notification_event
-
-        emit_notification_event(
-            workspace_id=workspace_id,
-            event_type="event.note_mentioned",
-            payload={
-                "event_id": str(event.id),
-                "note_id": str(note.id),
-                "actor_id": str(actor.id) if actor else None,
-                "mentioned_user_ids": mentioned_user_ids,
-                "event_name": event.name,
-                "body_preview": _body_preview(note),
-                "target_url": f"/events/{workspace_id}/{event.id}",
-            },
-        )
-    except Exception:
-        logger.exception("Failed to emit event.note_mentioned for note %s", note.id)
 
 
 def emit_demo_booking_note_mentioned(
@@ -166,69 +141,10 @@ def emit_demo_booking_note_mentioned(
                 "mentioned_user_ids": mentioned_user_ids,
                 "lead_name": booking.lead_name or booking.lead_email or str(booking.id),
                 "body_preview": _body_preview(note),
-                "target_url": f"/events/{workspace_id}/demo-bookings/{booking.id}",
+                "target_url": f"/w/{workspace_id}/demo-bookings/{booking.id}",
             },
         )
     except Exception:
         logger.exception(
             "Failed to emit demo_booking.note_mentioned for note %s", note.id
         )
-
-
-def emit_expense_note_mentioned(
-    *, workspace_id, expense, note, actor, mentioned_user_ids: list[str]
-):
-    if not mentioned_user_ids:
-        return
-    try:
-        from apps.notifications.emitters import emit_notification_event
-
-        emit_notification_event(
-            workspace_id=workspace_id,
-            event_type="expense.note_mentioned",
-            payload={
-                "expense_id": str(expense.id),
-                "note_id": str(note.id),
-                "actor_id": str(actor.id) if actor else None,
-                "mentioned_user_ids": mentioned_user_ids,
-                "expense_title": expense.name or str(expense.id),
-                "body_preview": _body_preview(note),
-                "target_url": f"/events/{workspace_id}/expenses/{expense.id}",
-            },
-        )
-    except Exception:
-        logger.exception("Failed to emit expense.note_mentioned for note %s", note.id)
-
-
-def emit_budget_note_mentioned(
-    *, workspace_id, budget, note, actor, mentioned_user_ids: list[str]
-):
-    if not mentioned_user_ids:
-        return
-    try:
-        from apps.notifications.emitters import emit_notification_event
-
-        title = (budget.title or "").strip()
-        if not title and getattr(budget, "event_id", None):
-            try:
-                title = budget.event.name
-            except Exception:
-                title = ""
-        if not title:
-            title = str(budget.id)
-
-        emit_notification_event(
-            workspace_id=workspace_id,
-            event_type="budget.note_mentioned",
-            payload={
-                "budget_id": str(budget.id),
-                "note_id": str(note.id),
-                "actor_id": str(actor.id) if actor else None,
-                "mentioned_user_ids": mentioned_user_ids,
-                "budget_title": title,
-                "body_preview": _body_preview(note),
-                "target_url": f"/events/{workspace_id}/expenses/budgets/{budget.id}",
-            },
-        )
-    except Exception:
-        logger.exception("Failed to emit budget.note_mentioned for note %s", note.id)

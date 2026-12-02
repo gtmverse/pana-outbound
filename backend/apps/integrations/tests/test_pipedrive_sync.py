@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.events.models import Event
 from apps.integrations.services.pipedrive_service import (
     _person_company,
     sync_persons,
@@ -56,12 +55,6 @@ class PipedriveSyncPersonsTests(TestCase):
             is_active=True,
             role="admin",
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Demo Event",
-            owner=self.user,
-            start_date="2026-08-01",
-        )
         self.integration = MagicMock()
 
     def _sync(self, persons):
@@ -75,7 +68,7 @@ class PipedriveSyncPersonsTests(TestCase):
             "apps.integrations.services.pipedrive_service.fetch_persons_page",
             return_value=(persons, False),
         ):
-            return sync_persons(self.workspace, self.event, self.user)
+            return sync_persons(self.workspace, self.user)
 
     def test_sync_creates_lead_when_person_has_no_org(self):
         result = self._sync([PIPEDRIVE_PERSON_NO_ORG])

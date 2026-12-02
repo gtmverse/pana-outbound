@@ -8,7 +8,6 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services.hubspot_service import push_lead_to_hubspot, push_leads_to_hubspot
 from apps.leads.models import Lead, Person
@@ -106,13 +105,6 @@ class HubSpotPushTests(TestCase):
             user=self.user,
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Summit',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
         self.person = Person.objects.create(
             primary_email='new.lead@example.com',
             full_name='New Lead',
@@ -135,7 +127,6 @@ class HubSpotPushTests(TestCase):
         defaults = {
             'workspace': self.workspace,
             'workspace_assignment_source': 'explicit',
-            'event': self.event,
             'person': self.person,
             'source': 'manual',
             'first_name': 'New',
@@ -344,13 +335,6 @@ class HubSpotPushSignalTests(TestCase):
             expires_at=timezone.now() + timedelta(hours=1),
             created_by=self.user,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Summit',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
         self.person = Person.objects.create(
             primary_email='signal.lead@example.com',
             full_name='Signal Lead',
@@ -361,7 +345,6 @@ class HubSpotPushSignalTests(TestCase):
         Lead.objects.create(
             workspace=self.workspace,
             workspace_assignment_source='explicit',
-            event=self.event,
             person=self.person,
             source='manual',
             first_name='Signal',

@@ -35,31 +35,9 @@ urlpatterns = [
     ])),
 
     # Workspace-scoped endpoints (require workspace_id)
-    path('<uuid:workspace_id>/events/', include('apps.events.api.urls')),
-    path('<uuid:workspace_id>/signals/', include('apps.pre_event_signals.api.urls')),
-    path(
-        '<uuid:workspace_id>/events/<uuid:event_id>/tasks/',
-        include('apps.tasks.api.urls'),
-    ),
-    path(
-        '<uuid:workspace_id>/events/<uuid:event_id>/qrcodes/',
-        include('apps.qr.event_urls'),
-    ),
-    path(
-        '<uuid:workspace_id>/events/<uuid:event_id>/social-cards/',
-        include('apps.social_cards.event_urls'),
-    ),
-    path(
-        '<uuid:workspace_id>/conversations/',
-        include('apps.conversations.api.urls'),
-    ),
-    path(
-        '<uuid:workspace_id>/voice-notes/',
-        include('apps.conversations.api.voice_note_urls'),
-    ),
-    path('<uuid:workspace_id>/social-cards/', include('apps.social_cards.urls')),
-    path('<uuid:workspace_id>/qrcodes/', include('apps.qr.urls')),
     path('<uuid:workspace_id>/leads/', include('apps.leads.urls')),
+    path('<uuid:workspace_id>/outbound/', include('apps.outbound.api.urls')),
+    path('<uuid:workspace_id>/tasks/', include('apps.tasks.api.urls')),
     path(
         '<uuid:workspace_id>/demo-bookings/<uuid:booking_id>/notes/',
         DemoBookingNoteListCreateView.as_view(),
@@ -86,26 +64,10 @@ urlpatterns = [
         LeadSourceListView.as_view(),
         name='workspace-lead-sources-no-slash',
     ),
-    path('<uuid:workspace_id>/categories/', include('apps.categories.api.urls')),
-    path(
-        '<uuid:workspace_id>/event-objectives/',
-        include('apps.events.api.objective_urls'),
-    ),
-    path(
-        '<uuid:workspace_id>/touchpoint-types/',
-        include('apps.events.api.touchpoint_urls'),
-    ),
-    path('<uuid:workspace_id>/types/', include('apps.types.api.urls')),
     path('<uuid:workspace_id>/teams/', include('apps.teams.api.urls')),
     path('<uuid:workspace_id>/roles/', include('apps.roles.api.urls')),
     path('<uuid:workspace_id>/custom-fields/', include('apps.custom_fields.urls')),
     path('<uuid:workspace_id>/email-templates/', include('apps.emails.api.urls')),
-    path('<uuid:workspace_id>/expenses/', include('apps.expenses.api.urls')),
-    path('<uuid:workspace_id>/forms/', include('apps.forms.api.urls')),
-    path(
-        '<uuid:workspace_id>/landing-pages/',
-        include('apps.landing_pages.api.urls'),
-    ),
     path('<uuid:workspace_id>/dashboard/', include('apps.dashboard.api.urls')),
     path('devices/', include('apps.notifications.api.device_urls')),
     path('<uuid:workspace_id>/notifications/', include('apps.notifications.api.urls')),

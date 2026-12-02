@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from apps.integrations.services.credential_resolver import (
     get_active_connection,
     resolve_attio_auth,
-    set_attio_default_sync_event,
+    enable_attio_auto_sync,
 )
 from apps.integrations.services import connector_runtime, attio_service
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -95,13 +95,7 @@ def attio_status(request):
 
     auth = resolve_attio_auth(workspace.id)
     connected = auth is not None
-    payload = {'connected': connected}
-    if auth and auth.default_sync_event_id:
-        event = auth.default_sync_event
-        payload['auto_sync_event'] = {
-            'id': str(auth.default_sync_event_id),
-            'name': event.name if event else 'Event',
-        }
+    payload = {'connected': connected, 'auto_sync_enabled': bool(auth and auth.auto_sync_enabled)}
     return Response(payload, status=status.HTTP_200_OK)
 
 
@@ -120,34 +114,23 @@ def attio_disconnect(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def attio_sync(request):
-    from apps.events.models import Event
-
     workspace_id = request.data.get('workspace_id')
-    event_id = request.data.get('event_id')
     use_for_auto_sync = request.data.get('use_for_auto_sync', False)
 
     workspace, err = _get_workspace(request, workspace_id)
     if err:
         return err
 
-    if not event_id:
-        return Response({'error': 'event_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-
     limit = request.data.get('limit')
     result = attio_service.sync_contacts_to_leads(
         workspace_id=str(workspace.id),
-        event_id=event_id,
         user=request.user,
         limit_param=limit,
     )
     if use_for_auto_sync:
-        try:
-            event = Event.objects.get(id=event_id, workspace_id=workspace.id)
-            connection = get_active_connection(workspace.id, 'attio')
-            if connection:
-                set_attio_default_sync_event(connection, event)
-        except Event.DoesNotExist:
-            pass
+        connection = get_active_connection(workspace.id, 'attio')
+        if connection:
+            enable_attio_auto_sync(connection)
     return Response(result, status=status.HTTP_200_OK)
 
 

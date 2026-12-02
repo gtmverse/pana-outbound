@@ -1,4 +1,3 @@
-# event-management/backend/apps/tags/api/views.py
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, permissions

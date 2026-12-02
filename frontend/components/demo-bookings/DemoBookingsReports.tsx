@@ -13,7 +13,6 @@ import toast from "react-hot-toast";
 import { SectionLoader } from "@/components/ui/loader";
 import apiClient from "@/lib/apiClient";
 import { getPlanSegmentFromMe } from "@/lib/authConfig";
-import { listEvents } from "@/lib/eventsService";
 import { DEMO_MEETING_MODES } from "@/lib/demo-meeting-modes";
 import { ModuleReportShell, ModuleReportKpiGrid, ModuleReportKpiCard } from "@/components/reports/module-report-shell";
 import { ModuleReportHeader } from "@/components/reports/module-report-header";
@@ -41,7 +40,6 @@ const FILTER_KEYS = [
   "source",
   "mode",
   "sales_rep",
-  "workspace_event_id",
 ];
 
 const STATUS_OPTIONS = [
@@ -101,28 +99,12 @@ export function DemoBookingsReports({ workspaceId }: { workspaceId: string }) {
     { revalidateOnFocus: false, keepPreviousData: true },
   );
 
-  const { data: eventsData } = useSWR(
-    workspaceId ? `report-events-${workspaceId}` : null,
-    () => listEvents(workspaceId, { page_size: 500 }),
-  );
 
   const { data: membersRaw } = useSWR(
     workspaceId ? `report-members-${workspaceId}` : null,
     () => apiClient.getWorkspaceMembers(workspaceId),
   );
 
-  const eventOptions = useMemo(() => {
-    const rows = Array.isArray(eventsData)
-      ? eventsData
-      : eventsData?.results || [];
-    return [
-      { value: "all", label: "All events" },
-      ...rows.map((ev: { id: string; name?: string }) => ({
-        value: String(ev.id),
-        label: ev.name || "Event",
-      })),
-    ];
-  }, [eventsData]);
 
   const salesRepOptions = useMemo(() => {
     const members = Array.isArray(membersRaw)
@@ -168,13 +150,6 @@ export function DemoBookingsReports({ workspaceId }: { workspaceId: string }) {
       value: moduleFilters.mode || "all",
       options: modeOptions,
       onChange: (v: string) => setModuleFilter("mode", v),
-    },
-    {
-      key: "workspace_event_id",
-      label: "Event",
-      value: moduleFilters.workspace_event_id || "all",
-      options: eventOptions,
-      onChange: (v: string) => setModuleFilter("workspace_event_id", v),
     },
     {
       key: "sales_rep",
@@ -237,7 +212,6 @@ export function DemoBookingsReports({ workspaceId }: { workspaceId: string }) {
                 source: "all",
                 mode: "all",
                 sales_rep: "all",
-                workspace_event_id: "all",
               });
               void setActiveView("default");
               return;

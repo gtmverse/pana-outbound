@@ -15,7 +15,6 @@ export type CrmSyncRunStatus = {
   status?: string;
   provider_key?: string;
   connection_id?: string;
-  event_name?: string;
   created?: number;
   updated?: number;
   skipped?: number;

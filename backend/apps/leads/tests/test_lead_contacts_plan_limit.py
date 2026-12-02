@@ -79,15 +79,15 @@ class LeadContactsPlanLimitTests(TestCase):
         self.assertEqual(response.data["used"], 10)
         self.assertEqual(Lead.objects.filter(workspace=self.workspace).count(), 10)
 
-    def test_recapture_of_existing_lead_is_allowed_at_limit(self):
+    def test_duplicate_of_existing_lead_is_allowed_at_limit(self):
         self._seed_leads(10)
         existing_email = "c0@contactlimit.com"
 
-        # Same First Name + Company as a seeded lead: recapture, not a new contact.
+        # Same First Name + Company as a seeded lead: returns it, not a new contact.
         response = self._post_lead(existing_email, first_name="contact0", last_name="seed")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        self.assertTrue(response.data.get("recaptured"))
+        self.assertIs(response.data.get("duplicate"), True)
         self.assertEqual(Lead.objects.filter(workspace=self.workspace).count(), 10)
 
     def test_paid_plan_is_not_blocked_at_ten(self):

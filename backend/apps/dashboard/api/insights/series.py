@@ -1,8 +1,7 @@
 """
 GET /api/v1/<workspace_id>/dashboard/insights/series/
 
-Returns daily-bucketed counts for the multi-series activity chart:
-  labels, leads, views, scans, downloads, taps.
+Returns daily-bucketed lead counts for the activity chart: labels, dates, leads.
 """
 
 from collections import defaultdict
@@ -16,13 +15,9 @@ from rest_framework.response import Response
 
 from ._shared import (
     InsightsFilters,
-    downloads_queryset,
     each_day,
     leads_queryset,
     require_membership,
-    scans_queryset,
-    taps_queryset,
-    views_queryset,
     ymd,
 )
 
@@ -40,8 +35,6 @@ def _label_for_day(d: date, total_days: int) -> str:
 
 def _bucket(qs, date_field: str) -> dict[str, int]:
     out: dict[str, int] = defaultdict(int)
-    # order_by() drops Meta.ordering: with .distinct() it would add the raw
-    # timestamp to GROUP BY and split each day into one row per event.
     for row in (
         qs.order_by()
         .values(f"{date_field}__date")
@@ -62,13 +55,7 @@ def insights_series_view(request, workspace_id):
         return denied
 
     filters = InsightsFilters.from_request(request, workspace_id)
-
     leads_by = _bucket(leads_queryset(filters), "captured_at")
-    views_by = _bucket(views_queryset(filters), "viewed_at")
-    scans_by = _bucket(scans_queryset(filters), "scanned_at")
-    downloads_by = _bucket(downloads_queryset(filters), "downloaded_at")
-    taps_by = _bucket(taps_queryset(filters), "tapped_at")
-
     days = list(each_day(filters.start, filters.end))
     total_days = len(days)
 
@@ -78,10 +65,6 @@ def insights_series_view(request, workspace_id):
             "labels": [_label_for_day(d, total_days) for d in days],
             "dates": [ymd(d) for d in days],
             "leads": [leads_by.get(ymd(d), 0) for d in days],
-            "views": [views_by.get(ymd(d), 0) for d in days],
-            "scans": [scans_by.get(ymd(d), 0) for d in days],
-            "downloads": [downloads_by.get(ymd(d), 0) for d in days],
-            "taps": [taps_by.get(ymd(d), 0) for d in days],
         },
         status=status.HTTP_200_OK,
     )

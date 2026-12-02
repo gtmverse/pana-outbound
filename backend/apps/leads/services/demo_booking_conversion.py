@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from apps.emails.services.trigger_service import on_lead_created, on_lead_created_internal
-from apps.leads.models import DemoBooking, Lead, Person
+from apps.leads.models import DemoBooking, Lead
 from apps.leads.services.person_merge import get_or_create_person_by_email
 
 
@@ -51,16 +51,6 @@ def lead_source_from_demo_booking(booking):
     if booking_source == "imported":
         return "csv"
     return "demo_booking"
-
-
-def _event_channel_from_workspace_event(ev):
-    if not ev:
-        return ""
-    if getattr(ev, "event_type_id", None) and ev.event_type:
-        return getattr(ev.event_type, "name", "") or ""
-    if getattr(ev, "category_id", None) and ev.category:
-        return getattr(ev.category, "name", "") or ""
-    return ""
 
 
 def _apply_demo_booking_source_to_lead(lead, booking):
@@ -115,7 +105,7 @@ def apply_demo_engagement_to_lead(lead, booking):
             event_source=map_event_lead_source(engagement_source),
             capture_method=map_capture_method(engagement_source),
             activity_source=map_event_lead_source(engagement_source),
-            source_channel="event" if lead.event_id else "outbound",
+            source_channel="outbound",
             source_medium="demo",
             source_platform="Pana",
             campaign=lead.event_name or booking.event_name or "",
@@ -163,7 +153,7 @@ def _merge_booking_into_lead(lead, booking, user, first_name, last_name):
     """
     from apps.leads.services.lead_activity_log import log_contact_sync, snapshot_lead_fields
     from apps.leads.services.lead_notes import add_lead_note
-    from apps.leads.services.lead_recapture import merge_incoming_lead_fields
+    from apps.leads.services.lead_merge import merge_incoming_lead_fields
 
     before = snapshot_lead_fields(lead)
     incoming = {
@@ -212,15 +202,7 @@ def convert_demo_booking_to_lead(booking, user):
             apply_demo_engagement_to_lead(lead, booking)
         return lead, "already_converted"
 
-    booking = (
-        DemoBooking.objects.select_related(
-            "workspace_event",
-            "workspace_event__event_type",
-            "workspace_event__category",
-        )
-        .filter(pk=booking.pk)
-        .first()
-    )
+    booking = DemoBooking.objects.filter(pk=booking.pk).first()
     if not booking:
         return None, "not_found"
 
@@ -229,9 +211,6 @@ def convert_demo_booking_to_lead(booking, user):
         defaults={
             "full_name": booking.lead_name,
             "current_company": booking.company or "",
-            "first_seen_event": None,
-            "last_seen_event": None,
-            "total_events_attended": 0,
         },
     )
     if not person_created:
@@ -245,15 +224,9 @@ def convert_demo_booking_to_lead(booking, user):
     first_name = name_parts[0] if name_parts else (booking.lead_name or "")
     last_name = name_parts[1] if len(name_parts) > 1 else ""
 
-    ws_ev = booking.workspace_event
     existing = _existing_lead_for_booking(booking, person)
     if existing is not None:
         return _merge_booking_into_lead(existing, booking, user, first_name, last_name), None
-
-    lead_event = ws_ev if ws_ev else None
-    event_name_snap = ws_ev.name if ws_ev else ""
-    event_date_snap = ws_ev.start_date if ws_ev else None
-    event_channel_snap = _event_channel_from_workspace_event(ws_ev)
 
     lead_source = lead_source_from_demo_booking(booking)
 
@@ -263,11 +236,7 @@ def convert_demo_booking_to_lead(booking, user):
     lead = Lead(
         workspace=booking.workspace,
         workspace_assignment_source="explicit",
-        event=lead_event,
         person=person,
-        event_name=event_name_snap,
-        event_date=event_date_snap,
-        event_channel=event_channel_snap,
         source=lead_source,
         captured_by=user,
         captured_at=datetime.now(),
@@ -288,7 +257,6 @@ def convert_demo_booking_to_lead(booking, user):
         raw_payload={
             "booking_id": str(booking.id),
             "demo_booking_event_name": booking.event_name,
-            "workspace_event_id": str(ws_ev.id) if ws_ev else None,
             "start_time": booking.start_time.isoformat(),
             "end_time": booking.end_time.isoformat(),
             "timezone": booking.timezone,

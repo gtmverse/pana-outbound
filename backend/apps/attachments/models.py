@@ -38,7 +38,7 @@ class Attachment(models.Model):
     )
 
     # Generic linkage
-    module = models.CharField(max_length=100, db_index=True, help_text="The feature name, e.g., 'event', 'profile'")
+    module = models.CharField(max_length=100, db_index=True, help_text="The feature name, e.g., 'lead', 'profile'")
     module_id = models.CharField(max_length=100, db_index=True, help_text="The ID of the record in the module")
 
     # Storing content in the database
@@ -55,14 +55,7 @@ class Attachment(models.Model):
     # S3 Storage
     s3_key = models.CharField(max_length=1000, null=True, blank=True)
 
-    # Relationship to Asset Group (Folders)
-    asset_group = models.ForeignKey(
-        'events.EventAssetGroup',
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name='attachments'
-    )
+    # Relationship to a lead's asset group (folder)
     lead_asset_group = models.ForeignKey(
         'leads.LeadAssetGroup',
         on_delete=models.CASCADE,

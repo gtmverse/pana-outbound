@@ -197,7 +197,7 @@ export default function OnboardingFlow() {
           onboardingService.resetData();
           const wsId = me?.active_workspace?.id;
           if (wsId) {
-            router.replace(workspacePath(wsId, "/dashboard"));
+            router.replace(workspacePath(wsId, "/home"));
           } else {
             router.replace("/");
           }
@@ -232,7 +232,7 @@ export default function OnboardingFlow() {
             router.replace(
               workspacePath(
                 wsId,
-                segment === "individual" ? "/business-card" : "/dashboard",
+                "/home",
               ),
             );
           } else {
@@ -342,7 +342,7 @@ export default function OnboardingFlow() {
           bootstrapDoneRef.current = true;
           redirecting = true;
           router.replace(
-            workspace ? workspacePath(String(workspace), "/dashboard") : "/",
+            workspace ? workspacePath(String(workspace), "/home") : "/",
           );
           return;
         }

@@ -2,13 +2,12 @@
 GET /api/v1/<workspace_id>/dashboard/charts/
 
 Returns data for:
-  1. Event-engagement line chart  — daily leads + demos per calendar day
-  2. Total-expenses pie chart     — total amount + per-category breakdown
+  1. Engagement line chart  — daily leads + demos per calendar day
+  2. CRM imports            — daily CRM leads/demos and by-source breakdown
 
 Query params:
   start       YYYY-MM-DD  inclusive range start
   end         YYYY-MM-DD  inclusive range end
-  event_id    UUID | "all"  (default "all")
 """
 
 from rest_framework.decorators import api_view, permission_classes
@@ -39,9 +38,8 @@ def dashboard_charts_view(request, workspace_id):
         request.GET.get("start"),
         request.GET.get("end"),
     )
-    event_id_param = request.GET.get("event_id", "all")
 
     return Response(
-        build_charts_payload(workspace_id, start, end, event_id_param),
+        build_charts_payload(workspace_id, start, end),
         status=status.HTTP_200_OK,
     )

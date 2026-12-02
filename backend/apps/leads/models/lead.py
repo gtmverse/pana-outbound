@@ -3,7 +3,6 @@ from django.db import models
 from django.db.models import F
 from django.db.models.functions import Lower, Trim
 from django.conf import settings
-from apps.events.models import Event
 from .person import Person
 
 class Lead(models.Model):
@@ -13,27 +12,21 @@ class Lead(models.Model):
     ]
 
     SOURCE_CHOICES = [
-        ('qr', 'QR Scan'),
-        ('ocr', 'Badge'),
         ('manual', 'Manual Entry'),
+        ('apollo', 'Apollo'),
+        ('autopilot', 'Autopilot Campaign'),
         ('crm', 'CRM Sync'),
         ('demo_booking', 'Demo Booking'),
         ('calendly', 'Calendly'),
         ('google_meet', 'Google Meet'),
         ('csv', 'CSV Import'),
-        ('business_card', 'Business Card'),
-        ('form', 'Form'),
         ('knowlarity', 'Knowlarity Call'),
-        ('pre_event_signal', 'Pre-Event Signal'),
-        ('nearby_icp', 'Nearby ICP'),
         ('pipedrive', 'Pipedrive CRM'),
         ('salesforce', 'Salesforce CRM'),
         ('hubspot', 'HubSpot CRM'),
         ('zoho-crm', 'Zoho CRM'),
         ('attio', 'Attio'),
         ('microsoft-dynamics-365', 'Microsoft Dynamics 365'),
-        ('conversation', 'AI Conversation'),
-        ('ticket', 'Ticket Purchase'),
     ]
   
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -50,22 +43,23 @@ class Lead(models.Model):
         blank=True,
         default='',
     )
-    business_card = models.ForeignKey(
-        'users.BusinessCard',
+    account = models.ForeignKey(
+        'outbound.Account',
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name='captured_leads',
+        related_name='contacts',
+        help_text='Company this prospect works at.',
     )
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='leads', null=True, blank=True)
-    capture_activation = models.ForeignKey(
-        'events.EventActivation',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='captured_leads',
-        help_text='Activation attributed at capture (QR / staff), if known',
-    )
+    # Apollo identity, so the same person is never unlocked twice.
+    apollo_person_id = models.CharField(max_length=64, blank=True, default='', db_index=True)
+    EMAIL_STATUS_CHOICES = [
+        ('unknown', 'Unknown'),
+        ('valid', 'Valid'),
+        ('risky', 'Risky'),
+        ('invalid', 'Invalid'),
+    ]
+    email_status = models.CharField(max_length=16, choices=EMAIL_STATUS_CHOICES, default='unknown')
     team = models.ForeignKey(
         'teams.Team',
         on_delete=models.SET_NULL,
@@ -349,20 +343,18 @@ class Lead(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    # One-time Resend “connection” follow-up from business card template (scheduled).
-    connection_follow_up_sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'leads'
         ordering = ['-captured_at']
         indexes = [
-            models.Index(fields=['event', 'email']),
+            models.Index(fields=['workspace', 'email']),
             models.Index(fields=['person', 'email']),
             models.Index(fields=['workspace', 'captured_at']),
             models.Index(fields=['workspace', 'status']),
             models.Index(
-                fields=['workspace', 'event'],
-                name='leads_workspace_event_idx',
+                fields=['workspace', 'account'],
+                name='leads_workspace_account_idx',
             ),
             # Duplicate lookup: name + Company within a workspace
             # (lead_dedup.find_lead_by_identity) — display name, with first
@@ -411,4 +403,4 @@ class Lead(models.Model):
         return (self.whatsapp_phone or '').strip()
 
     def __str__(self):
-        return f"{self.display_name} ({self.company}) - {self.event_name} [#{self.slug}]"
+        return f"{self.display_name} ({self.company}) [#{self.slug}]"

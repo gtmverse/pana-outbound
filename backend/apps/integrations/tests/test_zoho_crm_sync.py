@@ -7,11 +7,10 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework import status
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services.credential_resolver import (
     iter_zoho_crm_auto_sync_targets,
-    set_zoho_crm_default_sync_event,
+    enable_zoho_crm_auto_sync,
 )
 from apps.integrations.services import zohocrmservice
 from apps.leads.models import Lead, LeadActivity, Person
@@ -32,13 +31,6 @@ class ZohoCrmSyncTests(TestCase):
             user=self.user,
             is_active=True,
             role='admin',
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Expo 2026',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
         )
         self.connection = Connection.objects.create(
             workspace=self.workspace,
@@ -65,7 +57,6 @@ class ZohoCrmSyncTests(TestCase):
         # Call with limit = 2
         result = zohocrmservice.sync_contacts_to_leads(
             workspace_id=str(self.workspace.id),
-            event_id=str(self.event.id),
             user=self.user,
             limit=2,
         )
@@ -83,7 +74,6 @@ class ZohoCrmSyncTests(TestCase):
         lead = Lead.objects.create(
             workspace=self.workspace,
             workspace_assignment_source='explicit',
-            event=self.event,
             person=person,
             source='form',
             first_name='Jane',
@@ -103,7 +93,6 @@ class ZohoCrmSyncTests(TestCase):
 
         result = zohocrmservice.sync_contacts_to_leads(
             workspace_id=str(self.workspace.id),
-            event_id=str(self.event.id),
             user=self.user,
         )
 
@@ -148,17 +137,17 @@ class ZohoCrmSyncTests(TestCase):
         # 2 out of 3 fetched had email -> 66% ratio -> 66% of 5 is 3 estimated
         self.assertEqual(stats["has_email_contacts"], 3)
 
-    def test_set_zoho_crm_default_sync_event(self):
-        set_zoho_crm_default_sync_event(self.connection, self.event)
+    def test_enable_zoho_crm_auto_sync(self):
+        enable_zoho_crm_auto_sync(self.connection)
         self.connection.refresh_from_db()
-        self.assertEqual(self.connection.config['default_sync_event_id'], str(self.event.id))
+        self.assertTrue(self.connection.config['auto_sync_enabled'])
 
     def test_iter_zoho_crm_auto_sync_targets(self):
-        set_zoho_crm_default_sync_event(self.connection, self.event)
+        self.assertEqual(list(iter_zoho_crm_auto_sync_targets()), [])
+        enable_zoho_crm_auto_sync(self.connection)
         targets = list(iter_zoho_crm_auto_sync_targets())
         self.assertEqual(len(targets), 1)
         self.assertEqual(targets[0].workspace_id, self.workspace.id)
-        self.assertEqual(targets[0].event_id, str(self.event.id))
 
     @patch('apps.integrations.services.zohocrmservice.get_valid_access_token', return_value=('token', None))
     @patch('requests.get')

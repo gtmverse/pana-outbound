@@ -1,4 +1,3 @@
-# event-management/backend/apps/workspaces/api/invite.py
 import logging
 
 from rest_framework import status

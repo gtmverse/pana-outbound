@@ -6,7 +6,6 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.custom_fields.models import CustomField
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -24,15 +23,7 @@ class LeadCustomFieldFilterTests(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
             user=self.user,
-            is_active=True,
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Summit 2026',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
+            is_active=True, role="admin")
         CustomField.objects.create(
             workspace=self.workspace,
             category='lead',
@@ -51,7 +42,6 @@ class LeadCustomFieldFilterTests(TestCase):
         )
         Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person_a,
             source='form',
             first_name='Gold',
@@ -64,7 +54,6 @@ class LeadCustomFieldFilterTests(TestCase):
         )
         Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person_b,
             source='form',
             first_name='Silver',

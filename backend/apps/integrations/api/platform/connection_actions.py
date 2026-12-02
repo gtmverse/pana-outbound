@@ -139,7 +139,7 @@ def _disconnect_connection(request, connection: Connection):
 def connection_sync(request, connection_id):
     """
     POST /api/v1/integrations/connections/{connection_id}/sync/
-    Body: provider-specific sync params (e.g. event_id). Pass background=true to queue Celery.
+    Body: provider-specific sync params (e.g. limit, use_for_auto_sync). Pass background=true to queue Celery.
     """
     connection = get_object_or_404(Connection, id=connection_id)
     denied = permissions.require_workspace_member(request, connection.workspace_id)
@@ -222,7 +222,7 @@ def connection_sync(request, connection_id):
 def sync_run_detail(request, sync_run_id):
     """GET /api/v1/integrations/sync-runs/{sync_run_id}/ — CRM sync job status."""
     sync_run = get_object_or_404(
-        SyncRun.objects.select_related('event', 'connection'),
+        SyncRun.objects.select_related('connection'),
         id=sync_run_id,
     )
     denied = permissions.require_workspace_member(request, sync_run.workspace_id)

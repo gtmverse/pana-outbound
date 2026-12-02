@@ -15,7 +15,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.tasks.models import Task
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -271,13 +270,13 @@ class DashboardMyTasksTests(TestCase):
         self.assertEqual(payload["summary"]["tasks_count"], 1)
         self.assertEqual(self._titles(payload), {"Open task"})
 
-    def test_event_tasks_are_not_included(self):
-        lead = self._lead("Event Lead", self.owner)
+    def test_non_lead_tasks_are_not_included(self):
+        lead = self._lead("Other Module Lead", self.owner)
         Task.objects.create(
             workspace=self.workspace,
-            module_type="event",
+            module_type="account",
             module_id=lead.id,
-            title="Event-scoped task",
+            title="Non-lead task",
             status="OPEN",
         )
 
@@ -506,29 +505,6 @@ class DashboardMyTasksTests(TestCase):
         done = self._get(bucket="all", status="DONE")
         self.assertEqual(done["filters"]["status"], [])
         self.assertEqual(self._titles(done), {"Started", "Not started"})
-
-    def test_event_filter_uses_the_leads_event(self):
-        event = Event.objects.create(
-            workspace=self.workspace, owner=self.owner, name="Expo"
-        )
-        at_event = self._lead("Expo Lead", self.owner)
-        at_event.event = event
-        at_event.save(update_fields=["event"])
-        elsewhere = self._lead("Other Lead", self.owner)
-        self._task(at_event, "Expo follow-up", due_date=self.now)
-        self._task(elsewhere, "Other follow-up", due_date=self.now)
-
-        self.client.force_authenticate(user=self.owner)
-
-        self.assertEqual(
-            self._titles(self._get(bucket="all", event_id=str(event.id))),
-            {"Expo follow-up"},
-        )
-        # Malformed ids are ignored rather than erroring.
-        self.assertEqual(
-            self._titles(self._get(bucket="all", event_id="not-a-uuid")),
-            {"Expo follow-up", "Other follow-up"},
-        )
 
     def test_search_matches_task_title_and_lead_fields(self):
         acme = self._lead("Alice Acme", self.owner)

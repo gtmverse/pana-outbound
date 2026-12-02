@@ -80,11 +80,6 @@ def _reassign_person_fks(keep_id, merge_id) -> dict[str, int]:
         person_id=keep_id
     )
 
-    SocialSignal = apps.get_model("pre_event_signals", "SocialSignal")
-    counts["social_signals"] = SocialSignal.objects.filter(person_id=merge_id).update(
-        person_id=keep_id
-    )
-
     return counts
 
 
@@ -100,12 +95,11 @@ def merge_person(merge: Person, *, into: Person) -> Person:
     merge.delete()
 
     logger.info(
-        "Merged person %s into %s (leads=%s, demo_bookings=%s, social_signals=%s)",
+        "Merged person %s into %s (leads=%s, demo_bookings=%s)",
         merge_id,
         into.id,
         counts["leads"],
         counts["demo_bookings"],
-        counts["social_signals"],
     )
     return into
 

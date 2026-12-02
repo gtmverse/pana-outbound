@@ -1,16 +1,10 @@
 """Build absolute app URLs for notification emails (mirrors frontend notificationTargetPath)."""
 from __future__ import annotations
 
-import re
 from typing import Optional
 from uuid import UUID
 
 from django.conf import settings
-
-
-_EVENT_ID_FROM_URL = re.compile(
-    r'^/events/(?:[0-9a-fA-F-]{36}/)?([0-9a-fA-F-]{36})(?:$|/|\?|#)'
-)
 
 
 def _app_base(workspace=None) -> str:
@@ -23,7 +17,7 @@ def _app_base(workspace=None) -> str:
 
 def _workspace_path(workspace_id, path: str) -> str:
     path = path if path.startswith('/') else f'/{path}'
-    return f'/events/{workspace_id}{path}'
+    return f'/w/{workspace_id}{path}'
 
 
 def _normalize_workspace_url(workspace_id, url: str) -> str:
@@ -33,24 +27,16 @@ def _normalize_workspace_url(workspace_id, url: str) -> str:
     if url in ('/team', '/workspace/team'):
         return _workspace_path(workspace_id, '/settings/team')
 
-    if url == '/events':
-        return _workspace_path(workspace_id, '/events')
-
-    prefix = f'/events/{workspace_id}'
+    prefix = f'/w/{workspace_id}'
     if url.startswith(prefix):
         return url
 
-    if url.startswith('/events'):
-        return f'/events/{workspace_id}{url[len("/events"):]}'
+    # Links stored before the route move (/events/<workspace>/...).
+    legacy = f'/events/{workspace_id}'
+    if url.startswith(legacy):
+        return f'{prefix}{url[len(legacy):]}'
 
     return _workspace_path(workspace_id, url)
-
-
-def _extract_event_id_from_target_url(url: Optional[str]) -> Optional[str]:
-    if not url:
-        return None
-    match = _EVENT_ID_FROM_URL.match(url)
-    return match.group(1) if match else None
 
 
 def build_notification_action_url(
@@ -65,34 +51,19 @@ def build_notification_action_url(
     """
     Return a full https URL for the primary CTA in notification emails.
 
-    Pass the workspace so the link opens the product it belongs to (Pana Outbound
-    or Pana Olai); without it the link uses the Events origin.
+    Pass the workspace so the link opens the product it belongs to; without it
+    the link uses APP_DOMAIN.
     """
     base = _app_base(workspace)
     ws = str(workspace_id)
     tid = str(target_id) if target_id else None
 
-    if category == 'event' and tid:
-        return f'{base}{_workspace_path(ws, f"/{tid}")}'
-
     if category == 'task':
-        event_id = _extract_event_id_from_target_url(target_url)
-        if event_id:
-            suffix = f'/{event_id}?tab=tasks'
-            if tid:
-                suffix += f'&taskId={tid}'
-            return f'{base}{_workspace_path(ws, suffix)}'
-        return f'{base}{_workspace_path(ws, "/dashboard")}'
+        suffix = f'/tasks?taskId={tid}' if tid else '/tasks'
+        return f'{base}{_workspace_path(ws, suffix)}'
 
     if category == 'lead' and tid:
-        if target_type == 'lead_card_scan_batch':
-            return f'{base}{_workspace_path(ws, f"/leads?cardScanBatch={tid}")}'
         return f'{base}{_workspace_path(ws, f"/leads/{tid}")}'
-
-    if category == 'expense' and tid:
-        if target_type == 'budget':
-            return f'{base}{_workspace_path(ws, f"/expenses/budgets/{tid}")}'
-        return f'{base}{_workspace_path(ws, f"/expenses/{tid}")}'
 
     if category == 'demo_booking':
         if tid:
@@ -106,12 +77,10 @@ def build_notification_action_url(
 
     if target_type and tid:
         mapping = {
-            'event': f'/{tid}',
             'lead': f'/leads/{tid}',
-            'expense': f'/expenses/{tid}',
-            'budget': f'/expenses/budgets/{tid}',
             'demo_booking': f'/demo-bookings/{tid}',
-            'task': '/dashboard',
+            'task': f'/tasks?taskId={tid}',
+            'whatsapp_campaign': f'/whatsapp-campaigns/{tid}',
         }
         rel = mapping.get(target_type)
         if rel:
@@ -120,7 +89,7 @@ def build_notification_action_url(
     if category == 'admin':
         return f'{base}{_workspace_path(ws, "/settings/team")}'
 
-    return f'{base}{_workspace_path(ws, "/dashboard")}'
+    return f'{base}{_workspace_path(ws, "/home")}'
 
 
 def build_notification_settings_url(workspace_id, *, workspace=None) -> str:
@@ -128,5 +97,5 @@ def build_notification_settings_url(workspace_id, *, workspace=None) -> str:
 
 
 def build_workspace_app_url(workspace, path: str) -> str:
-    """Absolute URL to `path` inside the workspace, on its own product (Events or Olai)."""
+    """Absolute URL to `path` inside the workspace, on its own product origin."""
     return f'{_app_base(workspace)}{_workspace_path(workspace.id, path)}'

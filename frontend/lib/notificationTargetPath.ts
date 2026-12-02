@@ -34,13 +34,13 @@ function normalizeWorkspaceUrl(
   }
 
   // Already normalized
-  if (url.startsWith(`/events/${workspaceId}`)) {
+  if (url.startsWith(`/w/${workspaceId}`)) {
     return url;
   }
 
   // Add workspaceId to event routes
   if (url.startsWith("/events")) {
-    return `/events/${workspaceId}${url.slice("/events".length)}`;
+    return `/w/${workspaceId}${url.slice("/events".length)}`;
   }
 
   return workspacePath(workspaceId, url);
@@ -99,7 +99,7 @@ export function getNotificationTargetPath(
       );
     }
 
-    return workspacePath(workspaceId, "/dashboard");
+    return workspacePath(workspaceId, "/home");
   }
 
   // LEAD
@@ -178,5 +178,5 @@ export function getNotificationTargetPath(
   }
 
   // DEFAULT
-  return workspacePath(workspaceId, "/dashboard");
+  return workspacePath(workspaceId, "/home");
 }

@@ -1,15 +1,12 @@
-# event-management/backend/apps/leads/urls.py
 from django.urls import path, include
 from .views import (
     LeadListCreateView,
     LeadDetailView,
     PersonDetailView,
-    PersonEventHistoryView,
     DemoBookingCreateView,
     LeadTasksView,
     LeadDemosView,
     LeadActivityLogView,
-    LeadPreEventSignalsView,
     LeadEnrichmentView,
     LeadRecordEnrichmentView,
     BulkLeadImportView,
@@ -19,13 +16,7 @@ from .views import (
     BulkLeadDeleteView,
     BulkLeadAssignView,
     LeadExportView,
-    LeadOcrView,
-    LeadQuickLeadView,
     LeadAssetGroupViewSet,
-    LeadCardScanBatchCreateView,
-    LeadCardScanBatchDetailView,
-    LeadCardScanPresignView,
-    LeadCardScanBatchStartView,
 )
 from apps.leads.api.crm_push_views import BulkLeadPushCrmView, LeadPushCrmView
 from apps.leads.api.lead_source_views import LeadSourceListView
@@ -40,76 +31,6 @@ urlpatterns = [
     path('sources/', LeadSourceListView.as_view(), name='lead-sources-list'),
     path('sources', LeadSourceListView.as_view(), name='lead-sources-list-no-slash'),
     
-    # OCR - workspace-level (no event) and event-scoped
-    # Support both 'ocr' and 'ocr/' to avoid 405 when mobile sends request without trailing slash
-    path('ocr/', LeadOcrView.as_view(), name='lead-ocr-workspace'),
-    path('ocr', LeadOcrView.as_view(), name='lead-ocr-workspace-no-slash'),
-    path('events/<uuid:event_id>/leads/ocr/', LeadOcrView.as_view(), name='lead-ocr'),
-    path('events/<uuid:event_id>/leads/ocr', LeadOcrView.as_view(), name='lead-ocr-no-slash'),
-    path('quick-lead/', LeadQuickLeadView.as_view(), name='lead-quick-lead-workspace'),
-    path('quick-lead', LeadQuickLeadView.as_view(), name='lead-quick-lead-workspace-no-slash'),
-    path(
-        'events/<uuid:event_id>/leads/quick-lead/',
-        LeadQuickLeadView.as_view(),
-        name='lead-quick-lead',
-    ),
-    path(
-        'events/<uuid:event_id>/leads/quick-lead',
-        LeadQuickLeadView.as_view(),
-        name='lead-quick-lead-no-slash',
-    ),
-    path('bulk-ocr/', LeadCardScanBatchCreateView.as_view(), name='lead-bulk-ocr'),
-    path('bulk-ocr', LeadCardScanBatchCreateView.as_view(), name='lead-bulk-ocr-no-slash'),
-    path(
-        'bulk-ocr/presign/',
-        LeadCardScanPresignView.as_view(),
-        name='lead-bulk-ocr-presign',
-    ),
-    path(
-        'bulk-ocr/presign',
-        LeadCardScanPresignView.as_view(),
-        name='lead-bulk-ocr-presign-no-slash',
-    ),
-    path(
-        'events/<uuid:event_id>/leads/bulk-ocr/',
-        LeadCardScanBatchCreateView.as_view(),
-        name='lead-bulk-ocr-event',
-    ),
-    path(
-        'events/<uuid:event_id>/leads/bulk-ocr',
-        LeadCardScanBatchCreateView.as_view(),
-        name='lead-bulk-ocr-event-no-slash',
-    ),
-    path(
-        'events/<uuid:event_id>/leads/bulk-ocr/presign/',
-        LeadCardScanPresignView.as_view(),
-        name='lead-bulk-ocr-presign-event',
-    ),
-    path(
-        'events/<uuid:event_id>/leads/bulk-ocr/presign',
-        LeadCardScanPresignView.as_view(),
-        name='lead-bulk-ocr-presign-event-no-slash',
-    ),
-    path(
-        'bulk-ocr/<uuid:batch_id>/start/',
-        LeadCardScanBatchStartView.as_view(),
-        name='lead-bulk-ocr-start',
-    ),
-    path(
-        'bulk-ocr/<uuid:batch_id>/start',
-        LeadCardScanBatchStartView.as_view(),
-        name='lead-bulk-ocr-start-no-slash',
-    ),
-    path(
-        'bulk-ocr/<uuid:batch_id>/',
-        LeadCardScanBatchDetailView.as_view(),
-        name='lead-bulk-ocr-detail',
-    ),
-    path(
-        'bulk-ocr/<uuid:batch_id>',
-        LeadCardScanBatchDetailView.as_view(),
-        name='lead-bulk-ocr-detail-no-slash',
-    ),
     path('enrich/', LeadEnrichmentView.as_view(), name='lead-enrich'),
     path(
         'bulk-delete/',
@@ -232,11 +153,6 @@ urlpatterns = [
         name='lead-note-detail',
     ),
     path(
-        '<str:lead_id>/pre-event-signals/',
-        LeadPreEventSignalsView.as_view(),
-        name='lead-pre-event-signals',
-    ),
-    path(
         '<uuid:lead_id>/asset-groups/',
         LeadAssetGroupViewSet.as_view({'get': 'list', 'post': 'create'}),
         name='lead-asset-groups-list',
@@ -254,7 +170,6 @@ urlpatterns = [
 
     # Person Identity
     path('persons/<uuid:pk>/', PersonDetailView.as_view(), name='person-detail'),
-    path('persons/<uuid:person_id>/history/', PersonEventHistoryView.as_view(), name='person-history'),
     
     # Actions
     path('bookings/', DemoBookingCreateView.as_view(), name='book-demo'),

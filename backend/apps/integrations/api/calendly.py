@@ -1,5 +1,4 @@
 import logging
-import uuid
 import requests
 import hmac
 import hashlib
@@ -17,7 +16,6 @@ from apps.integrations.models import CalendlyEventType, OAuthState
 from apps.workspaces.models import Workspace, WorkspaceMembership
 from apps.leads.models import DemoBooking
 from apps.leads.models import Person, Lead
-from apps.events.models import Event
 
 logger = logging.getLogger(__name__)
 
@@ -213,46 +211,6 @@ def _merge_tracking_findings(findings):
         if isinstance(blob, dict):
             merged.update(blob)
     return merged or None
-
-
-def _merge_flat_utm_dicts(*blobs):
-    """Merge tracking dicts; later dicts override earlier (webhook last wins over invitee/event)."""
-    merged = {}
-    for b in blobs:
-        if isinstance(b, dict):
-            merged.update(b)
-    return merged or {}
-
-
-def _resolve_workspace_event_from_utm_tracking(
-    workspace, event_api, invitee_api, webhook_api
-):
-    """
-    Demo QR/scheduling URLs append utm_content=<workspace Event UUID> (Calendly returns
-    it on invitee/event payloads). Precedence for overlapping keys: webhook > invitee > event.
-    """
-    flat = _merge_flat_utm_dicts(
-        event_api or {},
-        invitee_api or {},
-        webhook_api or {},
-    )
-    raw = flat.get("utm_content")
-    if raw is None or raw == "":
-        return None
-    s = str(raw).strip()
-    try:
-        eid = uuid.UUID(s)
-    except (ValueError, TypeError, AttributeError):
-        logger.info("Calendly UTM utm_content is not a valid UUID: %r", raw)
-        return None
-    ev = Event.objects.filter(id=eid, workspace=workspace).first()
-    if not ev:
-        logger.warning(
-            "Calendly utm_content event %s not found in workspace %s",
-            eid,
-            workspace.id,
-        )
-    return ev
 
 
 def _log_calendly_utm_survey(root: dict, context: str) -> None:
@@ -1382,18 +1340,11 @@ def create_or_update_booking(
         },
     }
 
-    resolved_workspace_event = _resolve_workspace_event_from_utm_tracking(
-        workspace,
-        event_tracking_merged,
-        invitee_tracking_merged,
-        webhook_tracking,
-    )
-
-    # Only persist workspace Event name (utm_content); do not store Calendly meeting type as event_name
+    # Meeting title from Calendly (the scheduled event's name).
     event_name_display = (
-        (resolved_workspace_event.name or "")
-        if resolved_workspace_event is not None
-        else ""
+        str((event_data or {}).get('name') or '').strip()[:255]
+        if isinstance(event_data, dict)
+        else ''
     )
 
     defaults = {
@@ -1419,8 +1370,6 @@ def create_or_update_booking(
         defaults['calendly_event_type_uri'] = event_type_uri
     if meeting_url:
         defaults['meeting_link'] = meeting_url
-    if resolved_workspace_event is not None:
-        defaults['workspace_event'] = resolved_workspace_event
 
     pending = None
     if email and event_type_uri:

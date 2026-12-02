@@ -8,12 +8,10 @@ the same phone receives the campaign twice. Found by importing a CSV with the
 live test number under a new email.
 """
 
-from datetime import timedelta
 
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.events.models.event import Event
 from apps.leads.models import Person
 from apps.leads.models.lead import Lead
 from apps.users.models.user import User
@@ -42,24 +40,18 @@ class DuplicateNumberEnrolmentTest(TestCase):
             user=self.user, workspace=self.workspace, role='owner',
         )
         now = timezone.now()
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Dupe Event',
-            start_datetime=now + timedelta(days=1),
-            end_datetime=now + timedelta(days=1, hours=2),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='Dupe',
-            trigger_type='rsvp_accepted', status='draft',
+            workspace=self.workspace, name='Dupe',
+            trigger_type='manual_enrollment', status='draft',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=self.campaign, step_order=1,
-            template_type='event_invitation',
+            template_name='intro_message',
         )
 
     def _lead(self, *, phone, email, name):
         return Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name=name, primary_phone=phone),
+            workspace=self.workspace, person=Person.objects.create(full_name=name, primary_phone=phone),
             first_name=name, phone=phone, whatsapp_phone=phone, email=email,
             source='manual',
         )
@@ -152,18 +144,13 @@ class TypedNumberFormatTest(TestCase):
             user=self.user, workspace=self.workspace, role='owner',
         )
         now = timezone.now()
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Typed Event',
-            start_datetime=now + timedelta(days=1),
-            end_datetime=now + timedelta(days=1, hours=2),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='Typed',
-            trigger_type='rsvp_accepted', status='draft',
+            workspace=self.workspace, name='Typed',
+            trigger_type='manual_enrollment', status='draft',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=self.campaign, step_order=1,
-            template_type='event_invitation',
+            template_name='intro_message',
         )
 
     def test_a_typed_number_is_saved_in_the_same_shape_as_the_rest(self):
@@ -175,9 +162,8 @@ class TypedNumberFormatTest(TestCase):
 
     def test_typing_a_number_already_on_file_reuses_that_person(self):
         existing = Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name='Vignesh', primary_phone=PHONE),
-            first_name='Vignesh', phone=PHONE, whatsapp_phone=PHONE, source='form',
+            workspace=self.workspace, person=Person.objects.create(full_name='Vignesh', primary_phone=PHONE),
+            first_name='Vignesh', phone=PHONE, whatsapp_phone=PHONE, source='manual',
         )
 
         result = enroll_phone_numbers(self.campaign, PHONE, self.user)

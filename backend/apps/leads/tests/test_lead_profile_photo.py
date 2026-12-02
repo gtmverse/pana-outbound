@@ -3,12 +3,10 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.leads.services.enrichment import (
     apply_profile_photo_to_lead,
@@ -84,7 +82,7 @@ class LeadProfilePhotoHelpersTests(TestCase):
             "last_name": "Lead",
             "email": "scan@example.com",
             "company": "Acme",
-            "source": "ocr",
+            "source": "manual",
         }
         defaults.update(kwargs)
         return Lead.objects.create(**defaults)
@@ -127,100 +125,25 @@ class LeadProfilePhotoHelpersTests(TestCase):
         )
 
     @patch("apps.leads.tasks.enrich_lead_profile_photo.delay")
-    def test_schedule_only_for_scan_sources(self, mock_delay):
+    def test_schedule_only_for_hand_entered_leads(self, mock_delay):
+        apollo = self._lead(source="apollo")
+        with self.captureOnCommitCallbacks(execute=True):
+            schedule_lead_profile_photo_enrichment(apollo)
+        mock_delay.assert_not_called()
+
         manual = self._lead(source="manual")
         with self.captureOnCommitCallbacks(execute=True):
             schedule_lead_profile_photo_enrichment(manual)
-        mock_delay.assert_not_called()
-
-        ocr = self._lead(source="ocr")
-        with self.captureOnCommitCallbacks(execute=True):
-            schedule_lead_profile_photo_enrichment(ocr)
-        mock_delay.assert_called_once_with(str(ocr.id))
+        mock_delay.assert_called_once_with(str(manual.id))
 
     @patch("apps.leads.tasks.enrich_lead_profile_photo.delay")
     def test_schedule_skips_when_photo_already_set(self, mock_delay):
         lead = self._lead(
-            source="ocr",
+            source="manual",
             profile_image_url="https://bucket.s3.us-east-1.amazonaws.com/existing.jpg",
         )
         schedule_lead_profile_photo_enrichment(lead)
         mock_delay.assert_not_called()
-
-
-class LeadOcrResponseUnchangedTests(TestCase):
-    """Mobile OCR contract: extracted, confidence, method (+ optional event fields)."""
-
-    def setUp(self):
-        self.user = User.objects.create_user(
-            email="ocr-api@test.com",
-            password="secret123",
-        )
-        self.workspace = Workspace.objects.create(name="OCR WS")
-        WorkspaceMembership.objects.create(
-            workspace=self.workspace,
-            user=self.user,
-            role="admin",
-            is_active=True,
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-        )
-        self.client = APIClient()
-        self.client.force_authenticate(user=self.user)
-
-    @patch("apps.leads.views.LeadOcrService")
-    def test_ocr_response_shape_unchanged(self, mock_service_cls):
-        mock_service = mock_service_cls.return_value
-        mock_service.extract_from_bytes.return_value = (
-            {
-                "first_name": "Jane",
-                "last_name": "Doe",
-                "display_name": "Jane Doe",
-                "company": "Acme",
-                "job_title": "",
-                "email": "jane@acme.com",
-                "phone": "",
-                "website": "",
-                "employee_id": "",
-                "card_type": "business_card",
-            },
-            0.92,
-            "vision",
-        )
-
-        url = (
-            f"/api/v1/{self.workspace.id}/leads/events/"
-            f"{self.event.id}/leads/ocr/"
-        )
-        response = self.client.post(
-            url,
-            {
-                "image": SimpleUploadedFile(
-                    "card.jpg",
-                    b"fake-image-bytes",
-                    content_type="image/jpeg",
-                ),
-            },
-            format="multipart",
-        )
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-            getattr(response, "data", response.content),
-        )
-        self.assertEqual(set(response.data.keys()), {
-            "extracted",
-            "confidence",
-            "method",
-            "event_id",
-            "event_name",
-        })
-        self.assertNotIn("photo_url", response.data)
-        self.assertNotIn("profile_image_url", response.data)
-        self.assertNotIn("avatar_url", response.data)
 
 
 class LeadSerializerAvatarTests(TestCase):
@@ -263,11 +186,6 @@ class LeadCreatePhotoUrlTests(TestCase):
             role="admin",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-        )
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
         self.url = f"/api/v1/{self.workspace.id}/leads/"
@@ -283,8 +201,7 @@ class LeadCreatePhotoUrlTests(TestCase):
                 "first_name": "Jane",
                 "last_name": "Doe",
                 "company": "Acme",
-                "event": str(self.event.id),
-                "source": "ocr",
+                "source": "manual",
                 "photo_url": "https://cdn.example.com/jane.jpg",
             },
             format="json",
@@ -299,49 +216,6 @@ class LeadCreatePhotoUrlTests(TestCase):
             "https://bucket.s3.us-east-1.amazonaws.com/new.jpg",
         )
         mock_delay.assert_not_called()
-
-    @patch("apps.leads.services.lead_profile_image_service.mirror_profile_image_to_s3")
-    def test_recapture_applies_photo_url(self, mock_mirror):
-        mock_mirror.return_value = "https://bucket.s3.us-east-1.amazonaws.com/recap.jpg"
-        person = Person.objects.create(
-            primary_email="recap@example.com",
-            full_name="Recap Lead",
-        )
-        existing = Lead.objects.create(
-            workspace=self.workspace,
-            person=person,
-            event=self.event,
-            email="recap@example.com",
-            first_name="Recap",
-            last_name="Lead",
-            company="Acme",
-            source="ocr",
-            captured_by=self.user,
-        )
-        response = self.client.post(
-            self.url,
-            {
-                "email": "recap@example.com",
-                "first_name": "Recap",
-                "last_name": "Lead",
-                "company": "Acme",
-                "event": str(self.event.id),
-                "source": "ocr",
-                "photo_url": "https://cdn.example.com/recap.jpg",
-            },
-            format="json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertTrue(response.data.get("recaptured"))
-        self.assertEqual(
-            response.data["avatar_url"],
-            "https://bucket.s3.us-east-1.amazonaws.com/recap.jpg",
-        )
-        existing.refresh_from_db()
-        self.assertEqual(
-            existing.profile_image_url,
-            "https://bucket.s3.us-east-1.amazonaws.com/recap.jpg",
-        )
 
     @patch("apps.leads.services.lead_profile_image_service.mirror_profile_image_to_s3")
     def test_patch_accepts_photo_url(self, mock_mirror):

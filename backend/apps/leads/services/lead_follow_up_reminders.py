@@ -106,7 +106,7 @@ def process_due_lead_follow_up_reminders(*, now: datetime | None = None) -> dict
             assigned_to_id__isnull=False,
         )
         .exclude(follow_up_reminder=REMINDER_NONE)
-        .select_related("workspace", "event", "assigned_to")
+        .select_related("workspace", "assigned_to")
     )
 
     plan_allows: dict = {}

@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.response import Response
 
-from apps.events.services.event_activity import serialize_activity_actor
+from apps.users.services.avatar import serialize_activity_actor
 from common.mixins import WorkspaceModulePermissionMixin
 from common.note_mentions import (
     normalize_mentioned_user_ids,

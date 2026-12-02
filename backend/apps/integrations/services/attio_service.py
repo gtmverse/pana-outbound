@@ -364,9 +364,8 @@ def _link_lead_to_attio(lead, record_id: str) -> bool:
     return changed
 
 
-def sync_contacts_to_leads(workspace_id, event_id, user, limit_param=None):
+def sync_contacts_to_leads(workspace_id, user, limit_param=None):
     from apps.integrations.services.credential_resolver import resolve_attio_auth
-    from apps.events.models import Event
     from apps.leads.models import Lead
     from apps.leads.services.person_merge import get_or_create_person_by_email
 
@@ -375,12 +374,6 @@ def sync_contacts_to_leads(workspace_id, event_id, user, limit_param=None):
     integration = resolve_attio_auth(workspace_id)
     if integration is None:
         result["errors"].append("Attio is not connected for this workspace.")
-        return result
-
-    try:
-        event = Event.objects.get(id=event_id, workspace_id=workspace_id)
-    except Event.DoesNotExist:
-        result["errors"].append("Event not found.")
         return result
 
     access_token, err = get_valid_access_token(integration)
@@ -516,13 +509,8 @@ def sync_contacts_to_leads(workspace_id, event_id, user, limit_param=None):
                     before = snapshot_lead_fields(existing)
                     channel_before = (existing.event_channel or "").strip()
                     crm_before = (existing.matched_crm_id or "").strip()
-                    # Only a lead Attio brought in follows the sync's event; a
-                    # lead captured in Pana and pushed out keeps its own event.
-                    if existing.source == 'attio' or not existing.event_id:
+                    if not existing.workspace_assignment_source:
                         existing.workspace_assignment_source = 'explicit'
-                        existing.event = event
-                        existing.event_name = event.name
-                        existing.event_date = event.start_date
                     if user and not existing.captured_by_id:
                         existing.captured_by = user
                     existing.first_name = first_name or existing.first_name
@@ -559,12 +547,9 @@ def sync_contacts_to_leads(workspace_id, event_id, user, limit_param=None):
                     result["updated"] += 1
                 else:
                     new_lead = Lead.objects.create(
-                        workspace=event.workspace,
+                        workspace_id=workspace_id,
                         workspace_assignment_source='explicit',
-                        event=event,
                         person=person,
-                        event_name=event.name,
-                        event_date=event.start_date,
                         event_channel='attio',
                         source='attio',
                         captured_by=user,
@@ -846,45 +831,33 @@ def handle_webhook_events(connection, events: list) -> dict:
                         updated += 1
                         logger.info("Attio webhook updated lead %s ← record %s", existing.id, record_id)
                 else:
-                    from apps.events.models import Event
-                    event_id = (connection.config or {}).get("default_sync_event_id")
-                    event_obj = None
-                    if event_id:
-                        event_obj = Event.objects.filter(id=event_id, workspace=connection.workspace).first()
-                    if not event_obj:
-                        event_obj = Event.objects.filter(workspace=connection.workspace).first()
-
-                    if event_obj:
-                        new_lead = Lead.objects.create(
-                            workspace=connection.workspace,
-                            workspace_assignment_source='explicit',
-                            event=event_obj,
-                            person=person,
-                            event_name=event_obj.name,
-                            event_date=event_obj.start_date,
-                            event_channel='attio',
-                            source='attio',
-                            captured_by=connection.created_by,
-                            first_name=first_name,
-                            last_name=last_name,
-                            display_name=full_name,
-                            email=email,
-                            phone=phone,
-                            company=company,
-                            job_title=job_title,
-                            city=city,
-                            state=state,
-                            country=country,
-                            website=website,
-                            linkedin_url=linkedin_url,
-                            matched_crm_id=record_id,
-                            raw_payload={'attio_sync': True, 'attio_id': record_id, 'attio_custom': custom},
-                        )
-                        lead_changed = attio_attributes.apply_custom_values_to_lead(new_lead, custom)
-                        if lead_changed:
-                            new_lead.save(update_fields=lead_changed + ['updated_at'])
-                        created += 1
-                        logger.info("Attio webhook created lead ← record %s", record_id)
+                    new_lead = Lead.objects.create(
+                        workspace=connection.workspace,
+                        workspace_assignment_source='explicit',
+                        person=person,
+                        event_channel='attio',
+                        source='attio',
+                        captured_by=connection.created_by,
+                        first_name=first_name,
+                        last_name=last_name,
+                        display_name=full_name,
+                        email=email,
+                        phone=phone,
+                        company=company,
+                        job_title=job_title,
+                        city=city,
+                        state=state,
+                        country=country,
+                        website=website,
+                        linkedin_url=linkedin_url,
+                        matched_crm_id=record_id,
+                        raw_payload={'attio_sync': True, 'attio_id': record_id, 'attio_custom': custom},
+                    )
+                    lead_changed = attio_attributes.apply_custom_values_to_lead(new_lead, custom)
+                    if lead_changed:
+                        new_lead.save(update_fields=lead_changed + ['updated_at'])
+                    created += 1
+                    logger.info("Attio webhook created lead ← record %s", record_id)
 
             except Exception:
                 logger.exception("Failed to process Attio webhook event for record %s", record_id)

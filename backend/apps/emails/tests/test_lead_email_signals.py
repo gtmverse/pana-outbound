@@ -5,7 +5,6 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -25,12 +24,6 @@ class LeadEmailSignalTests(TestCase):
             role="admin",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="SaaStr 2026",
-            owner=self.user,
-            start_date="2026-08-01",
-        )
         self.person = Person.objects.create(
             primary_email="attendee@example.com",
             full_name="Attendee Example",
@@ -38,17 +31,16 @@ class LeadEmailSignalTests(TestCase):
 
     @patch("apps.emails.signals.on_lead_created_internal")
     @patch("apps.emails.signals.on_lead_created")
-    def test_pre_event_signal_skips_external_lead_created(
+    def test_apollo_prospect_skips_external_lead_created(
         self, mock_lead_created, mock_lead_created_internal
     ):
         Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person,
             first_name="Attendee",
             last_name="Example",
             email="attendee@example.com",
-            source="pre_event_signal",
+            source="apollo",
             captured_by=self.user,
         )
 
@@ -62,7 +54,6 @@ class LeadEmailSignalTests(TestCase):
     ):
         Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person,
             first_name="Attendee",
             last_name="Example",
@@ -76,17 +67,16 @@ class LeadEmailSignalTests(TestCase):
 
     @patch("apps.emails.signals.on_lead_created_internal")
     @patch("apps.emails.signals.on_lead_created")
-    def test_form_registration_still_skips_external_lead_created(
+    def test_autopilot_prospect_skips_external_lead_created(
         self, mock_lead_created, mock_lead_created_internal
     ):
         Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person,
             first_name="Attendee",
             last_name="Example",
             email="attendee@example.com",
-            source="form",
+            source="autopilot",
             captured_by=self.user,
         )
 

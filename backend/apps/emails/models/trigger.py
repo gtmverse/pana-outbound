@@ -7,11 +7,6 @@ class EmailTrigger(models.Model):
     """Automation trigger for sending email templates."""
     
     TRIGGER_TYPE_CHOICES = [
-        # Event triggers
-        ('event_registration', 'Event Registration'),
-        ('event_reminder_24h', 'Event Reminder (24h before)'),
-        ('event_reminder_1h', 'Event Reminder (1h before)'),
-        ('event_followup', 'Event Follow-up'),
         # Lead triggers
         ('lead_created', 'Lead Created'),
         ('lead_created_internal', 'Lead Captured — Internal Team Notification'),
@@ -21,10 +16,6 @@ class EmailTrigger(models.Model):
     
     # Map trigger types to their categories
     TRIGGER_CATEGORY_MAP = {
-        'event_registration': 'event',
-        'event_reminder_24h': 'event',
-        'event_reminder_1h': 'event',
-        'event_followup': 'event',
         'lead_created': 'lead',
         'lead_created_internal': 'lead',
         'lead_status_change': 'lead',
@@ -78,80 +69,6 @@ class EmailTrigger(models.Model):
     def get_default_content(cls, trigger_type):
         """Get default subject and body content for a trigger type."""
         defaults = {
-            'event_registration': {
-                'subject': "You're registered for {event_name}! 🎉",
-                'body_html': '''<h1>Registration Confirmed!</h1>
-<p>Hi {attendee_name},</p>
-<p>Thank you for registering for <strong>{event_name}</strong>! We're excited to have you join us.</p>
-
-<div style="background-color: #f3f4f6; padding: 20px; border-radius: 8px; margin: 20px 0;">
-    <h3>Event Details</h3>
-    <p><strong>📅 Date:</strong> {event_date}</p>
-    <p><strong>⏰ Time:</strong> {event_time}</p>
-    <p><strong>📍 Location:</strong> {event_location}</p>
-</div>
-
-<p>{event_description}</p>
-
-{badge_pass_html}
-
-<p>We look forward to seeing you there!</p>
-
-<p>Best regards,<br>
-{sender_name}<br>
-{company_name}</p>''',
-            },
-            'event_reminder_24h': {
-                'subject': "Reminder: {event_name} is tomorrow! ⏰",
-                'body_html': '''<h1>Event Reminder</h1>
-<p>Hi {attendee_name},</p>
-<p>Just a friendly reminder that <strong>{event_name}</strong> is happening tomorrow!</p>
-
-<div style="background-color: #f3f4f6; padding: 20px; border-radius: 8px; margin: 20px 0;">
-    <h3>Event Details</h3>
-    <p><strong>📅 Date:</strong> {event_date}</p>
-    <p><strong>⏰ Time:</strong> {event_time}</p>
-    <p><strong>📍 Location:</strong> {event_location}</p>
-</div>
-
-<p>Don't forget to mark your calendar!</p>
-
-<p>See you soon,<br>
-{sender_name}<br>
-{company_name}</p>''',
-            },
-            'event_reminder_1h': {
-                'subject': "{event_name} starts in 1 hour! 🕐",
-                'body_html': '''<h1>Event Starting Soon!</h1>
-<p>Hi {attendee_name},</p>
-<p><strong>{event_name}</strong> is starting in just 1 hour!</p>
-
-<div style="background-color: #fef3c7; padding: 20px; border-radius: 8px; margin: 20px 0;">
-    <h3>⏰ Event Details</h3>
-    <p><strong>Time:</strong> {event_time}</p>
-    <p><strong>Location:</strong> {event_location}</p>
-</div>
-
-<p>We're excited to see you there!</p>
-
-<p>Best regards,<br>
-{sender_name}<br>
-{company_name}</p>''',
-            },
-            'event_followup': {
-                'subject': "Thank you for attending {event_name}! 🙏",
-                'body_html': '''<h1>Thank You!</h1>
-<p>Hi {attendee_name},</p>
-<p>Thank you for attending <strong>{event_name}</strong>! We hope you had a great experience.</p>
-
-<p>We'd love to hear your feedback about the event. Your input helps us improve and create even better experiences in the future.</p>
-
-<p>Stay tuned for more upcoming events and opportunities!</p>
-
-<p>Best regards,<br>
-{sender_name}<br>
-{company_name}</p>''',
-            },
             'lead_created': {
                 'subject': "Welcome, {lead_name}! Let's connect 👋",
                 'body_html': '''<h1>Welcome!</h1>
@@ -179,21 +96,19 @@ class EmailTrigger(models.Model):
   <tr><td><strong>Email:</strong></td><td>{lead_email}</td></tr>
   <tr><td><strong>Company:</strong></td><td>{lead_company}</td></tr>
   <tr><td><strong>Source:</strong></td><td>{lead_source}</td></tr>
-  <tr><td><strong>Event:</strong></td><td>{event_name}</td></tr>
   <tr><td><strong>Captured by:</strong></td><td>{team_member_name}</td></tr>
   <tr><td><strong>Assigned to:</strong></td><td>{assigned_to_name}</td></tr>
 </table>
 
 <p><a href="{lead_url}">Open lead in dashboard →</a></p>
 
-<p style="color:#64748b;font-size:13px;">You're receiving this because you're an admin, the event owner, the capturer, the assignee, or on the CC list for this workspace.</p>''',
+<p style="color:#64748b;font-size:13px;">You're receiving this because you're an admin, the capturer, the assignee, or on the CC list for this workspace.</p>''',
                 'body_text': '''New lead captured in {workspace_name}
 
 Name: {lead_name}
 Email: {lead_email}
 Company: {lead_company}
 Source: {lead_source}
-Event: {event_name}
 Captured by: {team_member_name}
 Assigned to: {assigned_to_name}
 

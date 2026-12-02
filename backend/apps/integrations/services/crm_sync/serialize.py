@@ -6,7 +6,7 @@ from apps.integrations.models.sync_run import SyncRun, SyncRunStatus
 from apps.integrations.services.crm_sync.queue import get_queue_position
 
 
-def serialize_sync_run(sync_run: SyncRun, *, include_event_name: bool = True) -> dict:
+def serialize_sync_run(sync_run: SyncRun) -> dict:
     config = sync_run.config or {}
     max_records = config.get('max_records')
     total_target = config.get('total_target')
@@ -18,6 +18,4 @@ def serialize_sync_run(sync_run: SyncRun, *, include_event_name: bool = True) ->
         SyncRunStatus.QUEUED,
         SyncRunStatus.RUNNING,
     )
-    if include_event_name and sync_run.event_id:
-        payload['event_name'] = getattr(sync_run.event, 'name', '') or ''
     return payload

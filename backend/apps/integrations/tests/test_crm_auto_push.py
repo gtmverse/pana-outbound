@@ -8,7 +8,6 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services.crm_auto_push import AUTO_PUSH_CONFIG_KEY
 from apps.leads.models import Lead, Person
@@ -40,13 +39,6 @@ class _AutoPushBase(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace, user=self.user, is_active=True, role="admin"
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-            start_date="2026-06-01",
-            end_date="2026-06-02",
-        )
         self.connections = {}
 
     def connect(self, provider_key, auto_push=None):
@@ -71,7 +63,6 @@ class _AutoPushBase(TestCase):
         defaults = dict(
             workspace=self.workspace,
             workspace_assignment_source="explicit",
-            event=self.event,
             person=person,
             source="form",
             first_name="Captured",

@@ -73,7 +73,7 @@ class WorkspaceICPProfileSerializer(serializers.ModelSerializer):
         workspace_id = self.context.get("workspace_id") or getattr(
             self.instance, "workspace_id", None
         )
-        # Events pick ICPs by name, so names must be distinguishable.
+        # ICPs are picked by name, so names must be distinguishable.
         taken = WorkspaceICPProfile.objects.filter(
             workspace_id=workspace_id, name__iexact=value
         )
@@ -217,26 +217,6 @@ def _access(request, workspace_id, *, write=False):
     return membership, None
 
 
-def _rescore(event_ids) -> None:
-    """Pre-event signals and nearby suggestions carry ICP scores; refresh them."""
-    from apps.pre_event_signals.services.icp_rescore import queue_icp_rescore
-
-    queue_icp_rescore(event_ids)
-
-
-def _events_using(profile) -> list[str]:
-    from apps.pre_event_signals.services.icp_rescore import event_ids_using_profile
-
-    return event_ids_using_profile(profile)
-
-
-def _events_on_default(workspace_id) -> list[str]:
-    from apps.pre_event_signals.services.icp_rescore import (
-        event_ids_using_workspace_default,
-    )
-
-    return event_ids_using_workspace_default(workspace_id)
-
 
 # ── ICP profiles ─────────────────────────────────────────────────────────────
 
@@ -264,8 +244,6 @@ def icp_profiles_view(request, workspace_id):
         profile = ser.save(workspace_id=workspace_id, is_default=not has_default)
     sync_legacy_config_from_profile(profile)
     register_profile_options(profile, user=request.user)
-    if profile.is_default:
-        _rescore(_events_using(profile))
     return Response(
         WorkspaceICPProfileSerializer(profile).data, status=status.HTTP_201_CREATED
     )
@@ -292,10 +270,7 @@ def icp_profile_detail_view(request, workspace_id, profile_id):
                 {"error": "A workspace needs at least one ICP."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # Events on this profile fall back to the default, so they change too.
-        affected = _events_using(profile)
         delete_profile(profile)
-        _rescore([*affected, *_events_on_default(workspace_id)])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     ser = WorkspaceICPProfileSerializer(
@@ -305,7 +280,6 @@ def icp_profile_detail_view(request, workspace_id, profile_id):
     profile = ser.save()
     sync_legacy_config_from_profile(profile)
     register_profile_options(profile, user=request.user)
-    _rescore(_events_using(profile))
     return Response(WorkspaceICPProfileSerializer(profile).data)
 
 
@@ -322,7 +296,6 @@ def icp_profile_set_default_view(request, workspace_id, profile_id):
         return Response({"error": "ICP not found"}, status=status.HTTP_404_NOT_FOUND)
     set_default_profile(profile)
     profile.refresh_from_db()
-    _rescore(_events_on_default(workspace_id))
     return Response(WorkspaceICPProfileSerializer(profile).data)
 
 

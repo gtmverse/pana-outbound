@@ -48,7 +48,7 @@ export function NotificationPanel({
   const handleViewAllClick = () => {
     const ws = workspaceId || router.query.workspaceId;
     if (ws) {
-      router.push(`/events/${ws}/notifications`);
+      router.push(`/w/${ws}/notifications`);
     } else {
       router.push(`/notifications`);
     }

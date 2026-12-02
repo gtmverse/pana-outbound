@@ -78,70 +78,26 @@ export function recordDetailTabContentClass(
 }
 
 const RECORD_DETAIL_PATHS = new Set([
-  "/events/[workspaceId]/[id]",
-  "/events/[workspaceId]/leads/[id]",
-  "/events/[workspaceId]/demo-bookings/[id]",
-  "/events/[workspaceId]/expenses/[id]",
-  "/events/[workspaceId]/expenses/budgets/[id]",
-  "/events/[workspaceId]/email-campaigns/sequences/[id]",
-  "/events/[workspaceId]/email-campaigns/broadcasts/[id]",
-  "/events/[workspaceId]/linkedin-campaigns/sequences/[id]",
-  "/events/[workspaceId]/linkedin-campaigns/sequences/create",
+  "/w/[workspaceId]/leads/[id]",
+  "/w/[workspaceId]/demo-bookings/[id]",
+  "/w/[workspaceId]/autopilot/[id]",
+  "/w/[workspaceId]/accounts/[id]",
+  "/w/[workspaceId]/email-campaigns/sequences/[id]",
+  "/w/[workspaceId]/email-campaigns/broadcasts/[id]",
+  "/w/[workspaceId]/linkedin-campaigns/sequences/[id]",
+  "/w/[workspaceId]/linkedin-campaigns/sequences/create",
 ]);
-
-/** First segment after `/events/{workspaceId}/` that is an app page, not an event id. */
-const WORKSPACE_STATIC_ROOTS = new Set([
-  "settings",
-  "dashboard",
-  "calendar",
-  "leads",
-  "expenses",
-  "insights",
-  "demo-bookings",
-  "email-campaigns",
-  "create",
-  "discover",
-  "notifications",
-  "tasks",
-  "assets",
-  "meetups",
-  "roi",
-  "events",
-  "team",
-  "workspace",
-  "business-cards",
-  "profile",
-  "connect-calendar",
-  "linkedin-campaigns",
-]);
-
-const EVENT_RECORD_ID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isEventRecordId(id: unknown): id is string {
-  return typeof id === "string" && EVENT_RECORD_ID_RE.test(id);
-}
-
-function workspaceSuffixHead(path: string, workspaceId: string): string | null {
-  const raw = path.split("?")[0] || "";
-  const suffix = raw.startsWith("/events/")
-    ? raw.split("/").filter(Boolean).slice(2)[0]
-    : raw.replace(/^\//, "").split("/")[0];
-  if (!suffix || suffix === workspaceId) return null;
-  return suffix;
-}
 
 /** List route suffix (after workspace) for each record detail page template. */
 const RECORD_DETAIL_BACK_PATHS: Record<string, string> = {
-  "/events/[workspaceId]/[id]": "/events",
-  "/events/[workspaceId]/leads/[id]": "/leads",
-  "/events/[workspaceId]/demo-bookings/[id]": "/demo-bookings",
-  "/events/[workspaceId]/expenses/[id]": "/expenses",
-  "/events/[workspaceId]/expenses/budgets/[id]": "/expenses/budgets",
-  "/events/[workspaceId]/email-campaigns/sequences/[id]": "/email-campaigns",
-  "/events/[workspaceId]/email-campaigns/broadcasts/[id]": "/email-campaigns",
-  "/events/[workspaceId]/linkedin-campaigns/sequences/[id]": "/email-campaigns",
-  "/events/[workspaceId]/linkedin-campaigns/sequences/create": "/email-campaigns",
+  "/w/[workspaceId]/leads/[id]": "/leads",
+  "/w/[workspaceId]/demo-bookings/[id]": "/demo-bookings",
+  "/w/[workspaceId]/autopilot/[id]": "/autopilot",
+  "/w/[workspaceId]/accounts/[id]": "/accounts",
+  "/w/[workspaceId]/email-campaigns/sequences/[id]": "/email-campaigns",
+  "/w/[workspaceId]/email-campaigns/broadcasts/[id]": "/email-campaigns",
+  "/w/[workspaceId]/linkedin-campaigns/sequences/[id]": "/email-campaigns",
+  "/w/[workspaceId]/linkedin-campaigns/sequences/create": "/email-campaigns",
 };
 
 export function isRecordDetailPath(pathname: string): boolean {
@@ -163,27 +119,24 @@ export function readWorkspaceIdFromRouter(query: {
 }
 
 const RECORD_DETAIL_LIST_PATHNAMES: Record<string, string> = {
-  "/events/[workspaceId]/[id]": "/events/[workspaceId]/events",
-  "/events/[workspaceId]/leads/[id]": "/events/[workspaceId]/leads",
-  "/events/[workspaceId]/demo-bookings/[id]":
-    "/events/[workspaceId]/demo-bookings",
-  "/events/[workspaceId]/expenses/[id]": "/events/[workspaceId]/expenses",
-  "/events/[workspaceId]/expenses/budgets/[id]":
-    "/events/[workspaceId]/expenses/budgets",
-  "/events/[workspaceId]/email-campaigns/sequences/[id]":
-    "/events/[workspaceId]/email-campaigns",
-  "/events/[workspaceId]/email-campaigns/broadcasts/[id]":
-    "/events/[workspaceId]/email-campaigns",
-  "/events/[workspaceId]/linkedin-campaigns/sequences/[id]":
-    "/events/[workspaceId]/email-campaigns",
-  "/events/[workspaceId]/linkedin-campaigns/sequences/create":
-    "/events/[workspaceId]/email-campaigns",
+  "/w/[workspaceId]/leads/[id]": "/w/[workspaceId]/leads",
+  "/w/[workspaceId]/demo-bookings/[id]":
+    "/w/[workspaceId]/demo-bookings",
+  "/w/[workspaceId]/autopilot/[id]": "/w/[workspaceId]/autopilot",
+  "/w/[workspaceId]/accounts/[id]": "/w/[workspaceId]/accounts",
+  "/w/[workspaceId]/email-campaigns/sequences/[id]":
+    "/w/[workspaceId]/email-campaigns",
+  "/w/[workspaceId]/email-campaigns/broadcasts/[id]":
+    "/w/[workspaceId]/email-campaigns",
+  "/w/[workspaceId]/linkedin-campaigns/sequences/[id]":
+    "/w/[workspaceId]/email-campaigns",
+  "/w/[workspaceId]/linkedin-campaigns/sequences/create":
+    "/w/[workspaceId]/email-campaigns",
 };
 
 /** Next.js client router can leave the detail page mounted after list navigation. */
 export const RECORD_DETAIL_FORCE_FULL_NAV = new Set([
-  "/events/[workspaceId]/demo-bookings/[id]",
-  "/events/[workspaceId]/expenses/budgets/[id]",
+  "/w/[workspaceId]/demo-bookings/[id]",
 ]);
 
 function readWorkspaceIdFromRouterContext(
@@ -191,7 +144,7 @@ function readWorkspaceIdFromRouterContext(
 ): string | null {
   return (
     readWorkspaceIdFromRouter(router.query) ??
-    router.asPath.match(/^\/events\/([^/?]+)/)?.[1] ??
+    router.asPath.match(/^\/w\/([^/?]+)/)?.[1] ??
     null
   );
 }
@@ -209,8 +162,8 @@ export function isRecordDetailListUrl(
 }
 
 /**
- * Detail pages opened from somewhere other than their list (e.g. an event's
- * Leads tab) carry `?returnTo=<asPath>`. Only same-origin app paths are allowed.
+ * Detail pages opened from somewhere other than their list (e.g. a campaign's
+ * prospect table) carry `?returnTo=<asPath>`. Only same-origin app paths are allowed.
  */
 export function readSafeReturnTo(
   query: NextRouter["query"] | undefined,
@@ -218,7 +171,7 @@ export function readSafeReturnTo(
   const raw = query?.returnTo;
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (typeof value !== "string") return null;
-  if (!value.startsWith("/events/") || value.startsWith("//") || value.includes("\\")) {
+  if (!value.startsWith("/w/") || value.startsWith("//") || value.includes("\\")) {
     return null;
   }
   return value;
@@ -254,7 +207,7 @@ export function navigateToRecordList(
   const targetAsPath =
     saved || workspacePath(workspaceId, listPath);
 
-  // Demo bookings / budgets: client router.replace often updates the URL but keeps
+  // Demo bookings: client router.replace often updates the URL but keeps
   // the detail page mounted. Full navigation is the reliable fix (same as manual reload).
   if (RECORD_DETAIL_FORCE_FULL_NAV.has(detailPathname)) {
     window.location.assign(targetAsPath);
@@ -273,7 +226,7 @@ export function navigateToRecordList(
   void router.replace(
     routerTarget || {
       pathname: listPathname,
-      query: (listPathname === "/events/[workspaceId]/email-campaigns" && detailPathname.includes("linkedin-campaigns"))
+      query: (listPathname === "/w/[workspaceId]/email-campaigns" && detailPathname.includes("linkedin-campaigns"))
         ? { workspaceId, tab: "linkedin" }
         : { workspaceId },
     },
@@ -286,7 +239,7 @@ export function navigateToDemoBookingDetail(
   bookingId: string,
 ): void {
   void router.push({
-    pathname: "/events/[workspaceId]/demo-bookings/[id]",
+    pathname: "/w/[workspaceId]/demo-bookings/[id]",
     query: { workspaceId, id: bookingId },
   });
 }
@@ -297,7 +250,7 @@ export function tryLeaveRecordDetailToPath(
   workspaceId: string,
   path: string,
 ): boolean {
-  const href = path.startsWith("/events/")
+  const href = path.startsWith("/w/")
     ? path
     : workspacePath(workspaceId, path);
   const listPath = getRecordDetailBackPath(router.pathname);
@@ -311,19 +264,6 @@ export function tryLeaveRecordDetailToPath(
       listPath != null ? getListReturnUrl(workspaceId, listPath) : null;
     window.location.assign(restored || href);
     return true;
-  }
-
-  // `/events/{ws}/[id]` is the same shape as `/events/{ws}/settings` (and dashboard,
-  // calendar, …). Client navigation from an event record keeps this page mounted and
-  // treats the sibling as an event id — which 404s on GET /events/{slug}/.
-  if (router.pathname === "/events/[workspaceId]/[id]") {
-    const head = workspaceSuffixHead(path, workspaceId);
-    if (head && (WORKSPACE_STATIC_ROOTS.has(head) || !isEventRecordId(head))) {
-      window.location.assign(
-        head === "settings" ? workspacePath(workspaceId, "/settings/profile") : href,
-      );
-      return true;
-    }
   }
 
   return false;

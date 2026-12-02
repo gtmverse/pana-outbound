@@ -37,10 +37,10 @@ class Command(BaseCommand):
         done = failed = 0
         ids = list(qs.values_list("id", flat=True)[: limit or None])
         for start in range(0, len(ids), 200):
-            batch = Lead.objects.filter(id__in=ids[start : start + 200]).select_related("workspace", "event")
+            batch = Lead.objects.filter(id__in=ids[start : start + 200]).select_related("workspace")
             for lead in batch:
                 try:
-                    recompute_and_persist_lead_scores(lead, workspace=lead.workspace, event=lead.event)
+                    recompute_and_persist_lead_scores(lead, workspace=lead.workspace)
                     done += 1
                 except Exception as exc:  # keep going; report at the end
                     failed += 1

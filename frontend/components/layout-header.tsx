@@ -16,28 +16,18 @@ import {
   ModuleReportHeaderNav,
   getModuleReportTabConfig,
 } from "@/components/reports/module-report-sub-nav";
-import { EventsListHeaderNav } from "@/components/events/events-list-segment-tabs";
 import LayoutHeaderTitle from "@/components/layout-header-title";
 import { NavUser } from "@/components/nav-user";
 import { TopbarSearch } from "@/components/topbar-search";
 
-export default function LayoutHeader({ title: defaultTitle = "All events" }) {
+export default function LayoutHeader({ title: defaultTitle = "" }) {
   const { title, subtitle, actions, suppressTitle, hideBorder } = useHeader();
   const router = useRouter();
   const pageTitle = title || defaultTitle;
   const moduleTabConfig = getModuleReportTabConfig(router.pathname);
-  const isEventsListPage = router.pathname === "/events/[workspaceId]/events";
-  const isCalendarPage = router.pathname === "/events/[workspaceId]/calendar";
-  const moduleHeaderTabs = moduleTabConfig ? (
-    <ModuleReportHeaderNav />
-  ) : isEventsListPage || isCalendarPage ? (
-    <EventsListHeaderNav />
-  ) : null;
+  const moduleHeaderTabs = moduleTabConfig ? <ModuleReportHeaderNav /> : null;
   const hidePageTitle =
-    suppressTitle ||
-    Boolean(moduleTabConfig?.suppressTitle) ||
-    isEventsListPage ||
-    isCalendarPage;
+    suppressTitle || Boolean(moduleTabConfig?.suppressTitle);
   const isRecordDetailPage = isRecordDetailPath(router.pathname);
 
   const handleBack = () => {

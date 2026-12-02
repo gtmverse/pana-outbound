@@ -3,7 +3,7 @@ from django.db import models
 
 class Person(models.Model):
     """
-    Unified Identity across all events.
+    Unified identity for one human across leads and workspaces.
     Created by merging Leads with matching email/phone.
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -18,9 +18,6 @@ class Person(models.Model):
 
     # Merge history and Engagement
     merged_lead_ids = models.JSONField(default=list, blank=True)
-    first_seen_event = models.ForeignKey('events.Event', on_delete=models.SET_NULL, null=True, related_name='first_seen_persons')
-    last_seen_event = models.ForeignKey('events.Event', on_delete=models.SET_NULL, null=True, related_name='last_seen_persons')
-    total_events_attended = models.IntegerField(default=1)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

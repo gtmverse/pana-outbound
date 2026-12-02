@@ -3,7 +3,6 @@ from django.test import TestCase
 from apps.leads.models import Lead, Person
 from apps.leads.services.person_merge import (
     get_or_create_person_by_email,
-    merge_duplicate_persons,
     merge_person,
     pick_canonical_person,
 )
@@ -15,8 +14,9 @@ class PersonMergeTests(TestCase):
         self.workspace = Workspace.objects.create(name="Merge Test WS")
 
     def test_pick_canonical_person_prefers_most_leads(self):
+        # primary_email is unique; legacy duplicates differ only in case.
         keep = Person.objects.create(primary_email="dup@example.com", full_name="Keep")
-        duplicate = Person.objects.create(primary_email="dup@example.com", full_name="Dup")
+        duplicate = Person.objects.create(primary_email="DUP@example.com", full_name="Dup")
         Lead.objects.create(
             workspace=self.workspace,
             person=keep,
@@ -30,7 +30,7 @@ class PersonMergeTests(TestCase):
 
     def test_merge_person_reassigns_leads(self):
         keep = Person.objects.create(primary_email="merge@example.com", full_name="Keep")
-        duplicate = Person.objects.create(primary_email="merge@example.com", full_name="Dup")
+        duplicate = Person.objects.create(primary_email="MERGE@example.com", full_name="Dup")
         lead = Lead.objects.create(
             workspace=self.workspace,
             person=duplicate,
@@ -43,11 +43,11 @@ class PersonMergeTests(TestCase):
 
         lead.refresh_from_db()
         self.assertEqual(lead.person_id, keep.id)
-        self.assertEqual(Person.objects.filter(primary_email="merge@example.com").count(), 1)
+        self.assertEqual(Person.objects.filter(primary_email__iexact="merge@example.com").count(), 1)
 
     def test_get_or_create_person_by_email_handles_duplicates(self):
         Person.objects.create(primary_email="two@example.com", full_name="One")
-        Person.objects.create(primary_email="two@example.com", full_name="Two")
+        Person.objects.create(primary_email="TWO@example.com", full_name="Two")
 
         person, created = get_or_create_person_by_email(
             "two@example.com",
@@ -55,16 +55,4 @@ class PersonMergeTests(TestCase):
         )
 
         self.assertFalse(created)
-        self.assertEqual(Person.objects.filter(primary_email="two@example.com").count(), 2)
-
-    def test_merge_duplicate_persons_command_logic(self):
-        Person.objects.create(primary_email="batch@example.com", full_name="A")
-        Person.objects.create(primary_email="batch@example.com", full_name="B")
-
-        summary = merge_duplicate_persons(email="batch@example.com", dry_run=False)
-
-        self.assertEqual(summary["merged_people"], 1)
-        self.assertEqual(
-            Person.objects.filter(primary_email="batch@example.com").count(),
-            1,
-        )
+        self.assertEqual(Person.objects.filter(primary_email__iexact="two@example.com").count(), 2)

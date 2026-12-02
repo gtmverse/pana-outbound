@@ -2,7 +2,9 @@ from copy import deepcopy
 
 # ─── Simplified permission template ──────────────────────────────────────────
 # Each module only exposes 4 generic actions: read, create, edit, delete.
-# event_scoped covers the sub-modules available inside a specific event.
+# 'event' governs shared content (email templates, tags). event_scoped holds
+# record-level sub-modules (leads, tasks, assets); the key name is kept for
+# compatibility with stored Role.permissions.
 
 PERMISSION_TEMPLATE = {
     'event': {
@@ -23,18 +25,6 @@ PERMISSION_TEMPLATE = {
         'edit':   False,
         'delete': False,
     },
-    'expense': {
-        'read':   False,
-        'create': False,
-        'edit':   False,
-        'delete': False,
-    },
-    'budget': {
-        'read':   False,
-        'create': False,
-        'edit':   False,
-        'delete': False,
-    },
     'email_campaign': {
         'read':   False,
         'create': False,
@@ -43,12 +33,6 @@ PERMISSION_TEMPLATE = {
     },
     'event_scoped': {
         'leads': {
-            'read':   False,
-            'create': False,
-            'edit':   False,
-            'delete': False,
-        },
-        'expenses': {
             'read':   False,
             'create': False,
             'edit':   False,
@@ -79,12 +63,9 @@ ROLE_PRESETS = {
         'event': {'read': True, 'create': True, 'edit': True, 'delete': True},
         'lead': {'read': True, 'create': True, 'edit': True, 'delete': True},
         'demo': {'read': True, 'create': True, 'edit': True, 'delete': True},
-        'expense': {'read': True, 'create': True, 'edit': True, 'delete': True},
-        'budget': {'read': True, 'create': True, 'edit': True, 'delete': True},
         'email_campaign': {'read': True, 'create': True, 'edit': True, 'delete': True},
         'event_scoped': {
             'leads': {'read': True, 'create': True, 'edit': True, 'delete': True},
-            'expenses': {'read': True, 'create': True, 'edit': True, 'delete': True},
             'tasks': {'read': True, 'create': True, 'edit': True, 'delete': True},
             'assets': {'read': True, 'create': True, 'edit': True, 'delete': True},
         },
@@ -93,11 +74,8 @@ ROLE_PRESETS = {
         'event': {'read': True, 'create': False, 'edit': False, 'delete': False},
         'lead': {'read': False, 'create': False, 'edit': False, 'delete': False},
         'demo': {'read': False, 'create': False, 'edit': False, 'delete': False},
-        'expense': {'read': False, 'create': False, 'edit': False, 'delete': False},
-        'budget': {'read': False, 'create': False, 'edit': False, 'delete': False},
         'event_scoped': {
             'leads': {'read': False, 'create': False, 'edit': False, 'delete': False},
-            'expenses': {'read': False, 'create': False, 'edit': False, 'delete': False},
             'tasks': {'read': False, 'create': False, 'edit': False, 'delete': False},
             'assets': {'read': False, 'create': False, 'edit': False, 'delete': False},
         },
@@ -106,11 +84,8 @@ ROLE_PRESETS = {
         'event': {'read': True, 'create': False, 'edit': False, 'delete': False},
         'lead': {'read': True, 'create': True, 'edit': True, 'delete': False},
         'demo': {'read': True, 'create': True, 'edit': True, 'delete': False},
-        'expense': {'read': True, 'create': True, 'edit': False, 'delete': False},
-        'budget': {'read': False, 'create': False, 'edit': False, 'delete': False},
         'event_scoped': {
             'leads': {'read': True, 'create': True, 'edit': True, 'delete': False},
-            'expenses': {'read': True, 'create': True, 'edit': False, 'delete': False},
             'tasks': {'read': False, 'create': False, 'edit': False, 'delete': False},
             'assets': {'read': False, 'create': False, 'edit': False, 'delete': False},
         },
@@ -119,12 +94,9 @@ ROLE_PRESETS = {
         'event': {'read': True, 'create': True, 'edit': True, 'delete': False},
         'lead': {'read': True, 'create': True, 'edit': True, 'delete': False},
         'demo': {'read': True, 'create': True, 'edit': True, 'delete': False},
-        'expense': {'read': True, 'create': True, 'edit': True, 'delete': False},
-        'budget': {'read': True, 'create': True, 'edit': True, 'delete': False},
         'email_campaign': {'read': True, 'create': True, 'edit': True, 'delete': False},
         'event_scoped': {
             'leads': {'read': True, 'create': True, 'edit': True, 'delete': False},
-            'expenses': {'read': True, 'create': True, 'edit': True, 'delete': False},
             'tasks': {'read': True, 'create': True, 'edit': True, 'delete': False},
             'assets': {'read': True, 'create': True, 'edit': True, 'delete': False},
         },
@@ -133,11 +105,8 @@ ROLE_PRESETS = {
         'event': {'read': True, 'create': False, 'edit': False, 'delete': False},
         'lead': {'read': False, 'create': False, 'edit': False, 'delete': False},
         'demo': {'read': False, 'create': False, 'edit': False, 'delete': False},
-        'expense': {'read': True, 'create': True, 'edit': True, 'delete': True},
-        'budget': {'read': True, 'create': True, 'edit': True, 'delete': True},
         'event_scoped': {
             'leads': {'read': False, 'create': False, 'edit': False, 'delete': False},
-            'expenses': {'read': True, 'create': True, 'edit': True, 'delete': True},
             'tasks': {'read': False, 'create': False, 'edit': False, 'delete': False},
             'assets': {'read': False, 'create': False, 'edit': False, 'delete': False},
         },

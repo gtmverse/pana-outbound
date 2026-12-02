@@ -84,8 +84,8 @@ def lead_name(lead) -> str:
 
 
 def event_name(lead) -> str:
-    event = lead.event if lead.event_id else None
-    return ((event.name if event else '') or lead.event_name or '').strip()
+    """Legacy free-text source label on the lead (e.g. where it was met), if any."""
+    return (lead.event_name or '').strip()
 
 
 def user_name(user) -> str:
@@ -99,11 +99,11 @@ def lead_path(lead) -> str:
     In-app path to the lead (also sent to phones in push data). The web app
     opens follow-up notifications with the follow-up in view, by their verb.
     """
-    return f'/events/{lead.workspace_id}/leads/{lead.slug or lead.id}'
+    return f'/w/{lead.workspace_id}/leads/{lead.slug or lead.id}'
 
 
 def lead_url(workspace, lead, *, focus: str = '') -> str:
-    """Absolute link to the lead on the workspace's own product (Events or Olai)."""
+    """Absolute link to the lead on the workspace's own product."""
     from apps.notifications.notification_url import build_workspace_app_url
 
     path = f'/leads/{lead.slug or lead.id}'
@@ -113,7 +113,7 @@ def lead_url(workspace, lead, *, focus: str = '') -> str:
 
 
 def _with_event(text: str, lead) -> str:
-    """'<text> from <event>' when the lead came from an event."""
+    """'<text> from <source>' when the lead carries a source label."""
     name = event_name(lead)
     return f'{text} from {name}' if name else text
 
@@ -201,7 +201,7 @@ def lead_assigned_content(*, lead, workspace, recipient, actor) -> dict:
             intro=f'You’ve been assigned a new lead in your workspace {workspace.name} on {product}.',
             details=[
                 ('Lead Name', name),
-                ('Event', event_name(lead)),
+                ('Source', event_name(lead)),
                 ('Assigned by', by),
             ],
             paragraphs=[
@@ -250,7 +250,7 @@ def follow_up_scheduled_content(*, lead, workspace, recipient, actor) -> dict:
             ),
             details=[
                 ('Lead Name', name),
-                ('Event', event_name(lead)),
+                ('Source', event_name(lead)),
                 ('Follow-up Date', when),
                 ('Next steps for this lead', next_actions_text(lead)),
             ],
@@ -311,7 +311,7 @@ def follow_up_reminder_content(*, lead, workspace, kind: str) -> dict:
             ),
             details=[
                 ('Lead Name', name),
-                ('Event', event_name(lead)),
+                ('Source', event_name(lead)),
                 ('Follow-up date', when),
                 ('How to reach them', method),
             ],

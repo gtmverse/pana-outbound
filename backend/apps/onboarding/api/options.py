@@ -1,4 +1,3 @@
-# event-management/backend/apps/onboarding/api/options.py
 """
 GET /api/v1/onboarding/options/
 Returns industries, company_sizes, and roles for onboarding and profile forms.

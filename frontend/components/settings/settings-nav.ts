@@ -4,29 +4,20 @@ import {
   MessageSquare,
   Settings as SettingsIcon,
   Users,
-  CircleDollarSign,
   CreditCard,
   Tag,
   Target,
-  Type,
   CircleDot,
   FileText,
   Lock,
   Plug,
   Globe,
-  LayoutTemplate,
-  PanelsTopLeft,
   Mail,
   MailX,
   Bell,
   Code2,
-  Wallet,
-  Store,
   Layers,
   Building2,
-  CalendarRange,
-  Wallpaper,
-  QrCode,
 } from "lucide-react";
 
 export type SettingsNavItem = {
@@ -54,10 +45,7 @@ export type SettingsNavGroup = {
   sections: SettingsNavSection[];
 };
 
-import { isIcpProfilesUiEnabled } from "@/lib/icpProfilesFeature";
-
 const feedbackUrl = process.env.NEXT_PUBLIC_FEEDBACK_URL;
-const icpProfilesEnabled = isIcpProfilesUiEnabled();
 
 export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
   {
@@ -111,51 +99,22 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
             path: "/settings/general",
             relatedPaths: [
               "/settings/general",
-              "/business-card",
-              "/business-card/editor",
               "/email-signature",
               "/email-signature/editor",
-              "/virtual-backgrounds",
-              "/virtual-backgrounds/editor",
-              "/qr-code",
-              "/qr-code/editor",
             ],
           },
-          ...(icpProfilesEnabled
-            ? [
-                {
-                  id: "company-profile",
-                  label: "Company profile",
-                  icon: Building2,
-                  path: "/settings/company-profile",
-                  teamOnly: true,
-                },
-                {
-                  id: "icp",
-                  label: "Ideal customer profiles",
-                  icon: Target,
-                  path: "/settings/icp",
-                  teamOnly: true,
-                },
-                {
-                  id: "event-preferences",
-                  label: "Event preferences",
-                  icon: CalendarRange,
-                  path: "/settings/event-preferences",
-                  adminOnly: true,
-                  teamOnly: true,
-                },
-              ]
-            : [
-                {
-                  id: "icp",
-                  label: "ICP",
-                  icon: Target,
-                  path: "/settings/icp",
-                  adminOnly: true,
-                  teamOnly: true,
-                },
-              ]),
+          {
+            id: "company-profile",
+            label: "Company profile",
+            icon: Building2,
+            path: "/settings/company-profile",
+          },
+          {
+            id: "icp",
+            label: "Ideal customer profiles",
+            icon: Target,
+            path: "/settings/icp",
+          },
           {
             id: "team",
             label: "Teams",
@@ -198,24 +157,8 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         items: [
           { id: "tags", label: "Tags", icon: Tag, path: "/settings/tags" },
           {
-            id: "objectives",
-            label: "Objectives",
-            icon: Target,
-            path: "/settings/objectives",
-            relatedPaths: ["/settings/key-results"],
-            teamOnly: true,
-          },
-          {
-            id: "types",
-            label: "Event Types",
-            icon: Type,
-            path: "/settings/types",
-            relatedPaths: ["/settings/sub-types"],
-            teamOnly: true,
-          },
-          {
             id: "lead-statuses",
-            label: "Lead Statuses",
+            label: "Prospect statuses",
             icon: CircleDot,
             path: "/settings/lead-statuses",
             teamOnly: true,
@@ -226,47 +169,12 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
             icon: FileText,
             path: "/settings/custom-fields",
           },
-          {
-            id: "currencies",
-            label: "Currencies",
-            icon: CircleDollarSign,
-            path: "/settings/currencies",
-            adminOnly: true,
-            teamOnly: true,
-          },
-          {
-            id: "expense-categories",
-            label: "Expense Categories",
-            icon: Wallet,
-            path: "/settings/expense-categories",
-          },
-          {
-            id: "activity-types",
-            label: "Activity Types",
-            icon: Store,
-            path: "/settings/activity-types",
-            teamOnly: true,
-          },
         ],
       },
       {
         id: "content",
         label: "Content",
         items: [
-          {
-            id: "forms",
-            label: "Forms",
-            icon: LayoutTemplate,
-            path: "/settings/forms",
-            teamOnly: true,
-          },
-          {
-            id: "landing-pages",
-            label: "Landing pages",
-            icon: PanelsTopLeft,
-            path: "/settings/landing-pages",
-            teamOnly: true,
-          },
           {
             id: "email-templates",
             label: "Email Templates",
@@ -326,15 +234,13 @@ const INDIVIDUAL_SETTINGS_PREFIXES = [
   "/settings/general",
   "/settings/team",
   "/settings/integrations",
-  "/settings/expense-categories",
   "/settings/tags",
   "/settings/custom-fields",
   "/settings/plans",
   "/settings/billing",
-  "/business-card",
+  "/settings/company-profile",
+  "/settings/icp",
   "/email-signature",
-  "/virtual-backgrounds",
-  "/qr-code",
 ];
 
 export function isIndividualSettingsPath(path: string) {

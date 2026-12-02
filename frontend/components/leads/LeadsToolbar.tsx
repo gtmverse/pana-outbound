@@ -87,8 +87,6 @@ interface LeadsToolbarProps {
   workspaceId: string;
   /** Sub-teams for “Sub-team” filter (Phase 3). */
   teams?: { team_id: string; name: string }[];
-  /** Workspace events for event filter. */
-  workspaceEvents?: { id: string; name?: string }[];
   selectedLeadIds?: string[];
   onBulkDeleteLeads?: () => void;
   /** Opens the bulk Enrich dialog for the selected leads. */
@@ -126,7 +124,6 @@ export function LeadsToolbar({
   predefinedViews = [],
   workspaceId,
   teams = [],
-  workspaceEvents = [],
   savedViews,
   viewActionsId,
   setViewActionsId,

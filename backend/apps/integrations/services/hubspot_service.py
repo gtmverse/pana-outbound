@@ -1534,57 +1534,6 @@ def fetch_deals_batch(access_token, deal_ids, properties=None):
         return [], str(e)
 
 
-def get_closed_won_deal_amounts(access_token, contact_ids, base_currency=None):
-    """
-    For each contact, fetch associated deals. Filter closed-won deals and sum amounts.
-    Returns dict: {contact_id: total_amount} (float).
-    When base_currency is provided, deal amounts are converted to that currency.
-    """
-    from decimal import Decimal
-
-    from apps.expenses.services.exchange_rate_service import convert
-
-    contact_ids = [str(c) for c in contact_ids]
-    contact_to_deals = fetch_contact_deal_associations_batch(access_token, contact_ids)
-    result = {cid: 0.0 for cid in contact_ids}
-    all_deal_ids = []
-    for cid_str, deal_ids in contact_to_deals.items():
-        all_deal_ids.extend(deal_ids)
-
-    if not all_deal_ids:
-        return result
-
-    unique_deal_ids = list(set(all_deal_ids))
-    deals, err = fetch_deals_batch(access_token, unique_deal_ids)
-    if err:
-        return {cid: 0.0 for cid in contact_ids}
-
-    base = (base_currency or "").upper() or None
-    deal_amounts = {}
-    for deal in deals:
-        props = deal.get("properties") or {}
-        stage = (props.get("dealstage") or "").lower()
-        if stage != CLOSED_WON_STAGE:
-            continue
-        try:
-            amt = Decimal(str(props.get("amount") or 0))
-        except (TypeError, ValueError):
-            amt = Decimal("0")
-        if amt <= 0:
-            continue
-        deal_currency = (props.get("deal_currency_code") or base or "USD").upper()
-        if base and deal_currency != base:
-            converted, _ = convert(amt, deal_currency, base)
-            amt = converted if converted is not None else amt
-        deal_amounts[str(deal.get("id"))] = float(amt)
-
-    for cid_str, dids in contact_to_deals.items():
-        total = sum(deal_amounts.get(str(d), 0) for d in dids)
-        result[cid_str] = total
-
-    return result
-
-
 def contact_properties_to_lead_data(contact):
     """Map HubSpot contact object to dict of Lead/Person fields."""
     props = contact.get("properties") or {}
@@ -1648,15 +1597,13 @@ def find_existing_hubspot_lead(workspace_id, hubspot_id, email=None):
     return None
 
 
-def apply_hubspot_contact_to_lead(lead, raw, event, user, hubspot_id):
+def apply_hubspot_contact_to_lead(lead, raw, user, hubspot_id):
     """Apply HubSpot contact fields to an existing lead row.
 
     Blank CRM values do not clear phone, notes, or anything else already stored.
-    A form contact keeps its event; a HubSpot-owned lead follows the sync event.
     """
     from apps.integrations.services.crm_sync.upsert import (
         claim_provider_on_lead,
-        lead_follows_sync_event,
         prefer_incoming_text,
     )
     from apps.leads.services.lead_activity_log import log_contact_sync, snapshot_lead_fields
@@ -1664,12 +1611,8 @@ def apply_hubspot_contact_to_lead(lead, raw, event, user, hubspot_id):
     before = snapshot_lead_fields(lead)
     channel_before = (lead.event_channel or '').strip()
     crm_before = (lead.matched_crm_id or '').strip()
-    if event and lead_follows_sync_event(lead, 'hubspot'):
-        lead.workspace = event.workspace
+    if not lead.workspace_assignment_source:
         lead.workspace_assignment_source = 'explicit'
-        lead.event = event
-        lead.event_name = event.name
-        lead.event_date = event.start_date
     if user and not lead.captured_by_id:
         lead.captured_by = user
     email = (raw.get('email') or '').strip()
@@ -1711,15 +1654,12 @@ def apply_hubspot_contact_to_lead(lead, raw, event, user, hubspot_id):
     )
 
 
-def build_hubspot_lead_create_kwargs(raw, event, user, person, hubspot_id, email):
+def build_hubspot_lead_create_kwargs(raw, workspace_id, user, person, hubspot_id, email):
     """Kwargs for creating a new lead from a HubSpot contact."""
     return {
-        'workspace': event.workspace,
+        'workspace_id': workspace_id,
         'workspace_assignment_source': 'explicit',
-        'event': event,
         'person': person,
-        'event_name': event.name,
-        'event_date': event.start_date,
         'event_channel': 'hubspot',
         'source': 'hubspot',
         'captured_by': user,
@@ -1741,7 +1681,6 @@ def build_hubspot_lead_create_kwargs(raw, event, user, person, hubspot_id, email
 
 def sync_contacts_to_leads(
     workspace_id,
-    event_id,
     user,
     selected_ids=None,
     limit=None,
@@ -1765,8 +1704,7 @@ def sync_contacts_to_leads(
     Returns dict: created, updated, skipped, errors (list of strings).
     """
     from apps.integrations.services.credential_resolver import resolve_hubspot_auth
-    from apps.events.models import Event
-    from apps.leads.models import Lead, Person
+    from apps.leads.models import Lead
     from apps.leads.services.person_merge import get_or_create_person_by_email
 
     result = {"created": 0, "updated": 0, "skipped": 0, "errors": []}
@@ -1774,12 +1712,6 @@ def sync_contacts_to_leads(
     integration = resolve_hubspot_auth(workspace_id)
     if integration is None:
         result["errors"].append("HubSpot is not connected for this workspace.")
-        return result
-
-    try:
-        event = Event.objects.get(id=event_id, workspace_id=workspace_id)
-    except Event.DoesNotExist:
-        result["errors"].append("Event not found.")
         return result
 
     access_token, err = get_valid_access_token(integration)
@@ -1852,13 +1784,13 @@ def sync_contacts_to_leads(
                         result["skipped"] += 1
                         processed_count += 1
                         continue
-                    apply_hubspot_contact_to_lead(existing, raw, event, user, hubspot_id)
+                    apply_hubspot_contact_to_lead(existing, raw, user, hubspot_id)
                     synced.append((existing, contact))
                     result["updated"] += 1
                 else:
                     lead = Lead.objects.create(
                         **build_hubspot_lead_create_kwargs(
-                            raw, event, user, person, hubspot_id, email
+                            raw, workspace_id, user, person, hubspot_id, email
                         )
                     )
                     from apps.leads.services.lead_activity_log import log_lead_created
@@ -2474,7 +2406,7 @@ def push_leads_to_hubspot(workspace_id, lead_ids, user=None) -> dict:
 
     leads = list(
         Lead.objects.filter(workspace_id=workspace_id, id__in=lead_ids)
-        .select_related("assigned_to", "event")
+        .select_related("assigned_to")
         .order_by("created_at")
     )
     if not leads:

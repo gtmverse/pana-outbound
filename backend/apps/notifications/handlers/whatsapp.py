@@ -1,54 +1,34 @@
-"""Handlers for WhatsApp sending failures.
-
-Category is 'event' rather than a new one: every WhatsApp campaign belongs to
-exactly one event, and the organiser reads this as "my event's messages are not
-going out" rather than as a separate WhatsApp concern. It also means these reuse
-the notification preferences and UI that already exist for events, instead of
-shipping a category the frontend does not know how to render.
-"""
+"""Handlers for WhatsApp sending failures (category 'campaign')."""
 
 from apps.notifications.services import bulk_create_notifications
 
 
 def _recipients(workspace):
-    """Admins and event managers — the people who can actually fix this."""
+    """Admins and owners — the people who can actually fix this."""
     from apps.workspaces.models import WorkspaceMembership
 
     return [
         m.user for m in WorkspaceMembership.objects.filter(
             workspace=workspace,
             is_active=True,
-            role__in=['admin', 'owner', 'event_manager'],
+            role__in=['admin', 'owner'],
             user__isnull=False,
         ).select_related('user')
     ]
 
 
-def _campaign_and_event(payload):
-    from apps.events.models import Event
+def _campaign(payload):
     from apps.whatsapp.models.campaign import WhatsAppCampaign
 
-    campaign = None
-    if payload.get('campaign_id'):
-        campaign = WhatsAppCampaign.objects.filter(
-            id=payload['campaign_id']
-        ).first()
-
-    event = None
-    if payload.get('event_id'):
-        event = Event.objects.filter(id=payload['event_id']).first()
-    elif campaign is not None:
-        event = campaign.event
-
-    return campaign, event
+    if not payload.get('campaign_id'):
+        return None
+    return WhatsAppCampaign.objects.filter(id=payload['campaign_id']).first()
 
 
-def _target_url(workspace_id, campaign, event):
+def _target_url(workspace_id, campaign):
     if campaign is not None:
-        return f'/events/{workspace_id}/whatsapp-campaigns/{campaign.id}'
-    if event is not None:
-        return f'/events/{workspace_id}/{event.id}'
-    return f'/events/{workspace_id}/settings/integrations'
+        return f'/w/{workspace_id}/whatsapp-campaigns/{campaign.id}'
+    return f'/w/{workspace_id}/settings/integrations'
 
 
 def handle_whatsapp_template_error(event_row):
@@ -59,7 +39,7 @@ def handle_whatsapp_template_error(event_row):
     nobody knew had stopped.
     """
     p = event_row.payload
-    campaign, event = _campaign_and_event(p)
+    campaign = _campaign(p)
     workspace = event_row.workspace
 
     template = p.get('template_name') or 'a WhatsApp template'
@@ -68,7 +48,7 @@ def handle_whatsapp_template_error(event_row):
     bulk_create_notifications(
         workspace=workspace,
         recipients=_recipients(workspace),
-        category='event',
+        category='campaign',
         verb='whatsapp_template_error',
         title=f'WhatsApp messages are failing{where}',
         description=(
@@ -79,7 +59,7 @@ def handle_whatsapp_template_error(event_row):
         ),
         target_type='whatsapp_campaign',
         target_id=campaign.id if campaign is not None else None,
-        target_url=_target_url(workspace.id, campaign, event),
+        target_url=_target_url(workspace.id, campaign),
         # One per person per campaign per template, so a 10,000-person campaign
         # does not produce 10,000 notifications for one broken template.
         idempotency_key_template=(
@@ -98,13 +78,12 @@ def handle_whatsapp_config_error(event_row):
     when it surfaced inside one campaign.
     """
     p = event_row.payload
-    campaign, event = _campaign_and_event(p)
     workspace = event_row.workspace
 
     bulk_create_notifications(
         workspace=workspace,
         recipients=_recipients(workspace),
-        category='event',
+        category='campaign',
         verb='whatsapp_config_error',
         title='WhatsApp sending is not working',
         description=(
@@ -115,7 +94,7 @@ def handle_whatsapp_config_error(event_row):
         ),
         target_type='whatsapp_config',
         target_id=None,
-        target_url=f'/events/{workspace.id}/settings/integrations',
+        target_url=f'/w/{workspace.id}/settings/integrations',
         # Not keyed on the campaign: the credentials are shared, so one alert
         # per workspace is the honest count however many campaigns noticed.
         idempotency_key_template=(

@@ -1,6 +1,6 @@
 import { useRouter } from "next/router";
 
-/** `workspaceId` segment from app URLs (`/events/[workspaceId]/…`). */
+/** `workspaceId` segment from app URLs (`/w/[workspaceId]/…`). */
 export function useWorkspaceId(): string | undefined {
   const router = useRouter();
   const raw = router.query.workspaceId;

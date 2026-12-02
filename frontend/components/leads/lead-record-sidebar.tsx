@@ -29,7 +29,6 @@ import StatusRecordSelect from "@/components/leads/status-record-select";
 import LifecycleRecordSelect from "@/components/leads/lifecycle-record-select";
 import TagsRecordSelect from "@/components/leads/tags-record-select";
 import SourceRecordSelect from "@/components/leads/source-record-select";
-import EventRecordSelect from "@/components/events/event-record-select";
 import {
   RecordSidebarDetailsTitle,
   RecordSidebarShell,
@@ -180,28 +179,6 @@ export default function LeadRecordSidebar({
       }),
   );
 
-  const { data: eventsData, isLoading: eventsLoading } = useSWR(
-    workspaceId ? `lead-record-events-${workspaceId}` : null,
-    () =>
-      apiClient.get(`/v1/${workspaceId}/events/`, {
-        params: { page_size: 500 },
-      }),
-  );
-
-  const eventOptions = useMemo(() => {
-    const rows = Array.isArray(eventsData)
-      ? eventsData
-      : eventsData?.results || [];
-    return rows.map(
-      (ev: { id: string; name?: string; start_date?: string }) => ({
-        value: String(ev.id),
-        label: ev.start_date
-          ? `${ev.name || "Event"} (${ev.start_date.split("T")[0]})`
-          : ev.name || "Event",
-      }),
-    );
-  }, [eventsData]);
-
   const leadCustomFields = (
     Array.isArray(customFieldData)
       ? customFieldData
@@ -219,11 +196,6 @@ export default function LeadRecordSidebar({
       : {};
 
   const name = leadDisplayName(lead);
-  const eventId =
-    lead.event?.id || lead.event_id
-      ? String(lead.event?.id || lead.event_id)
-      : null;
-  const eventDisplay = (lead.event?.name || lead.event_name || "").trim();
   const sourceLabel = leadSourceLabel(lead.source, lead.raw_payload, lead.event_channel);
   const locationText = formatLocation(lead);
   const ipLocationText = [lead.ip_city, lead.ip_state, lead.ip_country]
@@ -424,31 +396,6 @@ export default function LeadRecordSidebar({
               />
             </RecordDetailRow>
 
-            <RecordDetailRow icon={HiOutlineCalendarDays} label="Event">
-              {canEdit ? (
-                <EventRecordSelect
-                  value={eventId}
-                  displayLabel={eventDisplay}
-                  options={eventOptions}
-                  canEdit={canEdit}
-                  isLoading={eventsLoading}
-                  emptyLabel="No event"
-                  onSave={async (next) => {
-                    await patchLead({ event_id: next });
-                  }}
-                />
-              ) : eventId && eventDisplay ? (
-                <Link
-                  href={workspacePath(workspaceId, `/${eventId}`)}
-                  className="block min-w-0 truncate text-sm text-[#8061FF] hover:underline"
-                  title={eventDisplay}
-                >
-                  {eventDisplay}
-                </Link>
-              ) : (
-                <span className="text-sm italic text-gray-400">No event</span>
-              )}
-            </RecordDetailRow>
 
             {leadCustomFields.map(
               (field: {

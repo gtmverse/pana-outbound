@@ -1,4 +1,3 @@
-# event-management/backend/common/email_renderer.py
 """
 Render React Email templates (frontend/emails) to HTML via Node subprocess.
 """

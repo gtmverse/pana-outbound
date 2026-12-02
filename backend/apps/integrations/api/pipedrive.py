@@ -2,7 +2,6 @@
 
 import logging
 
-from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -126,22 +125,14 @@ def pipedrive_disconnect(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def pipedrive_sync(request):
-    from apps.events.models import Event
-
     workspace_id = request.data.get('workspace_id')
-    event_id = request.data.get('event_id')
 
     workspace, err = _get_workspace(request, workspace_id)
     if err:
         return err
 
-    if not event_id:
-        return Response({'error': 'event_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-
-    event = get_object_or_404(Event, id=event_id, workspace=workspace)
-
     try:
-        result = pipedrive_service.sync_persons(workspace, event, request.user)
+        result = pipedrive_service.sync_persons(workspace, request.user)
     except Exception:
         logger.exception('Pipedrive sync failed')
         return Response({'error': 'Sync failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

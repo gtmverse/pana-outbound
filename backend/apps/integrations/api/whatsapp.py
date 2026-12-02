@@ -67,7 +67,7 @@ def whatsapp_status(request):
         status_value = 'active'
 
     last_log = WhatsAppMessageLog.objects.filter(
-        event__workspace_id=workspace.id
+        campaign__workspace_id=workspace.id
     ).order_by('-created_at').first()
 
     # The sender is one platform-wide Meta number shared by every workspace —
@@ -87,75 +87,3 @@ def whatsapp_status(request):
         'last_message_at': last_log.created_at.isoformat() if last_log else None
     })
 
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def whatsapp_campaigns(request):
-    workspace, error = _require_workspace_member(request)
-    if error:
-        return error
-
-    from django.db.models import Count, Q
-
-    # We expect exactly 4 fixed templates:
-    # 1. registration_confirmation
-    # 2. event_invitation
-    # 3. pre_event_reminder
-    # 4. post_event_thank_you
-
-    # Cumulative, matching the campaign analytics endpoint. These were exclusive
-    # — 'sent' counted only rows still sitting at 'sent' — so one message that
-    # had been read reported sent=0, delivered=0, read=1 here and sent=1,
-    # delivered=1, read=1 there. Same question, two answers, and the one on this
-    # screen made a healthy campaign look like nothing had gone out.
-    #
-    # A message that was read was necessarily sent and delivered, so each stage
-    # counts everything that reached at least that far.
-    aggregations = WhatsAppMessageLog.objects.filter(
-        event__workspace_id=workspace.id
-    ).values('template_name').annotate(
-        sent=Count('id', filter=Q(status__in=['sent', 'delivered', 'read'])),
-        delivered=Count('id', filter=Q(status__in=['delivered', 'read'])),
-        read=Count('id', filter=Q(status='read')),
-        failed=Count('id', filter=Q(status='failed')),
-        queued=Count('id', filter=Q(status='queued'))
-    )
-
-    # Format into a clean response matching the 4 expected types
-    templates_meta = {
-        'registration_confirmation': {'name': 'Registration Confirmation'},
-        'event_invitation': {'name': 'Event Invitation & RSVP'},
-        'pre_event_reminder': {'name': 'Pre-Event Reminder'},
-        'post_event_thank_you': {'name': 'Post-Event Thank You'},
-    }
-
-    # Initialize all with 0 counts
-    results = {}
-    for key, meta in templates_meta.items():
-        results[key] = {
-            'template_id': key,
-            'name': meta['name'],
-            'sent': 0,
-            'delivered': 0,
-            'read': 0,
-            'failed': 0,
-            'queued': 0,
-            'total': 0,
-        }
-
-    for agg in aggregations:
-        t_name = agg['template_name']
-        if t_name in results:
-            results[t_name].update({
-                'sent': agg['sent'],
-                'delivered': agg['delivered'],
-                'read': agg['read'],
-                'failed': agg['failed'],
-                'queued': agg['queued'],
-                # Now that the stages overlap, summing them would count a read
-                # message three times. 'sent' already covers everything that
-                # left, so the row total is that plus what never did.
-                'total': agg['sent'] + agg['failed'] + agg['queued'],
-            })
-
-    return Response({'results': list(results.values())})

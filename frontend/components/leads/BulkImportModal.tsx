@@ -40,18 +40,9 @@ interface BulkImportModalProps {
   onClose: () => void;
   workspaceId: string;
   onSuccess: () => void;
-  eventId?: string | null;
 }
 
 type Step = "upload" | "mapping" | "importing" | "result";
-
-type WorkspaceEvent = {
-  id: string;
-  name: string;
-  start_date?: string | null;
-};
-
-const NO_EVENT_VALUE = "__none__";
 
 /** Whole credits for display, e.g. "1,250" (matches the sidebar balance). */
 function formatCredits(raw: string | number | undefined | null): string {
@@ -76,7 +67,6 @@ export default function BulkImportModal({
   onClose,
   workspaceId,
   onSuccess,
-  eventId,
 }: BulkImportModalProps) {
   const [step, setStep] = useState<Step>("upload");
   const [file, setFile] = useState<File | null>(null);
@@ -85,7 +75,6 @@ export default function BulkImportModal({
   const [columnMapping, setColumnMapping] = useState<
     Record<string, LeadImportFieldValue | "__none__">
   >({});
-  const [selectedEventId, setSelectedEventId] = useState<string>(NO_EVENT_VALUE);
   // Rows without an email get a background lookup from First Name + Company.
   const [enrichMissingEmails, setEnrichMissingEmails] = useState(true);
   const [result, setResult] = useState<{
@@ -143,28 +132,6 @@ export default function BulkImportModal({
     return raw.filter((f: LeadImportCustomFieldDefinition) => f.is_active !== false);
   }, [customFieldData]);
 
-  const { data: eventsData, isLoading: eventsLoading } = useSWR(
-    isOpen && workspaceId ? `events-lead-import-${workspaceId}` : null,
-    () => apiClient.get(`/v1/${workspaceId}/events/`, { params: { page_size: 500 } }),
-  );
-
-  const workspaceEvents = useMemo((): WorkspaceEvent[] => {
-    const raw = Array.isArray(eventsData)
-      ? eventsData
-      : eventsData?.results || eventsData?.data || [];
-    return Array.isArray(raw) ? raw : [];
-  }, [eventsData]);
-
-  const hasEventColumnMapping = useMemo(
-    () => Object.values(columnMapping).includes("event_name"),
-    [columnMapping],
-  );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setSelectedEventId(eventId || NO_EVENT_VALUE);
-  }, [isOpen, eventId]);
-
   const mappingValid = useMemo(
     () => validateColumnMapping(columnMapping) === null,
     [columnMapping],
@@ -216,9 +183,6 @@ export default function BulkImportModal({
   const buildFormData = (includeMapping = false) => {
     const formData = new FormData();
     if (file) formData.append("file", file);
-    const effectiveEventId =
-      selectedEventId !== NO_EVENT_VALUE ? selectedEventId : null;
-    if (effectiveEventId) formData.append("event_id", String(effectiveEventId));
     if (includeMapping) {
       formData.append("mapping", JSON.stringify(mappingToPayload(columnMapping)));
       formData.append("enrich_missing_emails", String(enrichMissingEmails));
@@ -350,7 +314,6 @@ export default function BulkImportModal({
     setFile(null);
     setPreview(null);
     setColumnMapping({});
-    setSelectedEventId(NO_EVENT_VALUE);
     setEnrichMissingEmails(true);
     setResult(null);
     setStep("upload");
@@ -410,13 +373,11 @@ export default function BulkImportModal({
           {step === "mapping" && preview ? (
             <DialogDescription className="text-sm text-muted-foreground">
               {mappingMeta}. Map First Name (or Full Name) and Company to
-              continue; email is optional. Optionally map an event column or
-              pick a default event below.
+              continue; email is optional.
             </DialogDescription>
           ) : step === "upload" ? (
             <DialogDescription className="text-sm text-muted-foreground">
-              Add leads from a spreadsheet export. You can assign an event on the
-              next step.
+              Add prospects from a spreadsheet export.
             </DialogDescription>
           ) : null}
         </DialogHeader>
@@ -429,46 +390,6 @@ export default function BulkImportModal({
             </div>
           ) : step === "mapping" && preview ? (
             <div className="space-y-4">
-              <div className="rounded-lg border border-gray-200 bg-gray-50/50 px-4 py-3 space-y-2">
-                <Label htmlFor="lead-import-default-event" className="text-sm">
-                  Default event{" "}
-                  <span className="text-muted-foreground font-normal">
-                    (optional)
-                  </span>
-                </Label>
-                <Select
-                  value={selectedEventId}
-                  onValueChange={setSelectedEventId}
-                  disabled={eventsLoading}
-                >
-                  <SelectTrigger
-                    id="lead-import-default-event"
-                    className="h-9 text-sm border-gray-200 bg-white"
-                  >
-                    <SelectValue
-                      placeholder={
-                        eventsLoading ? "Loading events…" : "No event"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_EVENT_VALUE}>No event</SelectItem>
-                    {workspaceEvents.map((ev) => (
-                      <SelectItem key={ev.id} value={ev.id}>
-                        {ev.name}
-                        {ev.start_date
-                          ? ` (${String(ev.start_date).split("T")[0]})`
-                          : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {hasEventColumnMapping
-                    ? "Used when a row has no event in the CSV. Rows with an event column value are matched to workspace events by name."
-                    : "Assigns every imported lead to this event when the CSV has no event column."}
-                </p>
-              </div>
               <div className="flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50/50 px-4 py-3">
                 <Checkbox
                   id="lead-import-enrich-emails"

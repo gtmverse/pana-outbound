@@ -228,7 +228,7 @@ def _person_company(person_data: dict) -> str:
     return ""
 
 
-def sync_persons(workspace, event, user) -> dict:
+def sync_persons(workspace, user) -> dict:
     """
     Fetch all Pipedrive Persons and upsert into Lead/Person with
     source='pipedrive', event_channel='pipedrive'.
@@ -356,7 +356,6 @@ def sync_persons(workspace, event, user) -> dict:
 
                     Lead.objects.create(
                         workspace=workspace,
-                        event=event,
                         first_name=first,
                         last_name=last,
                         display_name=name,

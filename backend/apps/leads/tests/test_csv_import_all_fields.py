@@ -204,7 +204,6 @@ class ImportAllFieldsTests(TestCase):
         return run_bulk_lead_import(
             rows,
             mapping or get_rule_based_mapping(headers),
-            event=None,
             user=self.user,
             workspace_id=self.workspace.id,
         )
@@ -242,7 +241,6 @@ class ImportAllFieldsTests(TestCase):
         self.assertEqual(lead.follow_up_reminder, "1_day_before")
         self.assertTrue(lead.consent_given)
         self.assertIsNotNone(lead.consent_at)
-        self.assertEqual(lead.event_name, "Global MarTech Summit")
 
         self.assertEqual([t["title"] for t in lead.tags], ["vip", "demo-booked"])
         self.assertEqual(

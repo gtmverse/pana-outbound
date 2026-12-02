@@ -55,9 +55,7 @@ ACQUISITION_SOURCE_CHOICES = [
     ("csv_import", "CSV Import"),
     ("api", "API"),
     ("manual", "Manual"),
-    ("event_capture", "Event Capture"),
-    ("form", "Form"),
-    ("pre_event_signal", "Pre-Event Signal"),
+    ("prospecting", "Prospecting"),
     ("demo_booking", "Demo Booking"),
 ]
 
@@ -72,6 +70,7 @@ LIFECYCLE_UPDATE_SOURCE_CHOICES = [
     ("system", "System"),
     ("manual", "Manual"),
     ("crm", "CRM"),
-    ("event", "Event"),
+    ("outbound", "Outbound"),
+    ("csv", "CSV Import"),
     ("demo", "Demo"),
 ]

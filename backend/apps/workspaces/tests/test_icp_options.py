@@ -194,38 +194,6 @@ class IcpOptionsApiTests(TestCase):
             WorkspaceICPOption.objects.filter(workspace=self.workspace, type="location").exists()
         )
 
-    def test_migration_backfills_existing_profile_values(self):
-        import importlib
-
-        from django.apps import apps as django_apps
-
-        from apps.workspaces.models import WorkspaceCompanyProfile, WorkspaceICPProfile
-
-        WorkspaceICPProfile.objects.create(
-            workspace=self.workspace,
-            name="Legacy",
-            industries=["Cybersecurity", "Quantum computing"],
-            technologies=["HubSpot", "hubspot"],
-            excluded_domains=["old.example.com"],
-        )
-        WorkspaceCompanyProfile.objects.create(
-            workspace=self.workspace, name="Opts Co", industry="Biotech"
-        )
-        migration = importlib.import_module("apps.workspaces.migrations.0031_seed_icp_options")
-        migration.seed_and_backfill(django_apps, None)
-        migration.seed_and_backfill(django_apps, None)  # safe to re-run
-
-        mine = WorkspaceICPOption.objects.filter(workspace=self.workspace)
-        self.assertEqual(
-            sorted(mine.values_list("type", "value")),
-            [
-                ("domain", "old.example.com"),
-                ("industry", "Biotech"),
-                ("industry", "Quantum computing"),
-                ("technology", "HubSpot"),
-            ],
-        )
-
     def test_register_values_skips_invalid_and_duplicates(self):
         created = register_values(
             self.workspace.id,

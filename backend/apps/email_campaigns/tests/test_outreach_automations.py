@@ -16,8 +16,6 @@ from apps.email_campaigns.services.outreach_automations import (
     set_automation_paused,
 )
 from apps.emails.models import EmailTemplate, EmailTrigger
-from apps.events.models.event import Event
-from apps.forms.models import Form
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
 User = get_user_model()
@@ -36,21 +34,6 @@ class OutreachAutomationsServiceTests(TestCase):
             role='admin',
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Summit',
-            owner=self.user,
-            start_date='2026-09-10',
-            end_date='2026-09-11',
-            external_lead_email_enabled=True,
-            internal_lead_email_enabled=False,
-        )
-        self.form = Form.objects.create(
-            workspace=self.workspace,
-            name='Register',
-            created_by=self.user,
-            email_settings={'send_auto_reply': True, 'reply_to_field_id': 'f_email'},
-        )
         self.template = EmailTemplate.objects.create(
             workspace=self.workspace,
             name='Lead hello',
@@ -65,24 +48,18 @@ class OutreachAutomationsServiceTests(TestCase):
             is_enabled=True,
         )
 
-    def test_list_includes_event_form_and_template(self):
+    def test_list_includes_template_trigger(self):
         items = list_outreach_automations(self.workspace.id)
         kinds = {i['kind'] for i in items}
-        self.assertIn('event_lead_external', kinds)
-        self.assertIn('event_lead_internal', kinds)
-        self.assertIn('form_auto_reply', kinds)
-        self.assertIn('template_trigger', kinds)
-        external = next(i for i in items if i['kind'] == 'event_lead_external')
-        self.assertEqual(external['status'], 'active')
-        internal = next(i for i in items if i['kind'] == 'event_lead_internal')
-        self.assertEqual(internal['status'], 'paused')
+        self.assertEqual(kinds, {'template_trigger'})
+        self.assertEqual(items[0]['status'], 'active')
 
-    def test_pause_form_auto_reply(self):
-        auto_id = f'form-auto-reply:{self.form.id}'
+    def test_pause_template_trigger(self):
+        auto_id = f'template-trigger:{self.trigger.id}'
         updated = set_automation_paused(self.workspace.id, auto_id, paused=True)
         self.assertEqual(updated['status'], 'paused')
-        self.form.refresh_from_db()
-        self.assertFalse(self.form.email_settings.get('send_auto_reply'))
+        self.trigger.refresh_from_db()
+        self.assertFalse(self.trigger.is_enabled)
 
     def test_overlaps_with_active_sequence(self):
         EmailSequence.objects.create(
@@ -95,8 +72,6 @@ class OutreachAutomationsServiceTests(TestCase):
         overlaps = find_outreach_overlaps(
             self.workspace.id,
             trigger='lead_created',
-            scope_type='event',
-            scope_id=str(self.event.id),
         )
         types = {o['type'] for o in overlaps}
         self.assertIn('sequence', types)
@@ -118,13 +93,18 @@ class OutreachAutomationsApiTests(TestCase):
         )
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
-        Event.objects.create(
+        template = EmailTemplate.objects.create(
             workspace=self.workspace,
-            name='Expo',
-            owner=self.user,
-            start_date='2026-10-01',
-            end_date='2026-10-02',
+            name='Hello',
+            category='lead',
+            subject='Hi',
+            body_html='<p>Hi</p>',
+            is_active=True,
         )
+        for trigger_type in ('lead_created', 'lead_assigned'):
+            EmailTrigger.objects.create(
+                template=template, trigger_type=trigger_type, is_enabled=True,
+            )
 
     def test_list_endpoint(self):
         url = f'/api/v1/{self.workspace.id}/outreach-automations/'

@@ -13,8 +13,6 @@ from apps.workspaces.listing_view_defaults import listing_view_defaults_payload
 
 MAX_LEADS_VIEWS = 50
 MAX_DEMO_BOOKINGS_VIEWS = 50
-MAX_EXPENSES_VIEWS = 50
-MAX_BUDGETS_VIEWS = 50
 MAX_REPORT_VIEWS = 20
 
 
@@ -37,7 +35,7 @@ def _deep_merge_dict(base, patch):
 
 
 def _validate_simple_listing(module_key, listing_patch, *, max_views, require_order=False):
-    """Validate listings.<module> subtree (demo/expenses/budgets-style views)."""
+    """Validate listings.<module> subtree (demo-bookings-style views)."""
     if not isinstance(listing_patch, dict):
         raise ValidationError(f"listings.{module_key} must be an object")
 
@@ -181,24 +179,6 @@ def _validate_demo_bookings_listing(db_patch):
     )
 
 
-def _validate_expenses_listing(expenses_patch):
-    _validate_simple_listing(
-        "expenses",
-        expenses_patch,
-        max_views=MAX_EXPENSES_VIEWS,
-        require_order=True,
-    )
-
-
-def _validate_budgets_listing(budgets_patch):
-    _validate_simple_listing(
-        "budgets",
-        budgets_patch,
-        max_views=MAX_BUDGETS_VIEWS,
-        require_order=True,
-    )
-
-
 def _validate_reports_module(module_key, module_patch):
     if not isinstance(module_patch, dict):
         raise ValidationError(f"reports.{module_key} must be an object")
@@ -253,14 +233,6 @@ def _validate_ui_preferences_patch(patch):
         demo_bookings = listings.get("demo_bookings")
         if demo_bookings is not None:
             _validate_demo_bookings_listing(demo_bookings)
-
-        expenses = listings.get("expenses")
-        if expenses is not None:
-            _validate_expenses_listing(expenses)
-
-        budgets = listings.get("budgets")
-        if budgets is not None:
-            _validate_budgets_listing(budgets)
 
     reports = patch.get("reports")
     if reports is not None:

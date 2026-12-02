@@ -15,7 +15,6 @@ from apps.integrations.services.credential_resolver import KnowlarityConnectionA
 from apps.integrations.services.knowlarity_service import (
     create_lead_from_call_end,
     ensure_call_status_custom_field,
-    ensure_knowlarity_capture_form,
     is_call_end_event,
     register_knowlarity_notifications,
 )
@@ -43,14 +42,6 @@ class KnowlarityConnector(ApiKeyConnector):
         channel = (body.get('channel') or parsed['config'].get('channel') or 'Basic').strip()
 
         call_status_field = ensure_call_status_custom_field(workspace)
-        capture_form = ensure_knowlarity_capture_form(workspace, user)
-
-        default_event_id = body.get('default_event_id')
-        default_event = None
-        if default_event_id:
-            from apps.events.models import Event
-
-            default_event = Event.objects.filter(id=default_event_id, workspace=workspace).first()
 
         existing = Connection.objects.filter(
             workspace=workspace,
@@ -65,8 +56,6 @@ class KnowlarityConnector(ApiKeyConnector):
 
         config = {
             'knowlarity_channel': channel,
-            'form_id': str(capture_form.id),
-            'default_event_id': str(default_event.id) if default_event else None,
             'call_status_custom_field': (
                 body.get('call_status_custom_field') or call_status_field.name
             ),
@@ -102,7 +91,6 @@ class KnowlarityConnector(ApiKeyConnector):
             'knowlarity_number': knowlarity_number,
             'webhook_url': webhook_url,
             'webhook_secret': webhook_secret,
-            'form_id': str(capture_form.id),
             'call_status_custom_field': config['call_status_custom_field'],
             'notifications_registered': adapter.notifications_registered,
             'notifications_register_message': register_msg if not register_ok else 'ok',

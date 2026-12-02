@@ -5,13 +5,11 @@ Returns KPI summary cards for the dashboard:
   - total_contacts  (all-time WorkspaceContact people stock)
   - leads_captured  (+ growth vs previous period; excludes CRM imports)
   - demo_bookings   (+ growth)
-  - events_count
-  - revenue_influenced (+ growth)
+  - won / win rate, CRM imports
 
 Query params:
   start       YYYY-MM-DD  inclusive range start
   end         YYYY-MM-DD  inclusive range end
-  event_id    UUID | "all"  (default "all")
 """
 
 from rest_framework.decorators import api_view, permission_classes
@@ -42,9 +40,8 @@ def dashboard_kpis_view(request, workspace_id):
         request.GET.get("start"),
         request.GET.get("end"),
     )
-    event_id_param = request.GET.get("event_id", "all")
 
     return Response(
-        build_kpis_payload(workspace_id, start, end, event_id_param),
+        build_kpis_payload(workspace_id, start, end),
         status=status.HTTP_200_OK,
     )

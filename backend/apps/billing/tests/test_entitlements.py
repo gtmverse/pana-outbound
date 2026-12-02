@@ -58,7 +58,6 @@ class EntitlementsResolverTests(TestCase):
         ent = get_workspace_entitlements(self.workspace)
         self.assertEqual(ent.plan_tier, 'free')
         self.assertEqual(ent.limits['contacts'], 10)
-        self.assertIsNone(ent.limits['digital_cards'])
         self.assertEqual(ent.limits['ai_credits_month'], 0)
 
     def test_individual_solo_limits_match_pricing_copy(self):
@@ -71,11 +70,8 @@ class EntitlementsResolverTests(TestCase):
         self.assertEqual(ent.limits['card_scans_month'], 100)
         self.assertEqual(ent.limits['seats'], 1)
         self.assertIsNone(ent.limits['contacts'])
-        self.assertIsNone(ent.limits['badge_scans'])
-        self.assertIsNone(ent.limits['digital_cards'])
         self.assertEqual(ent.limits['ai_credits_month'], 100)
         self.assertIsNone(ent.limits['personal_calendars'])
-        self.assertIsNone(ent.limits['events'])
         self.assertFalse(ent.features.get('offline_capture'))
         self.assertEqual(ent.features.get('ai_enrichment'), 'limited')
         self.assertTrue(ent.features.get('meeting_booking'))
@@ -84,14 +80,6 @@ class EntitlementsResolverTests(TestCase):
         self.assertEqual(ent.features.get('email_templates'), 'basic')
         self.assertTrue(ent.has_feature('email_templates'))
         self.assertFalse(ent.has_feature('crm'))
-
-    def test_lite_digital_cards_unlimited(self):
-        self.workspace.plan_tier = 'individual_lite'
-        self.workspace.plan_segment = 'individual'
-        self.workspace.subscription_status = 'active'
-        self.workspace.save()
-        ent = get_workspace_entitlements(self.workspace)
-        self.assertIsNone(ent.limits['digital_cards'])
 
     def test_team_business_features(self):
         self.workspace.plan_tier = 'team_business'
@@ -103,7 +91,6 @@ class EntitlementsResolverTests(TestCase):
         self.assertTrue(ent.has_feature('email_campaigns'))
         self.assertTrue(ent.has_feature('api_access'))
         self.assertEqual(ent.limits['seats'], 10)
-        self.assertEqual(ent.limits['registrations'], 500)
         self.assertEqual(ent.limits['ai_credits_month'], 10000)
 
     def test_override_effective_tier(self):
@@ -194,20 +181,6 @@ class GateTests(TestCase):
         self.assertFalse(blocked.allowed)
         with self.assertRaises(PlanGateError):
             assert_contacts(self.workspace, used=10, delta=1)
-
-    @override_settings(PLAN_ENFORCEMENT_MODE='off')
-    def test_individual_digital_cards_are_unlimited(self):
-        from apps.billing.entitlements import (
-            assert_digital_cards,
-            check_digital_cards,
-        )
-
-        self.workspace.plan_segment = 'individual'
-        self.workspace.save(update_fields=['plan_segment'])
-        ok = check_digital_cards(self.workspace, used=50, delta=1)
-        self.assertTrue(ok.allowed)
-        self.assertIsNone(ok.limit)
-        assert_digital_cards(self.workspace, used=50, delta=1)
 
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
     def test_email_templates_always_enforced_on_free(self):

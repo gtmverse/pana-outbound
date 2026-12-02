@@ -297,7 +297,7 @@ class ZohoInboundTests(CrmEventFieldsBase):
         with patch.object(zohocrmservice, "get_valid_access_token", return_value=("token", None)), patch.object(
             zohocrmservice.requests, "get", return_value=_resp(200, {"data": [contact], "info": {}})
         ) as mock_get, patch.object(zohocrmservice, "push_lead_to_zoho") as mock_push:
-            result = zohocrmservice.sync_contacts_to_leads(self.workspace.id, self.event.id, self.user)
+            result = zohocrmservice.sync_contacts_to_leads(self.workspace.id, self.user)
 
         self.assertEqual((result["created"], result["errors"]), (1, []))
         self.assertIn("Event_Lead_Tags", mock_get.call_args.kwargs["params"]["fields"])
@@ -343,7 +343,7 @@ class ZohoInboundTests(CrmEventFieldsBase):
             zohocrmservice.handle_contact_webhook(self.workspace, {"ids": ["z3"]})
 
         lead.refresh_from_db()
-        self.assertEqual((lead.source, lead.event_name, lead.event_id), (source, event_name, self.event.id))
+        self.assertEqual((lead.source, lead.event_name), (source, event_name))
 
 
 class DynamicsInboundTests(CrmEventFieldsBase):
@@ -466,7 +466,7 @@ class DynamicsInboundTests(CrmEventFieldsBase):
         with patch.object(microsoft_dynamics_365_service, "get_valid_access_token", return_value=("token", None)), patch.object(
             microsoft_dynamics_365_service.requests, "get", return_value=_resp(200, {"value": [contact]})
         ) as mock_get:
-            result = microsoft_dynamics_365_service.sync_contacts_to_leads(self.workspace.id, self.event.id, self.user)
+            result = microsoft_dynamics_365_service.sync_contacts_to_leads(self.workspace.id, self.user)
 
         self.assertEqual((result["created"], result["errors"]), (1, []))
         self.assertIn("cr8_panaleadtags", mock_get.call_args.args[0])

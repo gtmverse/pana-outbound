@@ -4,7 +4,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.leads.models.note import LeadNote
 from apps.leads.services.lead_notes import attach_lead_note_previews
@@ -26,19 +25,12 @@ class LeadNotePreviewTests(TestCase):
             role="admin",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-            start_date="2026-06-01",
-        )
         self.person = Person.objects.create(
             primary_email="preview@acme.com",
             full_name="Preview Lead",
         )
         self.lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person,
             first_name="Preview",
             last_name="Lead",

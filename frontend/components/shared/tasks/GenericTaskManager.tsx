@@ -48,8 +48,8 @@ import {
 } from "@/lib/tasks-sort-options";
 
 // Import sub-components (these are already module-agnostic)
-import TaskStats from "@/components/events/tasks/task-stats";
-import TaskTable from "@/components/events/tasks/task-table";
+import TaskStats from "@/components/shared/tasks/task-stats";
+import TaskTable from "@/components/shared/tasks/task-table";
 
 interface GenericTaskManagerProps {
   moduleConfig: TaskModuleConfig;

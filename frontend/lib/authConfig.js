@@ -141,38 +141,10 @@ export function isTeamPlanSegment(segment) {
 }
 
 /** Paths (workspace-relative suffix) restricted to team plan. */
-export const TEAM_ONLY_PATH_PREFIXES = [
-  "/discover",
-  "/events",
-  "/calendar",
-  "/tasks",
-  "/assets",
-  "/meetups",
-  "/create",
-  "/email-campaigns",
-  "/linkedin-campaigns",
-  "/whatsapp-campaigns",
-  "/dashboard",
-  "/business-cards",
-  "/insights",
-];
+export const TEAM_ONLY_PATH_PREFIXES = [];
 
 /** Paths (workspace-relative suffix) restricted to individual plan. */
-export const INDIVIDUAL_ONLY_PATH_PREFIXES = [
-  "/home",
-  "/business-card",
-  "/email-signature",
-  "/qr-code",
-  "/virtual-backgrounds",
-  "/meetings",
-  "/expense",
-  "/inbox",
-  "/follow-ups",
-  "/insight",
-];
-
-const EVENT_DETAIL_RE =
-  /^\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/|$)/i;
+export const INDIVIDUAL_ONLY_PATH_PREFIXES = [];
 
 function pathMatchesPrefixes(suffix, prefixes) {
   if (!suffix) return false;
@@ -185,27 +157,15 @@ function pathMatchesPrefixes(suffix, prefixes) {
 
 export function isTeamOnlyWorkspacePath(suffix) {
   if (!suffix) return false;
-  const path = suffix.startsWith("/") ? suffix : `/${suffix}`;
-  const base = path.split("?")[0];
-  if (EVENT_DETAIL_RE.test(base)) return true;
   return pathMatchesPrefixes(suffix, TEAM_ONLY_PATH_PREFIXES);
 }
 
-// Brand kit pages: team (Events) workspaces open them from the main sidebar too.
-const SHARED_PATH_PREFIXES = [
-  "/business-card",
-  "/email-signature",
-  "/virtual-backgrounds",
-  "/qr-code",
-];
-
 export function isIndividualOnlyWorkspacePath(suffix) {
-  if (pathMatchesPrefixes(suffix, SHARED_PATH_PREFIXES)) return false;
   return pathMatchesPrefixes(suffix, INDIVIDUAL_ONLY_PATH_PREFIXES);
 }
 
 export const INDIVIDUAL_HOME_SUFFIX = "/home";
-export const TEAM_HOME_SUFFIX = "/dashboard";
+export const TEAM_HOME_SUFFIX = "/home";
 
 export function homeSuffixForPlanSegment(segment) {
   return segment === "individual" ? INDIVIDUAL_HOME_SUFFIX : TEAM_HOME_SUFFIX;

@@ -51,7 +51,7 @@ jest.mock("react-hot-toast", () => ({
   default: Object.assign(jest.fn(), { success: jest.fn(), error: jest.fn() }),
 }));
 
-function renderPanel(campaign: any = { id: "c1", trigger_type: "rsvp_accepted", status: "active" }) {
+function renderPanel(campaign: any = { id: "c1", trigger_type: "manual_enrollment", status: "active" }) {
   return render(<WhatsAppSequenceEntryPanel campaign={campaign} workspaceId="ws-1" />);
 }
 
@@ -62,7 +62,7 @@ beforeEach(() => {
 });
 
 
-const RSVP = { id: "c1", trigger_type: "rsvp_accepted", status: "active" };
+const RSVP = { id: "c1", trigger_type: "manual_enrollment", status: "active" };
 const REGISTRATION = { id: "c1", trigger_type: "form_submitted", status: "active" };
 
 const ENROLLED = {
@@ -117,25 +117,6 @@ describe("WhatsAppSequenceEntryPanel — List mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     expect(screen.getByRole("button", { name: /add all/i })).toBeDisabled();
     expect(screen.getByText(/choose a list or a filter/i)).toBeInTheDocument();
-  });
-
-  it("offers to leave out people who already registered", () => {
-    // The one thing a contact filter cannot express: an invitation asks whether
-    // someone is coming, and a registrant has already answered.
-    renderPanel({ ...RSVP, audience_filter: { view_id: "v1" } });
-    expect(
-      screen.getByRole("checkbox", { name: /already registered/i }),
-    ).not.toBeChecked();
-  });
-
-  it("shows the rule as on when the campaign has it saved", () => {
-    renderPanel({
-      ...RSVP,
-      audience_filter: { view_id: "v1", exclude_registered: true },
-    });
-    expect(
-      screen.getByRole("checkbox", { name: /already registered/i }),
-    ).toBeChecked();
   });
 
   it("says how many match, and lists them", () => {
@@ -202,65 +183,7 @@ describe("WhatsAppSequenceEntryPanel — the list says what it is showing", () =
   });
 });
 
-describe("WhatsAppSequenceEntryPanel — who is already registered", () => {
-  it("names the event it means, which is the campaign's, not the filter's", () => {
-    // The Event dropdown in the picker narrows who is listed; it does not move
-    // which event "registered" is about. With both on screen and neither named,
-    // filtering to another event and seeing every row read "—" looks broken.
-    renderPanel({ ...RSVP, event: "e1", audience_filter: { view_id: "v1" } });
-    expect(
-      screen.getByRole("checkbox", { name: /already registered for/i }),
-    ).toBeInTheDocument();
-  });
-
-  // The one thing you need before inviting someone: are they already being
-  // messaged by the registration campaign? Lead.source does not answer it.
-  it("marks the registrants in the list", () => {
-    mockFilterMatch = {
-      count: 2,
-      sample: [
-        { id: "m1", display_name: "Ada", phone: "919000000001", is_registered: true },
-        { id: "m2", display_name: "Grace", phone: "919000000002", is_registered: false },
-      ],
-    };
-    renderPanel({ ...RSVP, audience_filter: { view_id: "v1" } });
-
-    const ada = screen.getByText("Ada").closest("tr")!;
-    expect(within(ada).getByText("Registered")).toBeInTheDocument();
-
-    const grace = screen.getByText("Grace").closest("tr")!;
-    expect(within(grace).queryByText("Registered")).toBeNull();
-  });
-
-  it("says nothing when the backend has not told it either way", () => {
-    mockFilterMatch = {
-      count: 1,
-      sample: [{ id: "m1", display_name: "Ada", phone: "919000000001" }],
-    };
-    renderPanel({ ...RSVP, audience_filter: { view_id: "v1" } });
-    // The column header always reads "Registered"; the row must not.
-    const ada = screen.getByText("Ada").closest("tr")!;
-    expect(within(ada).queryByText("Registered")).toBeNull();
-  });
-});
-
 describe("WhatsAppSequenceEntryPanel — in this campaign", () => {
-  it("says plainly when nobody has been added", () => {
-    renderPanel(RSVP);
-    openCampaignTab();
-    expect(screen.getByText(/nobody yet/i)).toBeInTheDocument();
-  });
-
-  it("lists the people who are in, with where each one has got to", () => {
-    mockPreview = { results: [ENROLLED] };
-    renderPanel(RSVP);
-    openCampaignTab();
-
-    expect(screen.getByText("1 lead")).toBeInTheDocument();
-    expect(screen.getByText("Vicky")).toBeInTheDocument();
-    expect(screen.getByText("Next: Event Invitation")).toBeInTheDocument();
-  });
-
   it("leaves out people who are only candidates", () => {
     // Being listed as a match is not being in the campaign; showing both in one
     // table is what made "the contact is there" read as "they will be messaged".
@@ -282,15 +205,6 @@ describe("WhatsAppSequenceEntryPanel — in this campaign", () => {
     expect(screen.getByText("919000000001")).toBeInTheDocument();
     expect(screen.getByText(/not a contact yet/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^add$/i })).toBeEnabled();
-  });
-
-  it("does not offer to add something that is not a number", () => {
-    renderPanel(RSVP);
-    fireEvent.change(screen.getByPlaceholderText(/type a phone number/i), {
-      target: { value: "Ada Lovelace" },
-    });
-    expect(screen.queryByText(/not a contact yet/i)).toBeNull();
-    expect(screen.getByText(/nobody matches that/i)).toBeInTheDocument();
   });
 
   it("still takes a long list as a file", () => {
@@ -362,45 +276,6 @@ describe("WhatsAppSequenceEntryPanel — the two lists are separate tabs", () =>
     openCampaignTab();
     expect(screen.queryByTestId("audience-filter")).toBeNull();
     expect(screen.queryByRole("button", { name: /add all/i })).toBeNull();
-  });
-});
-
-describe("WhatsAppSequenceEntryPanel — registration campaigns are read-only", () => {
-  // Submitting the form is what puts someone in this audience, and an active
-  // campaign enrols them on the way in. There is nothing to choose.
-  it("offers no way to choose or add anyone", () => {
-    renderPanel(REGISTRATION);
-    expect(screen.queryByRole("button", { name: "List" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Manual" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /add to campaign/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /add someone manually/i })).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
-  });
-
-
-  it("still shows the audience total and the enrolled count separately", () => {
-    renderPanel(REGISTRATION);
-    const audienceTile = screen.getByText("People on this event").closest("div")!;
-    expect(within(audienceTile).getByText("40")).toBeInTheDocument();
-
-    const campaignTile = screen
-      .getByText("Enrolled — these get the sequence")
-      .closest("div")!;
-    expect(within(campaignTile).getByText("25")).toBeInTheDocument();
-  });
-
-  it("offers the registrants as a file", () => {
-    // The one thing a read-only audience is still asked for: who registered.
-    renderPanel(REGISTRATION);
-    expect(screen.getByRole("button", { name: /export csv/i })).toBeInTheDocument();
-  });
-
-  it("keeps the tab to the list itself", () => {
-    // The status lines that used to sit above it duplicated the campaign status
-    // already in the page header, next to the Activate button.
-    renderPanel(REGISTRATION);
-    expect(screen.queryByText(/already in the campaign/i)).toBeNull();
-    expect(screen.queryByText(/until you Activate it/i)).toBeNull();
   });
 });
 

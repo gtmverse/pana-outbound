@@ -8,13 +8,6 @@ import AccountDeletionScheduledEmail from './account-deletion-scheduled';
 import AccountDeletionCancelledEmail from './account-deletion-cancelled';
 import AccountDeletionExecutedEmail from './account-deletion-executed';
 import WorkspaceInviteEmail from './workspace-invite';
-import ExhibitorInviteEmail from './exhibitor-invite';
-import ExhibitorPasswordResetEmail from './exhibitor-password-reset';
-import TicketOrderConfirmationEmail from './ticket-order-confirmation';
-import TicketTransferredEmail from './ticket-transferred';
-import RefundRequestUpdateEmail from './refund-request-update';
-import EventInvitationEmail from './event-invitation';
-import OrderRefundedEmail from './order-refunded';
 import DomainAccessRequestEmail from './domain-access-request';
 import DomainAccessDeclinedEmail from './domain-access-declined';
 import OwnershipTransferredNewOwnerEmail from './ownership-transferred-new-owner';
@@ -23,9 +16,6 @@ import WorkspaceDeletedEmail from './workspace-deleted';
 import WorkspaceDeletionScheduledMemberEmail from './workspace-deletion-scheduled-member';
 import WorkspaceDeletionScheduledOwnerEmail from './workspace-deletion-scheduled-owner';
 import ConnectionFollowUpCustomEmail from './connection-follow-up-custom';
-import FormOrganizerNotificationEmail from './form-organizer-notification';
-import FormAutoReplyEmail from './form-auto-reply';
-import InsightsExportEmail from './insights-export';
 import LeadCreatedEmail from './lead-created';
 import LeadCreatedInternalEmail from './lead-created-internal';
 import LeadAssignedEmail from './lead-assigned';
@@ -43,13 +33,6 @@ export type EmailTemplateId =
   | 'account_deletion_cancelled'
   | 'account_deletion_executed'
   | 'workspace_invite'
-  | 'exhibitor_invite'
-  | 'exhibitor_password_reset'
-  | 'ticket_order_confirmation'
-  | 'ticket_transferred'
-  | 'refund_request_update'
-  | 'event_invitation'
-  | 'order_refunded'
   | 'domain_access_request'
   | 'domain_access_declined'
   | 'ownership_transferred_new_owner'
@@ -58,9 +41,6 @@ export type EmailTemplateId =
   | 'workspace_deletion_scheduled_member'
   | 'workspace_deletion_scheduled_owner'
   | 'connection_follow_up_custom'
-  | 'form_organizer_notification'
-  | 'form_auto_reply'
-  | 'insights_export'
   | 'lead_created'
   | 'lead_created_internal'
   | 'lead_assigned'
@@ -116,41 +96,6 @@ export const EMAIL_REGISTRY: Record<EmailTemplateId, EmailRegistryEntry> = {
     component: WorkspaceInviteEmail as ComponentType<Props>,
     subject: (p) => `Invitation: Join ${s(p, 'workspace_name', 'your workspace')} on Pana Space`,
   },
-  exhibitor_invite: {
-    component: ExhibitorInviteEmail as ComponentType<Props>,
-    subject: (p) =>
-      `You're invited to the ${s(p, 'exhibitor_name', 'booth')} team at ${s(p, 'event_name', 'the event')}`,
-  },
-  exhibitor_password_reset: {
-    component: ExhibitorPasswordResetEmail as ComponentType<Props>,
-    subject: 'Reset your exhibitor password',
-  },
-  ticket_order_confirmation: {
-    component: TicketOrderConfirmationEmail as ComponentType<Props>,
-    subject: (p) =>
-      p.kind === 'booth'
-        ? `Your booth at ${s(p, 'event_name', 'the event')} is booked (${s(p, 'order_number')})`
-        : `Your tickets for ${s(p, 'event_name', 'the event')} (${s(p, 'order_number')})`,
-  },
-  ticket_transferred: {
-    component: TicketTransferredEmail as ComponentType<Props>,
-    subject: (p) => `You have a ticket for ${s(p, 'event_name', 'the event')}`,
-  },
-  refund_request_update: {
-    component: RefundRequestUpdateEmail as ComponentType<Props>,
-    subject: (p) =>
-      p.approved
-        ? `Your refund for ${s(p, 'event_name', 'the event')} is on its way`
-        : `Update on your refund request for ${s(p, 'event_name', 'the event')}`,
-  },
-  order_refunded: {
-    component: OrderRefundedEmail as ComponentType<Props>,
-    subject: (p) => `Your refund for ${s(p, 'event_name', 'the event')}`,
-  },
-  event_invitation: {
-    component: EventInvitationEmail as ComponentType<Props>,
-    subject: (p) => `You're invited to ${s(p, 'event_name', 'an event')}`,
-  },
   domain_access_request: {
     component: DomainAccessRequestEmail as ComponentType<Props>,
     subject: (p) =>
@@ -185,18 +130,6 @@ export const EMAIL_REGISTRY: Record<EmailTemplateId, EmailRegistryEntry> = {
   connection_follow_up_custom: {
     component: ConnectionFollowUpCustomEmail as ComponentType<Props>,
     subject: (p) => s(p, 'subject', 'Nice to connect'),
-  },
-  form_organizer_notification: {
-    component: FormOrganizerNotificationEmail as ComponentType<Props>,
-    subject: (p) => `New submission: ${s(p, 'form_name', 'Form')}`,
-  },
-  form_auto_reply: {
-    component: FormAutoReplyEmail as ComponentType<Props>,
-    subject: (p) => `Thank you for submitting ${s(p, 'form_name', 'our form')}`,
-  },
-  insights_export: {
-    component: InsightsExportEmail as ComponentType<Props>,
-    subject: (p) => `Insights export · ${s(p, 'workspace_name', 'Workspace')}`,
   },
   lead_created: {
     component: LeadCreatedEmail as ComponentType<Props>,

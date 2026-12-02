@@ -8,7 +8,7 @@ plus tasks assigned to them directly. Completed tasks are never returned.
 This endpoint is intentionally separate from the workspace-wide dashboard
 endpoints (kpis / charts / bootstrap) — it is scoped to ``request.user`` and
 never exposes tasks the user has no stake in. It is also separate from the general
-task CRUD API under ``/events/<event_id>/tasks/``; this one is read-only.
+task CRUD API under ``/<workspace_id>/tasks/``; this one is read-only.
 
 One bucket is returned per request, paginated server-side.
 
@@ -19,7 +19,6 @@ page       1-based page number            (default: 1)
 page_size  rows per page                  (default: 5, clamped to [1, 100])
 priority   LOW | MEDIUM | HIGH | CRITICAL, comma-separated   (optional)
 status     OPEN | IN_PROGRESS, comma-separated               (optional)
-event_id   only tasks on leads captured at this event        (optional)
 q          search task title and lead name/company/email     (optional)
 """
 
@@ -56,7 +55,6 @@ def dashboard_my_tasks_view(request, workspace_id):
         filters={
             "priority": request.GET.get("priority"),
             "status": request.GET.get("status"),
-            "event_id": request.GET.get("event_id"),
             "q": request.GET.get("q"),
         },
     )

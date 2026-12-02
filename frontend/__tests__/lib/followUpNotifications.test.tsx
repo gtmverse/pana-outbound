@@ -85,13 +85,13 @@ describe("lead notification links", () => {
     category: "lead",
     target_type: "lead",
     target_id: leadId,
-    target_url: `/events/${ws}/leads/taylor-lead`,
+    target_url: `/w/${ws}/leads/taylor-lead`,
   };
 
   test("follow-up notifications open the lead with its follow-up in view", () => {
     for (const verb of ["follow_up_reminder", "follow_up_scheduled"]) {
       expect(getNotificationTargetPath(ws, { ...base, verb })).toBe(
-        `/events/${ws}/leads/${leadId}?focus=follow-up`,
+        `/w/${ws}/leads/${leadId}?focus=follow-up`,
       );
     }
   });
@@ -99,7 +99,7 @@ describe("lead notification links", () => {
   test("assignment and other lead notifications open the lead", () => {
     for (const verb of ["assigned_to_you", "status_changed", undefined]) {
       expect(getNotificationTargetPath(ws, { ...base, verb })).toBe(
-        `/events/${ws}/leads/${leadId}`,
+        `/w/${ws}/leads/${leadId}`,
       );
     }
   });

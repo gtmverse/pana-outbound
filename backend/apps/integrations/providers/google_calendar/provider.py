@@ -130,10 +130,8 @@ class GoogleCalendarConnector(OAuth2Connector):
             },
         )
 
-        self._sync_existing_events(workspace, user)
-
         return {
-            'message': 'Google calendar connected successfully and events are being synced',
+            'message': 'Google calendar connected successfully',
             'connection_id': str(connection.id),
             'provider': 'google',
             'calendar_email': user.email,
@@ -180,13 +178,3 @@ class GoogleCalendarConnector(OAuth2Connector):
             qs = qs.exclude(pk=exclude_connection_id)
         if not qs.exists():
             CalendarConnection.objects.filter(user_id=user_id, provider='google').delete()
-
-    def _sync_existing_events(self, workspace, user) -> None:
-        from apps.events.models.event import Event
-
-        events = Event.objects.filter(workspace=workspace, calendar_sync_enabled=True)
-        for event in events:
-            try:
-                CalendarService.sync_event_to_google_calendar(event, user, workspace)
-            except Exception:
-                logger.exception('Initial calendar sync failed for event %s', event.id)

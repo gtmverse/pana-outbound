@@ -3,9 +3,7 @@
 1. The status webhook looked a message log up with .get() on `message_id`, which
    is indexed but not unique. A duplicate raised MultipleObjectsReturned, which
    escaped to the view as a 500 — and Meta redelivers a batch it got a 500 for,
-   so one duplicate row could pin the webhook in a permanent retry loop. The
-   invitation lookup a few lines below had already been fixed for exactly this;
-   the status lookup was missed.
+   so one duplicate row could pin the webhook in a permanent retry loop.
 
 2. `set-opt-out` filtered the Lead update by workspace but not the enrollment
    update, so a request mixing the caller's own lead id with ids from another
@@ -18,7 +16,6 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.events.models.event import Event
 from apps.leads.models import Person
 from apps.leads.models.lead import Lead
 from apps.users.models.user import User
@@ -40,20 +37,15 @@ class WebhookDuplicateMessageIdTest(TestCase):
             email='wh-dup@example.com', password='password',
         )
         self.workspace = Workspace.objects.create(name='Webhook Dup WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Dup Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         # Two campaigns on one event is the ordinary way two log rows exist for
         # the same person and template — the unique constraint is per campaign.
         self.campaign_a = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='A',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='A',
+            trigger_type='manual_enrollment', status='active',
         )
         self.campaign_b = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='B',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='B',
+            trigger_type='manual_enrollment', status='active',
         )
 
     def _payload(self, message_id, status_value, errors=None):
@@ -73,7 +65,7 @@ class WebhookDuplicateMessageIdTest(TestCase):
 
         for campaign in (self.campaign_a, self.campaign_b):
             WhatsAppMessageLog.objects.create(
-                event=self.event, campaign=campaign,
+                campaign=campaign,
                 recipient_phone='919000000021',
                 template_name='pre_event_reminder',
                 message_id='wamid.DUPLICATE',
@@ -93,7 +85,7 @@ class WebhookDuplicateMessageIdTest(TestCase):
         from apps.whatsapp.services.webhook import process_webhook_payload
 
         log = WhatsAppMessageLog.objects.create(
-            event=self.event, campaign=self.campaign_a,
+            campaign=self.campaign_a,
             recipient_phone='919000000022',
             template_name='pre_event_reminder',
             message_id='wamid.SINGLE',
@@ -109,7 +101,7 @@ class WebhookDuplicateMessageIdTest(TestCase):
         from apps.whatsapp.services.webhook import process_webhook_payload
 
         log = WhatsAppMessageLog.objects.create(
-            event=self.event, campaign=self.campaign_a,
+            campaign=self.campaign_a,
             recipient_phone='919000000023',
             template_name='pre_event_reminder',
             message_id='wamid.FAILED',
@@ -158,22 +150,16 @@ class OptOutWorkspaceIsolationTest(TestCase):
         )
 
     def _campaign_with_lead(self, workspace, owner, name, phone):
-        starts_at = timezone.now() + timedelta(days=1)
-        event = Event.objects.create(
-            workspace=workspace, owner=owner, name=f'{name} Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         campaign = WhatsAppCampaign.objects.create(
-            workspace=workspace, event=event, name=name,
-            trigger_type='form_submitted', status='active',
+            workspace=workspace, name=name,
+            trigger_type='manual_enrollment', status='active',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=campaign, step_order=1,
-            template_type='registration_confirmation',
+            template_name='registration_confirmation',
         )
         lead = Lead.objects.create(
-            workspace=workspace, event=event,
-            person=Person.objects.create(full_name=name, primary_phone=phone),
+            workspace=workspace, person=Person.objects.create(full_name=name, primary_phone=phone),
             first_name=name, phone=phone, source='manual',
         )
         enrollment = WhatsAppCampaignEnrollment.objects.create(

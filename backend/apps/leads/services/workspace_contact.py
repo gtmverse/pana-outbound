@@ -10,41 +10,32 @@ from apps.leads.lifecycle_choices import (
 from apps.leads.models.workspace_contact import WorkspaceContact
 
 _ORIGIN_BY_LEAD_SOURCE = {
+    "apollo": "pana",
+    "autopilot": "pana",
     "hubspot": "hubspot",
     "salesforce": "salesforce",
     "pipedrive": "pipedrive",
     "crm": "hubspot",
     "csv": "csv",
     "manual": "manual",
-    "form": "pana",
-    "qr": "pana",
-    "ocr": "pana",
-    "business_card": "pana",
     "demo_booking": "pana",
     "calendly": "pana",
     "google_meet": "pana",
-    "pre_event_signal": "pana",
-    "nearby_icp": "pana",
     "knowlarity": "pana",
 }
 
 _ACQUISITION_BY_LEAD_SOURCE = {
+    "apollo": "prospecting",
+    "autopilot": "prospecting",
     "hubspot": "crm_sync",
     "salesforce": "crm_sync",
     "pipedrive": "crm_sync",
     "crm": "crm_sync",
     "csv": "csv_import",
     "manual": "manual",
-    "form": "form",
-    "qr": "event_capture",
-    "ocr": "event_capture",
-    "business_card": "event_capture",
     "demo_booking": "demo_booking",
     "calendly": "demo_booking",
     "google_meet": "demo_booking",
-    "pre_event_signal": "pre_event_signal",
-    # Found while prospecting for an event, like pre-event signals.
-    "nearby_icp": "pre_event_signal",
     "knowlarity": "manual",
 }
 

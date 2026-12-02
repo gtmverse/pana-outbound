@@ -46,7 +46,6 @@ export const LEAD_IMPORT_STANDARD_FIELD_OPTIONS: LeadImportFieldOption[] = [
   { value: "display_name", label: "Full Name", group: "standard" },
   { value: "company", label: "Company", required: true, group: "standard" },
   { value: "job_title", label: "Job Title", group: "standard" },
-  { value: "event_name", label: "Event", group: "standard" },
 ];
 
 /** @deprecated Use buildLeadImportFieldOptions */

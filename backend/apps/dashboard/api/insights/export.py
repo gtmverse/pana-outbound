@@ -31,7 +31,6 @@ def insights_export_view(request, workspace_id):
             {
                 "start": str(filters.start),
                 "end": str(filters.end),
-                "event_id": filters.event_id,
                 "team_id": filters.team_id,
                 "member_id": filters.member_id,
             },

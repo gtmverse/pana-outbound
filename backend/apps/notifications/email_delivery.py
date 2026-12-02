@@ -18,8 +18,7 @@ CATEGORY_LABELS = {
     'task': 'Tasks',
     'lead': 'Leads',
     'demo_booking': 'Demo bookings',
-    'event': 'Events',
-    'expense': 'Expenses',
+    'campaign': 'Campaigns',
     'admin': 'Admin & workspace',
 }
 
@@ -166,7 +165,7 @@ def deliver_daily_digest_email(*, user, workspace, overdue_tasks, due_today_task
                 'title': task.title,
                 'status': task.status.replace('_', ' ').title(),
                 'due_label': task.due_date.strftime('%b %d, %Y') if task.due_date else 'No due date',
-                'url': f'{base}/events/{ws}/dashboard',
+                'url': f'{base}/w/{ws}/home',
             })
         return rows
 
@@ -185,7 +184,7 @@ def deliver_daily_digest_email(*, user, workspace, overdue_tasks, due_today_task
             'workspace_name': workspace.name,
             'overdue_tasks': overdue,
             'due_today_tasks': due_today,
-            'dashboard_url': f'{base}/events/{ws}/dashboard',
+            'dashboard_url': f'{base}/w/{ws}/home',
             'settings_url': build_notification_settings_url(workspace.id),
         },
     )

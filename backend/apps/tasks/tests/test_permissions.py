@@ -1,21 +1,18 @@
-"""API tests for event-scoped task RBAC."""
-
-from datetime import date
+"""API tests for workspace task RBAC (event_scoped.tasks permissions)."""
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models.event import Event
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
 User = get_user_model()
 
 
-class EventScopedTaskPermissionApiTests(TestCase):
+class WorkspaceTaskPermissionApiTests(TestCase):
     def setUp(self):
-        self.event_manager = User.objects.create_user(
+        self.manager = User.objects.create_user(
             email='task-mgr@example.com',
             password='testpass123',
         )
@@ -26,7 +23,7 @@ class EventScopedTaskPermissionApiTests(TestCase):
         self.workspace = Workspace.objects.create(name='Task RBAC Workspace')
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
-            user=self.event_manager,
+            user=self.manager,
             role='event_manager',
             is_active=True,
         )
@@ -36,19 +33,10 @@ class EventScopedTaskPermissionApiTests(TestCase):
             role='viewer',
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Task Event',
-            owner=self.event_manager,
-            start_date=date(2026, 9, 1),
-            end_date=date(2026, 9, 3),
-        )
         self.client = APIClient()
-        self.base = (
-            f'/api/v1/{self.workspace.id}/events/{self.event.id}/tasks/'
-        )
+        self.base = f'/api/v1/{self.workspace.id}/tasks/'
 
-    def test_viewer_cannot_create_event_task(self):
+    def test_viewer_cannot_create_task(self):
         self.client.force_authenticate(user=self.viewer)
         response = self.client.post(
             self.base,
@@ -56,12 +44,14 @@ class EventScopedTaskPermissionApiTests(TestCase):
                 'title': 'Blocked task',
                 'status': 'todo',
                 'priority': 'medium',
+                'module_type': 'lead',
+                'module_id': '00000000-0000-0000-0000-000000000001',
             },
             format='json',
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_event_manager_can_list_event_tasks(self):
-        self.client.force_authenticate(user=self.event_manager)
+    def test_manager_can_list_tasks(self):
+        self.client.force_authenticate(user=self.manager)
         response = self.client.get(self.base)
         self.assertEqual(response.status_code, status.HTTP_200_OK)

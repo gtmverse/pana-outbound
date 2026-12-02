@@ -1,7 +1,7 @@
 // @ts-nocheck
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { ArrowLeft, Bot, Building2, Database, Globe, Shield, Users } from "lucide-react";
+import { ArrowLeft, Building2, Shield, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import useSWR from "swr";
 import apiClient from "@/lib/apiClient";
@@ -12,32 +12,11 @@ import { canAccess } from "@/lib/platform/navAccess";
 
 const NAV = [
   {
-    id: "directory",
-    label: "Event directory",
-    href: "/platform/event-directory",
-    icon: Database,
-    minRole: "viewer",
-  },
-  {
-    id: "site-scrapes",
-    label: "Site scraper",
-    href: "/platform/site-scrapes",
-    icon: Globe,
-    minRole: "viewer",
-  },
-  {
     id: "workspaces",
     label: "Workspaces/Users",
     href: "/platform/workspaces",
     icon: Building2,
     minRole: "viewer",
-  },
-  {
-    id: "agent",
-    label: "Research agent",
-    href: "/platform/agent",
-    icon: Bot,
-    minRole: "editor",
   },
   {
     id: "admins",
@@ -60,7 +39,7 @@ export default function PlatformLayout({ children, title = "Platform" }) {
     userData?.active_workspace?.id || getLastWorkspaceId()
       ? workspacePath(
           userData?.active_workspace?.id || getLastWorkspaceId(),
-          "/dashboard",
+          "/home",
         )
       : "/";
 
@@ -72,7 +51,7 @@ export default function PlatformLayout({ children, title = "Platform" }) {
             <Shield className="h-4 w-4 text-violet-600" />
             Platform admin
           </div>
-          <p className="mt-1 text-xs text-gray-500">Curated event data</p>
+          <p className="mt-1 text-xs text-gray-500">Workspaces and access</p>
         </div>
         <nav className="flex-1 space-y-1 p-2">
           {NAV.filter((item) => canAccess(role, item.minRole)).map((item) => {

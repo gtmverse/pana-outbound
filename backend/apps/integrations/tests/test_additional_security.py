@@ -153,12 +153,6 @@ class IntegrationSyncGenericErrorTests(TestCase):
             role='admin',
             is_active=True,
         )
-        from apps.events.models import Event
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Test Event',
-            owner=self.user,
-        )
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
@@ -169,7 +163,6 @@ class IntegrationSyncGenericErrorTests(TestCase):
             '/api/v1/integrations/pipedrive/sync/',
             {
                 'workspace_id': str(self.workspace.id),
-                'event_id': str(self.event.id),
             },
             format='json',
         )
@@ -184,7 +177,6 @@ class IntegrationSyncGenericErrorTests(TestCase):
             '/api/v1/integrations/salesforce/sync/',
             {
                 'workspace_id': str(self.workspace.id),
-                'event_id': str(self.event.id),
             },
             format='json',
         )

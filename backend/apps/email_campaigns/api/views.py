@@ -303,7 +303,7 @@ class MailboxConnectionViewSet(WorkspaceAdminMixin, viewsets.ViewSet):
 
 class OutreachAutomationsViewSet(WorkspaceAdminWriteMixin, WorkspaceMemberMixin, viewsets.ViewSet):
     """
-    Catalog of customer-facing one-shot emails (event/form/card/template triggers)
+    Catalog of customer-facing one-shot emails (workspace template triggers)
     surfaced in the Outreach hub. Pause/resume toggles underlying enabled flags.
     """
 
@@ -802,7 +802,7 @@ class EmailSequenceViewSet(WorkspaceAdminWriteMixin, WorkspaceMemberMixin, views
         )
         if require_consent:
             # How many the consent switch hides, so the builder can say why
-            # an audience looks smaller (or empty) than the event or view.
+            # an audience looks smaller (or empty) than the view.
             from apps.email_campaigns.services.audience import build_audience_queryset
 
             without_consent = build_audience_queryset(
@@ -967,18 +967,14 @@ class EmailSequenceViewSet(WorkspaceAdminWriteMixin, WorkspaceMemberMixin, views
             'company_name': getattr(workspace, 'name', '') or 'Your Company',
             'sender_name': mailbox_sender_name(connection),
             'sender_email': mailbox_sender_email(connection),
-            'event_name': 'Sample Event',
-            'event_date': 'March 15, 2026',
-            'event_time': '10:00 AM',
-            'event_location': 'Virtual',
-            'event_description': 'This is a sample event description.',
-            'attendee_name': viewer_name,
-            'attendee_email': to_email,
             'lead_name': 'Alex Johnson',
             'lead_first_name': 'Alex',
             'lead_last_name': 'Johnson',
             'lead_email': to_email,
             'lead_company': 'Tech Corp',
+            'lead_title': 'VP of Sales',
+            'account_name': 'Tech Corp',
+            'personalized_line': 'Saw Tech Corp just opened a new office in Austin — congrats.',
             'lead_phone': '+1 555 0100',
             'lead_source': 'Website',
             'lead_status': 'New',
@@ -987,7 +983,7 @@ class EmailSequenceViewSet(WorkspaceAdminWriteMixin, WorkspaceMemberMixin, views
             'assigned_to_email': request.user.email,
             'team_member_name': viewer_name,
             'team_member_email': request.user.email,
-            'lead_url': f'{app_domain}/events/{workspace_id}/leads/sample',
+            'lead_url': f'{app_domain}/w/{workspace_id}/leads/sample',
         }
         rendered_subject = _substitute(subject, sample_context)
         rendered_body = _substitute(body_html, sample_context)

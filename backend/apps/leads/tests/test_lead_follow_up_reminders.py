@@ -2,12 +2,10 @@
 
 from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
-from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.leads.services.lead_follow_up_reminders import process_due_lead_follow_up_reminders
 from apps.leads.services.lead_follow_up_schedule import (
@@ -73,11 +71,6 @@ class ReminderScheduleRulesTests(SimpleTestCase):
         self.assertEqual(
             reminder_send_at(lead, '1_day_before'), datetime(2026, 12, 9, 4, 30, tzinfo=UTC)
         )
-
-    def test_event_timezone_is_the_fallback(self):
-        event = Event(timezone='America/New_York')
-        lead = self._lead(next_follow_up_date=wall(2026, 12, 10, 9, 0), event=event)
-        self.assertEqual(follow_up_moment(lead).astimezone(ZoneInfo('America/New_York')).hour, 9)
 
     @override_settings(PANA_DEFAULT_TIMEZONE='Asia/Kolkata')
     def test_default_timezone_when_nothing_else_is_set(self):
@@ -169,7 +162,6 @@ class ReminderDeliveryTests(TestCase):
             NotificationPreference.objects.create(
                 user=user, workspace=self.workspace, category='lead', in_app_enabled=True, email_enabled=True,
             )
-        self.event = Event.objects.create(workspace=self.workspace, name='Summit', owner=self.rep, start_date='2026-12-01')
         self.person = Person.objects.create(primary_email='taylor@example.com', full_name='Taylor Lead')
 
         self._patches = [
@@ -184,7 +176,7 @@ class ReminderDeliveryTests(TestCase):
 
     def _lead(self, workspace=None, **kw):
         defaults = dict(
-            workspace=workspace or self.workspace, person=self.person, event=self.event,
+            workspace=workspace or self.workspace, person=self.person,
             first_name='Taylor', last_name='Lead', display_name='Taylor Lead', email='taylor@example.com',
             source='manual', assigned_to=self.rep, next_follow_up_date=self.FOLLOW_UP,
             follow_up_has_time=True, preferred_contact_method='phone',
@@ -211,11 +203,11 @@ class ReminderDeliveryTests(TestCase):
             note.description,
             'Heads up! Your follow-up with Taylor Lead is scheduled for tomorrow via Phone.',
         )
-        self.assertEqual(note.target_url, f'/events/{self.workspace.id}/leads/{lead.slug or lead.id}')
+        self.assertEqual(note.target_url, f'/w/{self.workspace.id}/leads/{lead.slug or lead.id}')
         self.assertEqual(self.push.call_args.kwargs['title'], 'Reminder to follow up tomorrow: Taylor Lead')
         self.assertEqual(self.push.call_args.kwargs['body'], 'Your follow-up with Taylor Lead is due tomorrow.')
         email = self.email.call_args.kwargs
-        self.assertEqual(email['subject'], 'Reminder 👋 Follow up tomorrow with Taylor Lead from Summit')
+        self.assertEqual(email['subject'], 'Reminder 👋 Follow up tomorrow with Taylor Lead')
         props = email['props']
         self.assertEqual(
             props['intro'],
@@ -226,7 +218,6 @@ class ReminderDeliveryTests(TestCase):
             [(d['label'], d['value']) for d in props['details']],
             [
                 ('Lead Name', 'Taylor Lead'),
-                ('Event', 'Summit'),
                 ('Follow-up date', 'Dec 10, 2026 at 3:00 PM UTC'),
                 ('How to reach them', 'Phone'),
             ],
@@ -255,7 +246,7 @@ class ReminderDeliveryTests(TestCase):
         [note] = self._reminders(self.rep)
         self.assertEqual(note.description, 'Heads up! Your follow-up with Taylor Lead is in 1 hour, at 3:00 PM UTC via Phone.')
         self.assertEqual(self.push.call_args.kwargs['title'], 'Follow-up in 1 hour: Taylor Lead')
-        self.assertEqual(self.email.call_args.kwargs['subject'], 'Reminder 👋 Follow up in 1 hour with Taylor Lead from Summit')
+        self.assertEqual(self.email.call_args.kwargs['subject'], 'Reminder 👋 Follow up in 1 hour with Taylor Lead')
 
     def test_each_reminder_goes_out_once(self):
         self._lead()
@@ -362,8 +353,7 @@ class ReminderDeliveryTests(TestCase):
 
     def test_assignee_from_another_workspace_gets_nothing(self):
         other = Workspace.objects.create(name='Other', plan_tier='team_professional', metadata={'plan_segment': 'team'})
-        other_event = Event.objects.create(workspace=other, name='Elsewhere', owner=self.rep, start_date='2026-12-01')
-        self._lead(workspace=other, event=other_event)  # rep is not a member of `other`
+        self._lead(workspace=other)  # rep is not a member of `other`
         process_due_lead_follow_up_reminders(now=self.DAY_BEFORE)
         self.assertEqual(self._reminders(), [])
 

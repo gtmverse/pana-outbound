@@ -228,9 +228,6 @@ class MicrosoftCalendarConnector(OAuth2Connector):
                 defaults=defaults,
             )
 
-        # Sync all existing events to Microsoft Calendar (mirrors Google behaviour)
-        self._sync_existing_events(workspace, user)
-
         return {
             "message": "Microsoft Calendar connected successfully.",
             "provider": "microsoft",
@@ -300,25 +297,3 @@ class MicrosoftCalendarConnector(OAuth2Connector):
         ).delete()
 
         return True
-
-    def _sync_existing_events(self, workspace, user) -> None:
-        """
-        On first connect, push all calendar-sync-enabled events in this
-        workspace to Microsoft Calendar (mirrors GoogleCalendarConnector).
-        """
-        from apps.events.models.event import Event
-
-        events = Event.objects.filter(
-            workspace=workspace,
-            calendar_sync_enabled=True,
-        )
-        for event in events:
-            try:
-                MicrosoftCalendarService.sync_event_to_microsoft_calendar(
-                    event, user, workspace
-                )
-            except Exception:
-                logger.exception(
-                    "Initial Microsoft Calendar sync failed for event %s",
-                    event.id,
-                )

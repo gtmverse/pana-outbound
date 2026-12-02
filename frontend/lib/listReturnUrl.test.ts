@@ -18,14 +18,14 @@ describe("listReturnUrl", () => {
   it("validates asPath for the workspace list", () => {
     expect(
       isListReturnAsPath(
-        `/events/${workspaceId}/leads?page=3`,
+        `/w/${workspaceId}/leads?page=3`,
         workspaceId,
         listPath,
       ),
     ).toBe(true);
     expect(
       isListReturnAsPath(
-        `/events/${workspaceId}/leads/abc`,
+        `/w/${workspaceId}/leads/abc`,
         workspaceId,
         listPath,
       ),
@@ -36,7 +36,7 @@ describe("listReturnUrl", () => {
   });
 
   it("saves and restores list return urls", () => {
-    const asPath = `/events/${workspaceId}/leads?page=4&search=acme`;
+    const asPath = `/w/${workspaceId}/leads?page=4&search=acme`;
     saveListReturnUrl(workspaceId, listPath, asPath);
     expect(sessionStorage.getItem(key)).toBe(asPath);
     expect(getListReturnUrl(workspaceId, listPath)).toBe(asPath);
@@ -45,19 +45,19 @@ describe("listReturnUrl", () => {
 
   it("falls back to clean list path when nothing saved", () => {
     expect(resolveListReturnUrl(workspaceId, listPath)).toBe(
-      `/events/${workspaceId}/leads`,
+      `/w/${workspaceId}/leads`,
     );
   });
 
   it("builds router target with query params", () => {
     const target = listReturnAsPathToRouterTarget(
-      `/events/${workspaceId}/leads?page=3&status=qualified`,
-      "/events/[workspaceId]/leads",
+      `/w/${workspaceId}/leads?page=3&status=qualified`,
+      "/w/[workspaceId]/leads",
       workspaceId,
       listPath,
     );
     expect(target).toEqual({
-      pathname: "/events/[workspaceId]/leads",
+      pathname: "/w/[workspaceId]/leads",
       query: {
         workspaceId,
         page: "3",

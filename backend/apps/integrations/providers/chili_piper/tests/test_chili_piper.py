@@ -21,7 +21,6 @@ from apps.integrations.services.chili_piper_client import (
     ChiliPiperPermissionError,
     ChiliPiperUnavailable,
 )
-from apps.events.models import Event
 from apps.integrations.tasks import verify_chili_piper_connections
 from apps.leads.models import DemoBooking, Lead, Person
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -712,16 +711,13 @@ class ChiliPiperAPITests(TestCase):
 
     def test_confirm_saves_schedule_demo_fields_on_the_booking(self, _sleep):
         self._book_with_interval()
-        event = Event.objects.create(workspace=self.workspace, owner=self.admin, name='Summit')
         response, _ = self._confirm({
             'event_name': 'Product overview',
             'notes': 'Wants the API tour',
-            'workspace_event_id': str(event.id),
         })
         self.assertEqual(response.status_code, 200, response.data)
         booking = DemoBooking.objects.get(id=response.data['demo_booking_id'])
         self.assertEqual(booking.event_name, 'Product overview')
-        self.assertEqual(booking.workspace_event, event)
         self.assertEqual(booking.mode, 'chili_piper')
         self.assertEqual(booking.notes, 'Wants the API tour\n\nBooked through Chili Piper (Inbound demo router).')
 
@@ -750,27 +746,6 @@ class ChiliPiperAPITests(TestCase):
         response, _ = self._confirm({})
         self.assertEqual(response.status_code, 200, response.data)
         self.assertTrue(DemoBooking.objects.filter(id=response.data['demo_booking_id']).exists())
-
-    def test_confirm_without_event_falls_back_to_the_leads_event(self, _sleep):
-        event = Event.objects.create(workspace=self.workspace, owner=self.admin, name='Lead event')
-        Lead.objects.filter(id=self.lead.id).update(event=event)
-        self._book_with_interval()
-        response, _ = self._confirm({})
-        self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(DemoBooking.objects.get(id=response.data['demo_booking_id']).workspace_event, event)
-
-    def test_confirm_rejects_event_from_another_workspace_before_booking(self, _sleep):
-        self._book_with_interval()
-        other = Workspace.objects.create(name='Other WS')
-        foreign = Event.objects.create(workspace=other, owner=self.admin, name='Not ours')
-        response, fake = self._confirm({'workspace_event_id': str(foreign.id)})
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data['code'], 'event_not_found')
-        self.assertEqual(fake.calls, [])  # nothing was booked in Chili Piper
-        self.assertEqual(
-            ChiliPiperRouting.objects.get(route_id=ROUTE_ID).status,
-            ChiliPiperRouting.Status.SLOTS_OFFERED,
-        )
 
     # -- router people (Schedule demo: router → rep → that rep's slots) ----------------
 

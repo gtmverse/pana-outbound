@@ -7,13 +7,11 @@ somebody who stopped workspace A still heard from workspace B, from the number
 they had just told to stop.
 """
 
-from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.events.models.event import Event
 from apps.leads.models import Person
 from apps.leads.models.lead import Lead
 from apps.users.models.user import User
@@ -138,18 +136,13 @@ class SuppressionTest(TestCase):
 
     def test_queued_sends_are_cancelled_not_just_future_ones(self):
         lead = self._lead(self.workspace_a)
-        starts_at = timezone.now() + timedelta(days=1)
-        event = Event.objects.create(
-            workspace=self.workspace_a, owner=self.user, name='E',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace_a, event=event, name='C',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace_a, name='C',
+            trigger_type='manual_enrollment', status='active',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=campaign, step_order=1,
-            template_type='registration_confirmation',
+            template_name='registration_confirmation',
         )
         enrollment = WhatsAppCampaignEnrollment.objects.create(
             campaign=campaign, lead=lead, status='active',
@@ -298,11 +291,6 @@ class BlockedRecipientTest(TestCase):
             email='blocked@example.com', password='password',
         )
         self.workspace = Workspace.objects.create(name='Blocked WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='E',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
 
     def _failure_payload(self, message_id, code):
         return {
@@ -321,7 +309,7 @@ class BlockedRecipientTest(TestCase):
 
     def _log(self, message_id):
         return WhatsAppMessageLog.objects.create(
-            event=self.event, recipient_phone=PHONE,
+            recipient_phone=PHONE,
             template_name='pre_event_reminder',
             message_id=message_id, status='sent',
         )
@@ -357,24 +345,18 @@ class EnrollmentSuppressionTest(TestCase):
             email='enroll-supp@example.com', password='password',
         )
         self.workspace = Workspace.objects.create(name='Enroll Supp WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='E',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='C',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='C',
+            trigger_type='manual_enrollment', status='active',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=self.campaign, step_order=1,
-            template_type='registration_confirmation',
+            template_name='registration_confirmation',
         )
 
     def _lead(self, phone):
         return Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name='P', primary_phone=phone),
+            workspace=self.workspace, person=Person.objects.create(full_name='P', primary_phone=phone),
             first_name='P', phone=phone, whatsapp_phone=phone, source='manual',
         )
 
@@ -388,9 +370,7 @@ class EnrollmentSuppressionTest(TestCase):
         Lead.objects.filter(pk=lead.pk).update(whatsapp_opt_out=False)
         lead.refresh_from_db()
 
-        enrolled = enroll_lead_in_campaigns(
-            lead, self.workspace, self.event, 'form_submitted',
-        )
+        enrolled = enroll_lead_in_campaigns(lead, self.workspace, 'manual_enrollment')
 
         self.assertEqual(enrolled, 0)
         self.assertFalse(
@@ -402,9 +382,7 @@ class EnrollmentSuppressionTest(TestCase):
 
         lead = self._lead('919000000051')
 
-        enrolled = enroll_lead_in_campaigns(
-            lead, self.workspace, self.event, 'form_submitted',
-        )
+        enrolled = enroll_lead_in_campaigns(lead, self.workspace, 'manual_enrollment')
 
         self.assertEqual(enrolled, 1)
 
@@ -449,13 +427,8 @@ class SendTimeSuppressionTest(TestCase):
 
         user = User.objects.create_user(email='st@example.com', password='p')
         workspace = Workspace.objects.create(name='ST WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        event = Event.objects.create(
-            workspace=workspace, owner=user, name='E',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         log = WhatsAppMessageLog.objects.create(
-            event=event, recipient_phone=PHONE,
+            recipient_phone=PHONE,
             template_name='pre_event_reminder', status='queued',
         )
         suppress_number(PHONE)

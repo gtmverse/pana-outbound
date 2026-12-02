@@ -1,4 +1,3 @@
-# event-management/backend/apps/onboarding/services/onboarding_service.py
 import secrets
 import logging
 from datetime import timedelta
@@ -7,13 +6,8 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from apps.users.models import BusinessCard
 from apps.onboarding.models import OnboardingSession
 from apps.workspaces.models import WorkspaceMembership
-from apps.events.tasks import ( refresh_workspace_discovered_events )
-
-from apps.categories.models import Category
-from apps.types.models import EventType
 
 logger = logging.getLogger(__name__)
 
@@ -154,84 +148,6 @@ class OnboardingService:
         session.save()
 
         return session
-
-    @staticmethod
-    @transaction.atomic
-    def create_business_card(user, business_card_data):
-        """
-        Create or update business card for user.
-        Third step of onboarding (between profile and calendar).
-
-        Args:
-            user: User creating business card
-            business_card_data: Dict with business card fields
-        """
-        session = OnboardingService.get_or_create_session(user)
-
-        # Create or update business card
-        website = (business_card_data.get("website") or "").strip()
-        if website and not website.startswith(("http://", "https://")):
-            website = f"https://{website}"
-        # Drop invalid website values rather than failing the whole save
-        if website:
-            from django.core.exceptions import ValidationError
-            from django.core.validators import URLValidator
-
-            try:
-                URLValidator()(website)
-            except ValidationError:
-                website = ""
-
-        # Prefer existing card for this user (default card may already exist).
-        existing = (
-            BusinessCard.objects.filter(user=user)
-            .order_by("-created_at")
-            .first()
-        )
-        defaults = {
-            "full_name": business_card_data.get("full_name", ""),
-            "designation": business_card_data.get("designation", ""),
-            "company_name": business_card_data.get("company_name", ""),
-            "phone_country_code": business_card_data.get(
-                "phone_country_code", "+1"
-            ),
-            "phone_number": business_card_data.get("phone_number", ""),
-            "work_email": business_card_data.get("work_email", ""),
-            "social_links": business_card_data.get("social_links", []),
-            "website": website or None,
-            "location": business_card_data.get("location", "") or "",
-            "bio": business_card_data.get("bio", "") or "",
-        }
-        layout_id = (business_card_data.get("layout_id") or "").strip()
-        if layout_id:
-            defaults["layout_id"] = layout_id
-        colors = business_card_data.get("colors")
-        if isinstance(colors, dict) and colors:
-            defaults["colors"] = colors
-        card_avatar = (business_card_data.get("card_avatar_url") or "").strip()
-        if card_avatar:
-            defaults["card_avatar_url"] = card_avatar
-        company_logo = (business_card_data.get("company_logo") or "").strip()
-        if company_logo:
-            defaults["company_logo"] = company_logo
-        banner = (business_card_data.get("banner_image_url") or "").strip()
-        if banner:
-            colors = dict(defaults.get("colors") or {})
-            colors["_banner_url"] = banner
-            defaults["colors"] = colors
-        if existing:
-            for key, value in defaults.items():
-                setattr(existing, key, value)
-            existing.save()
-            business_card = existing
-        else:
-            business_card = BusinessCard.objects.create(user=user, **defaults)
-
-        # Update current step
-        session.current_step = "business_card_created"
-        session.save()
-
-        return business_card
 
     @staticmethod
     @transaction.atomic
@@ -426,11 +342,6 @@ class OnboardingService:
                 "Skipping onboarding team invitation emails (RESEND_API_KEY not set)"
             )
 
-        if workspace:
-            BusinessCard.objects.filter(user=user, workspace__isnull=True).update(
-                workspace=workspace
-            )
-
         session.is_completed = True
         session.current_step = "completed"
         session.completed_at = timezone.now()
@@ -442,11 +353,6 @@ class OnboardingService:
             )
 
             assign_workspace_domain_claim(workspace, user)
-
-        # if workspace:
-        #     refresh_workspace_discovered_events.delay(
-        #         str(workspace.id)
-        #     )
 
         # Update user's signup completion flag
         user.is_signup_completed = True

@@ -41,7 +41,7 @@ class Command(BaseCommand):
         keyless = 0
         rows = qs.values(
             "id", "workspace_id", "display_name", "first_name", "last_name", "company",
-            "email", "event_id", "source", "captured_at",
+            "email", "source", "captured_at",
         ).order_by("captured_at").iterator(chunk_size=2000)
         for row in rows:
             name = lead_identity_name(row["display_name"], row["first_name"], row["last_name"])
@@ -60,7 +60,6 @@ class Command(BaseCommand):
                 self.stdout.write(
                     f"    {lead['id']}  {lead['first_name']} {lead['last_name']}"
                     f"  <{lead['email'] or '-'}>  source={lead['source']}"
-                    f"  event={lead['event_id'] or '-'}"
                 )
 
         self.stdout.write(

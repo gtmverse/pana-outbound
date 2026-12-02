@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 export default function PlatformIndexPage() {
   const router = useRouter();
   useEffect(() => {
-    router.replace("/platform/event-directory");
+    router.replace("/platform/workspaces");
   }, [router]);
   return null;
 }

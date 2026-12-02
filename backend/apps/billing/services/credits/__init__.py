@@ -5,7 +5,6 @@ from apps.billing.services.credits.product import (
     assert_product_credits_available,
     charge_product_credits,
     enrich_action,
-    ocr_action_for_card_type,
     product_credits_primary,
 )
 from apps.billing.services.credits.rates import calculate_credits
@@ -18,7 +17,6 @@ __all__ = [
     'enrich_action',
     'ensure_period_credit_grant',
     'get_credits_context',
-    'ocr_action_for_card_type',
     'product_credits_primary',
     'record_usage',
 ]

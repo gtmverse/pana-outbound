@@ -1,4 +1,3 @@
-# event-management/backend/apps/workspaces/serializers/workspace_serializers.py
 import re
 
 from rest_framework import serializers

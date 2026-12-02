@@ -16,16 +16,7 @@ class WhatsAppMessageLog(models.Model):
         FAILED = 'failed', 'Failed'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(
-        'events.Event',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='whatsapp_message_logs',
-        db_index=True,
-    )
-    # Null for sends that do not belong to a campaign — the standalone
-    # reminder/thank-you tasks driven off the event's own toggles.
+    # Null for sends that do not belong to a campaign.
     campaign = models.ForeignKey(
         'whatsapp.WhatsAppCampaign',
         on_delete=models.SET_NULL,
@@ -51,19 +42,11 @@ class WhatsAppMessageLog(models.Model):
     class Meta:
         ordering = ['-created_at']
         constraints = [
-            # De-duplication is per campaign, not per event. Scoping it to the
-            # event meant a second campaign on the same event silently sent
-            # nothing, because the first campaign's log already existed.
+            # De-duplication is per campaign: one template per number per campaign.
             models.UniqueConstraint(
                 fields=['campaign', 'recipient_phone', 'template_name'],
                 condition=models.Q(campaign__isnull=False),
                 name='unique_wa_message_log_per_campaign',
-            ),
-            # Campaign-less sends still need the old event-wide guard.
-            models.UniqueConstraint(
-                fields=['event', 'recipient_phone', 'template_name'],
-                condition=models.Q(campaign__isnull=True),
-                name='unique_wa_message_log_no_campaign',
             ),
         ]
 

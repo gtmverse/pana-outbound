@@ -1,4 +1,3 @@
-# event-management/backend/apps/workspaces/services/workspace_invite.py
 """
 Create workspace membership invites and send invitation email.
 Shared by the members invite API and onboarding completion.

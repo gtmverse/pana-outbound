@@ -21,15 +21,6 @@ def _assigned_to_changed(instance) -> bool:
     return old_id != instance.assigned_to_id
 
 
-def _is_event_registrant(lead) -> bool:
-    try:
-        from apps.leads.services.attendee_pass import lead_is_event_registrant
-
-        return lead_is_event_registrant(lead)
-    except Exception:
-        return False
-
-
 @receiver(pre_save, sender=Lead)
 def stash_previous_lead_email(sender, instance, **kwargs):
     if not instance.pk:
@@ -73,28 +64,11 @@ def enroll_lead_in_sequences(sender, instance, created, **kwargs):
         _carry_unsubscribe_on_email_change(instance)
 
     if created:
-        # Form/event registrants join the registration journey, not generic
-        # lead_created / event_followup invite drips.
-        if instance.event_id and _is_event_registrant(instance):
-            enroll_leads_for_trigger(
-                instance.workspace_id,
-                instance,
-                SequenceTriggerType.EVENT_REGISTRATION,
-            )
-            maybe_enroll_lead_in_synced_audiences(instance)
-            return
-
         enroll_leads_for_trigger(
             instance.workspace_id,
             instance,
             SequenceTriggerType.LEAD_CREATED,
         )
-        if instance.event_id:
-            enroll_leads_for_trigger(
-                instance.workspace_id,
-                instance,
-                SequenceTriggerType.EVENT_FOLLOWUP,
-            )
         maybe_enroll_lead_in_synced_audiences(instance)
         return
 
@@ -112,5 +86,5 @@ def enroll_lead_in_sequences(sender, instance, created, **kwargs):
                 instance,
                 SequenceTriggerType.LEAD_ASSIGNED,
             )
-    # Lead fields that can change audience membership (status, event, consent, …).
+    # Lead fields that can change audience membership (status, consent, …).
     maybe_enroll_lead_in_synced_audiences(instance)

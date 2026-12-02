@@ -11,24 +11,16 @@ Meta gives no ordering guarantee and redelivers anything it did not get a prompt
        person's campaign twice.
 """
 
-from datetime import timedelta
 
 from django.test import TestCase
-from django.utils import timezone
 
-from apps.events.models.event import Event
-from apps.events.models.invitation import EventInvitation
-from apps.leads.models import Person
-from apps.leads.models.lead import Lead
 from apps.users.models.user import User
 from apps.whatsapp.models import WhatsAppMessageLog, WhatsAppWebhookEvent
 from apps.whatsapp.services.webhook import (
-    claim_rsvp_transition,
     payload_fingerprint,
     process_webhook_payload,
     status_moves_forward,
 )
-from apps.workspaces.models.membership import WorkspaceMembership
 from apps.workspaces.models.workspace import Workspace
 
 PHONE = '919000000091'
@@ -74,13 +66,8 @@ class StatusWebhookOrderingTest(TestCase):
             email='order@example.com', password='password',
         )
         self.workspace = Workspace.objects.create(name='Order WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Order Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.log = WhatsAppMessageLog.objects.create(
-            event=self.event, recipient_phone=PHONE,
+            recipient_phone=PHONE,
             template_name='pre_event_reminder',
             message_id='wamid.ORDER', status='sent',
         )
@@ -128,11 +115,6 @@ class WebhookDedupTest(TestCase):
             email='dedup@example.com', password='password',
         )
         self.workspace = Workspace.objects.create(name='Dedup WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Dedup Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
 
     def _payload(self, status='delivered'):
         return {
@@ -170,85 +152,3 @@ class WebhookDedupTest(TestCase):
             payload_fingerprint({'a': 1}), payload_fingerprint({'a': 2}),
         )
 
-
-class RsvpClaimTest(TestCase):
-    """#18 — the RSVP transition is won by exactly one caller."""
-
-    def setUp(self):
-        self.user = User.objects.create_user(
-            email='claim@example.com', password='password',
-        )
-        self.workspace = Workspace.objects.create(name='Claim WS')
-        WorkspaceMembership.objects.create(
-            user=self.user, workspace=self.workspace, role='owner',
-        )
-        starts_at = timezone.now() + timedelta(days=2)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Claim Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
-        self.invitation = EventInvitation.objects.create(
-            event=self.event, phone=PHONE, name='R',
-            status='invited', last_message_id='wamid.RSVP',
-        )
-        Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name='R', primary_phone=PHONE),
-            first_name='R', phone=PHONE, source='form',
-        )
-
-    def test_the_first_claim_wins_and_the_second_does_not(self):
-        self.assertTrue(claim_rsvp_transition(self.invitation, 'accepted'))
-        self.assertFalse(claim_rsvp_transition(self.invitation, 'accepted'))
-
-    def test_a_claim_updates_the_row_and_the_instance(self):
-        claim_rsvp_transition(self.invitation, 'accepted')
-
-        self.assertEqual(self.invitation.status, 'accepted')
-        self.invitation.refresh_from_db()
-        self.assertEqual(self.invitation.status, 'accepted')
-
-    def test_a_stale_in_memory_status_cannot_re_fire_the_claim(self):
-        """The race, reproduced.
-
-        Two workers each hold their own copy of the invitation read before
-        either wrote. Under read-compare-save both saw 'invited', both saved and
-        both fired the signal. The conditional UPDATE settles it in the database.
-        """
-        worker_a = EventInvitation.objects.get(pk=self.invitation.pk)
-        worker_b = EventInvitation.objects.get(pk=self.invitation.pk)
-        self.assertEqual(worker_a.status, 'invited')
-        self.assertEqual(worker_b.status, 'invited')
-
-        self.assertTrue(claim_rsvp_transition(worker_a, 'accepted'))
-        self.assertFalse(claim_rsvp_transition(worker_b, 'accepted'))
-
-    def test_a_redelivered_accept_fires_the_signal_once(self):
-        from apps.whatsapp.signals import rsvp_accepted
-
-        fired = []
-        rsvp_accepted.connect(lambda **kw: fired.append(kw['invite']), weak=False)
-        try:
-            payload = {
-                'entry': [{
-                    'changes': [{
-                        'value': {
-                            'messages': [{
-                                'from': PHONE,
-                                'type': 'button',
-                                'button': {'payload': 'accept'},
-                                'context': {'id': 'wamid.RSVP'},
-                            }],
-                        },
-                    }],
-                }],
-            }
-            process_webhook_payload(payload)
-            # Meta redelivering the identical batch.
-            process_webhook_payload(payload)
-        finally:
-            rsvp_accepted.disconnect(dispatch_uid=None)
-
-        self.assertEqual(len(fired), 1)
-        self.invitation.refresh_from_db()
-        self.assertEqual(self.invitation.status, 'accepted')

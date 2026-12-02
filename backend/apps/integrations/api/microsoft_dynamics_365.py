@@ -117,12 +117,7 @@ def dynamics_status(request):
         'expires_at': auth.expires_at.isoformat() if auth.expires_at else None,
         'auto_sync_configured': auth.auto_sync_configured,
     }
-    if auth.default_sync_event_id:
-        event = auth.default_sync_event
-        payload['default_sync_event'] = {
-            'id': str(auth.default_sync_event_id),
-            'name': event.name if event else 'Event',
-        }
+    payload['auto_sync_enabled'] = auth.auto_sync_enabled
     return Response(payload, status=status.HTTP_200_OK)
 
 
@@ -142,18 +137,13 @@ def dynamics_disconnect(request):
 @permission_classes([IsAuthenticated])
 def dynamics_sync(request):
     workspace_id = request.data.get('workspace_id')
-    event_id = request.data.get('event_id')
 
     workspace, err = _get_workspace(request, workspace_id)
     if err:
         return err
 
-    if not event_id:
-        return Response({'error': 'event_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-
     result = microsoft_dynamics_365_service.sync_contacts_to_leads(
         workspace_id=str(workspace.id),
-        event_id=str(event_id),
         user=request.user,
     )
     return Response(result, status=status.HTTP_200_OK)

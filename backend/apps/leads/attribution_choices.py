@@ -1,25 +1,18 @@
-"""Event Lead attribution / source choice constants."""
+"""Lead attribution / source choice constants."""
 
 EVENT_LEAD_SOURCE_CHOICES = [
     ("existing_crm_contact", "Existing CRM Contact"),
-    ("registration_form", "Registration Form"),
-    ("badge_scan", "Badge Scan"),
-    ("business_card", "Business Card"),
-    ("imported_attendee", "Imported Attendee"),
+    ("prospecting", "Prospecting"),
+    ("imported_attendee", "Imported List"),
     ("manual_entry", "Manual Entry"),
     ("api", "API"),
     ("demo_request", "Demo Request"),
     ("meeting", "Meeting"),
-    ("pre_event_signal", "Pre-Event Signal"),
     ("other", "Other"),
-    ("conversations", "Conversations"),
 ]
 
 CAPTURE_METHOD_CHOICES = [
-    ("badge_scan", "Badge Scan"),
-    ("business_card_scan", "Business Card Scan"),
-    ("qr_code", "QR Code"),
-    ("embedded_form", "Embedded Form"),
+    ("apollo", "Apollo"),
     ("website_form", "Website Form"),
     ("manual_entry", "Manual Entry"),   
     ("csv_upload", "CSV Upload"),
@@ -29,7 +22,6 @@ CAPTURE_METHOD_CHOICES = [
 ]
 
 SOURCE_CHANNEL_CHOICES = [
-    ("event", "Event"),
     ("organic_search", "Organic Search"),
     ("paid_search", "Paid Search"),
     ("organic_social", "Organic Social"),
@@ -51,16 +43,11 @@ EVENT_PHASE_CHOICES = [
 # Lead.source values that count as a qualifying event interaction → Pana Lead.
 QUALIFYING_LEAD_SOURCES = frozenset(
     {
-        "qr",
-        "ocr",
-        "business_card",
-        "form",
         "manual",
         "csv",
         "demo_booking",
         "calendly",
         "google_meet",
-        "conversation",
     }
 )
 
@@ -72,17 +59,15 @@ SYSTEM_LEAD_SOURCES = frozenset(
         "salesforce",
         "pipedrive",
         "csv",
-        "pre_event_signal",
-        "nearby_icp",
+        "apollo",
+        "autopilot",
     }
 )
 
 # Map Lead.source → Event Lead Source (set once on create).
 LEAD_SOURCE_TO_EVENT_LEAD_SOURCE = {
-    "qr": "badge_scan",
-    "ocr": "badge_scan",
-    "business_card": "business_card",
-    "form": "registration_form",
+    "apollo": "prospecting",
+    "autopilot": "prospecting",
     "manual": "manual_entry",
     "csv": "imported_attendee",
     "crm": "existing_crm_contact",
@@ -92,17 +77,12 @@ LEAD_SOURCE_TO_EVENT_LEAD_SOURCE = {
     "demo_booking": "demo_request",
     "calendly": "meeting",
     "google_meet": "meeting",
-    "pre_event_signal": "pre_event_signal",
-    "nearby_icp": "other",
     "knowlarity": "other",
-    "conversation": "conversations",
 }
 
 LEAD_SOURCE_TO_CAPTURE_METHOD = {
-    "qr": "qr_code",
-    "ocr": "badge_scan",
-    "business_card": "business_card_scan",
-    "form": "embedded_form",
+    "apollo": "apollo",
+    "autopilot": "apollo",
     "manual": "manual_entry",
     "csv": "csv_upload",
     "crm": "crm_sync",
@@ -112,8 +92,5 @@ LEAD_SOURCE_TO_CAPTURE_METHOD = {
     "demo_booking": "manual_entry",
     "calendly": "website_form",
     "google_meet": "other",
-    "pre_event_signal": "other",
-    "nearby_icp": "other",
     "knowlarity": "other",
-    "conversation": "other",
 }

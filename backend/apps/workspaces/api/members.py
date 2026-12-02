@@ -1,4 +1,3 @@
-# event-management/backend/apps/workspaces/api/members.py
 from django.db import transaction
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -207,18 +206,11 @@ def remove_workspace_member_view(request, workspace_id, membership_id):
         )
 
     try:
-        from apps.users.models import BusinessCard
-
-        BusinessCard.objects.filter(
-            user=target_membership.user,
-            workspace_id=workspace_id,
-        ).delete()
-
         from apps.leads.models import Lead
 
         Lead.objects.filter(
             assigned_to=target_membership.user,
-            event__workspace_id=workspace_id,
+            workspace_id=workspace_id,
         ).update(assigned_to=None)
 
         user = target_membership.user
@@ -287,18 +279,11 @@ def leave_workspace_view(request, workspace_id):
         )
 
     try:
-        from apps.users.models import BusinessCard
-
-        BusinessCard.objects.filter(
-            user=request.user,
-            workspace_id=workspace_id,
-        ).delete()
-
         from apps.leads.models import Lead
 
         Lead.objects.filter(
             assigned_to=request.user,
-            event__workspace_id=workspace_id,
+            workspace_id=workspace_id,
         ).update(assigned_to=None)
 
         membership.delete()

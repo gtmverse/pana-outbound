@@ -7,15 +7,12 @@ they already suspect a problem — so in practice the organiser found out when a
 attendee asked why no reminder arrived.
 """
 
-from datetime import timedelta
 from unittest.mock import patch
 
 import requests
 from django.core.cache import cache
-from django.test import TestCase
-from django.utils import timezone
+from django.test import TestCase, override_settings
 
-from apps.events.models.event import Event
 from apps.notifications.models import Notification, NotificationEvent
 from apps.users.models.user import User
 from apps.whatsapp.models import WhatsAppMessageLog
@@ -74,14 +71,9 @@ class FailureAlertTest(TestCase):
         WorkspaceMembership.objects.create(
             user=self.member, workspace=self.workspace, role='member', is_active=True,
         )
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Alert Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='Alert Campaign',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='Alert Campaign',
+            trigger_type='manual_enrollment', status='active',
         )
 
     def tearDown(self):
@@ -89,7 +81,7 @@ class FailureAlertTest(TestCase):
 
     def _log(self, phone='919000000061', template='pre_event_reminder'):
         return WhatsAppMessageLog.objects.create(
-            event=self.event, campaign=self.campaign,
+            campaign=self.campaign,
             recipient_phone=phone, template_name=template, status='sent',
         )
 
@@ -170,14 +162,9 @@ class AlertHandlerTest(TestCase):
         WorkspaceMembership.objects.create(
             user=self.member, workspace=self.workspace, role='member', is_active=True,
         )
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.admin, name='Handler Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='Broken Campaign',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='Broken Campaign',
+            trigger_type='manual_enrollment', status='active',
         )
 
     def tearDown(self):
@@ -198,7 +185,6 @@ class AlertHandlerTest(TestCase):
     def test_template_error_notifies_admins_and_names_the_template(self):
         self._run('whatsapp.template_error', {
             'campaign_id': str(self.campaign.id),
-            'event_id': str(self.event.id),
             'template_name': 'pre_event_reminder',
             'error_message': 'Template is paused',
         })
@@ -251,6 +237,7 @@ class AlertHandlerTest(TestCase):
         )
 
 
+@override_settings(META_WHATSAPP_ACCESS_TOKEN='test-token', META_WHATSAPP_PHONE_NUMBER_ID='test-phone')
 class SendPathAlertTest(TestCase):
     """The alert fires from the real send path, not just when called directly."""
 
@@ -263,13 +250,12 @@ class SendPathAlertTest(TestCase):
         WorkspaceMembership.objects.create(
             user=self.user, workspace=self.workspace, role='admin', is_active=True,
         )
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='SP Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
+        self.campaign = WhatsAppCampaign.objects.create(
+            workspace=self.workspace, name='Send Path Campaign', status='active',
         )
         self.log = WhatsAppMessageLog.objects.create(
-            event=self.event, recipient_phone='919000000071',
+            campaign=self.campaign,
+            recipient_phone='919000000071',
             template_name='pre_event_reminder', status='queued',
         )
 
@@ -293,7 +279,6 @@ class SendPathAlertTest(TestCase):
                 send_whatsapp_message(
                     template_name='pre_event_reminder',
                     recipient_phone='919000000071',
-                    event_id=self.event.id,
                     log_entry=self.log,
                 )
 
@@ -315,7 +300,6 @@ class SendPathAlertTest(TestCase):
                 send_whatsapp_message(
                     template_name='pre_event_reminder',
                     recipient_phone='919000000071',
-                    event_id=self.event.id,
                     log_entry=self.log,
                 )
 

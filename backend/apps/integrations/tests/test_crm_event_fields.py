@@ -10,7 +10,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services import (
     crm_fields,
@@ -55,13 +54,6 @@ class CrmEventFieldsBase(TestCase):
         self.user = User.objects.create_user(email="crm-fields@test.com", password="secret123")
         self.workspace = Workspace.objects.create(name="CRM Fields WS")
         WorkspaceMembership.objects.create(workspace=self.workspace, user=self.user, is_active=True)
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Pana Summit 2026",
-            owner=self.user,
-            start_date="2026-06-01",
-            end_date="2026-06-02",
-        )
         self.person = Person.objects.create(primary_email="asha@example.com", full_name="Asha K")
 
     def _connection(self, *, credentials=None, config=None):
@@ -80,8 +72,7 @@ class CrmEventFieldsBase(TestCase):
         defaults = dict(
             workspace=self.workspace,
             person=self.person,
-            event=self.event,
-            event_name=self.event.name,
+            event_name='Pana Summit 2026',
             source="manual",
             email="asha@example.com",
             first_name="Asha",
@@ -97,7 +88,7 @@ class CrmEventFieldsBase(TestCase):
         return Lead.objects.create(**defaults)
 
     def _lead_url(self, lead):
-        return f"https://app.pana.test/events/{self.workspace.id}/leads/{lead.slug or lead.id}"
+        return f"https://app.pana.test/w/{self.workspace.id}/leads/{lead.slug or lead.id}"
 
 
 class CrmFieldsSharedTests(CrmEventFieldsBase):

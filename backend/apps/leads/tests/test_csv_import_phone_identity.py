@@ -79,7 +79,7 @@ class CsvImportPhoneIdentityTest(TestCase):
 
     def _import(self, rows):
         return run_bulk_lead_import(
-            rows, MAPPING, event=None, user=self.user,
+            rows, MAPPING, user=self.user,
             workspace_id=self.workspace.id,
         )
 

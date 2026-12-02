@@ -1,4 +1,4 @@
-import EventAssets from "@/components/events/event-assets";
+import RecordAssets from "@/components/assets/record-assets";
 
 interface LeadAssetsProps {
   leadId: string;
@@ -17,7 +17,7 @@ export default function LeadAssets({
   permissions,
 }: LeadAssetsProps) {
   return (
-    <EventAssets
+    <RecordAssets
       module="lead"
       leadId={leadId}
       workspaceId={workspaceId}

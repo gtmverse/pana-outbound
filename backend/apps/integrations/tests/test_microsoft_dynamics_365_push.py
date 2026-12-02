@@ -11,7 +11,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services.microsoft_dynamics_365_service import push_lead_to_dynamics, push_leads_to_microsoft_dynamics_365
 from apps.leads.models import Lead, Person
@@ -33,13 +32,6 @@ class MicrosoftDynamics365PushTests(TestCase):
             is_active=True,
             role='admin',
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Summit',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
         self.person = Person.objects.create(
             primary_email='new.lead@example.com',
             full_name='New Lead',
@@ -54,7 +46,6 @@ class MicrosoftDynamics365PushTests(TestCase):
         defaults = {
             'workspace': self.workspace,
             'workspace_assignment_source': 'explicit',
-            'event': self.event,
             'person': self.person,
             'source': 'manual',
             'first_name': 'New',

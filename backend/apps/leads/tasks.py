@@ -8,7 +8,8 @@ from celery import shared_task
 
 logger = logging.getLogger(__name__)
 
-SCAN_CAPTURE_SOURCES = frozenset({"ocr", "business_card"})
+# Hand-entered leads get a profile photo lookup; Apollo/CRM leads already carry one.
+PHOTO_ENRICH_SOURCES = frozenset({"manual"})
 
 
 def lead_has_profile_photo_match_keys(lead) -> bool:
@@ -23,12 +24,11 @@ def lead_has_profile_photo_match_keys(lead) -> bool:
 
 def schedule_lead_profile_photo_enrichment(lead) -> None:
     """
-    Queue Apollo profile-photo enrichment for scan-captured leads.
-    Does not change OCR API responses — runs after lead create/recapture.
+    Queue Apollo profile-photo enrichment for hand-entered leads (after create).
     """
     if (lead.profile_image_url or "").strip():
         return
-    if lead.source not in SCAN_CAPTURE_SOURCES:
+    if lead.source not in PHOTO_ENRICH_SOURCES:
         return
     if not lead_has_profile_photo_match_keys(lead):
         return
@@ -57,7 +57,7 @@ def enrich_lead_profile_photo(lead_id: str) -> dict:
     if (lead.profile_image_url or "").strip():
         return {"lead_id": lead_id, "status": "skipped", "reason": "already_has_photo"}
 
-    if lead.source not in SCAN_CAPTURE_SOURCES:
+    if lead.source not in PHOTO_ENRICH_SOURCES:
         return {"lead_id": lead_id, "status": "skipped", "reason": "source_not_scanned"}
 
     if not lead_has_profile_photo_match_keys(lead):
@@ -213,22 +213,6 @@ def process_due_lead_follow_up_reminders() -> dict:
 
 
 @shared_task(
-    name="apps.leads.tasks.process_lead_card_scan_item",
-    time_limit=180,
-    soft_time_limit=150,
-)
-def process_lead_card_scan_item(item_id: str) -> dict:
-    """OCR one bulk-scan card image and create/recapture the lead."""
-    from apps.leads.services.lead_card_scan_service import process_scan_item
-
-    try:
-        return process_scan_item(item_id)
-    except Exception:
-        logger.exception("Unexpected error processing card scan item %s", item_id)
-        raise
-
-
-@shared_task(
     name="apps.leads.tasks.enrich_lead_full_async",
     time_limit=120,
     soft_time_limit=90,
@@ -269,11 +253,11 @@ def score_new_lead(lead_id: str) -> dict:
     from apps.leads.models import Lead
     from apps.leads.services.lead_scoring import recompute_and_persist_lead_scores
 
-    lead = Lead.objects.select_related("workspace", "event").filter(pk=lead_id).first()
+    lead = Lead.objects.select_related("workspace").filter(pk=lead_id).first()
     if lead is None or lead.lead_score is not None or lead.ai_lead_score is not None:
         return {"skipped": True}
     try:
-        scores = recompute_and_persist_lead_scores(lead, workspace=lead.workspace, event=lead.event)
+        scores = recompute_and_persist_lead_scores(lead, workspace=lead.workspace)
     except Exception:
         logger.exception("Scoring new lead %s failed", lead_id)
         return {"error": True}

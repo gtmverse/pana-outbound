@@ -40,13 +40,6 @@ import {
   UserX,
 } from "lucide-react";
 
-const TEMPLATE_SHORT: Record<string, string> = {
-  registration_confirmation: "Registration Confirmation",
-  event_invitation: "Event Invitation",
-  pre_event_reminder: "Pre-Event Reminder",
-  post_event_thank_you: "Thank You",
-};
-
 /** What is actually happening to this person, in one phrase. */
 export function progressLabel(lead: any) {
   const skipped = String(lead.preview_status || "").match(/^Skipped - (.+)$/);
@@ -61,22 +54,20 @@ export function progressLabel(lead: any) {
   if (!lead.is_enrolled) return { text: "Not added", tone: "muted" as const };
 
   const step = lead.current_step_template
-    ? TEMPLATE_SHORT[lead.current_step_template] || lead.current_step_template
+    ? lead.current_step_template
     : `step ${lead.current_step_order}`;
 
   switch (lead.enrollment_status) {
     case "completed":
       return { text: "All messages sent", tone: "good" as const };
-    case "waiting_for_condition":
-      return { text: "Waiting for RSVP reply", tone: "warn" as const };
     case "active":
       return { text: `Next: ${step}`, tone: "info" as const };
     case "failed":
       return { text: "Failed", tone: "bad" as const };
     case "cancelled":
-      return { text: "Cancelled (declined)", tone: "muted" as const };
+      return { text: "Cancelled", tone: "muted" as const };
     case "expired":
-      return { text: "Expired (event ended)", tone: "muted" as const };
+      return { text: "Expired", tone: "muted" as const };
     case "unsubscribed":
       return { text: "Opted out", tone: "muted" as const };
     default:
@@ -114,28 +105,26 @@ export function WhatsAppSequenceEntryPanel({
   const [isUploading, setIsUploading] = React.useState(false);
   const [removingId, setRemovingId] = React.useState<string | null>(null);
 
-  const isRsvp = campaign?.trigger_type === "rsvp_accepted";
+  const isRsvp = true;
 
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [isAddingSelected, setIsAddingSelected] = React.useState(false);
 
   const audienceFilter = campaign?.audience_filter || {};
   const hasSavedFilter = Object.keys(audienceFilter).length > 0;
-  const [entryMode, setEntryMode] = React.useState<"list" | "manual">(
-    hasSavedFilter ? "list" : "manual",
+  const [entryMode, setEntryModeState] = React.useState<"list" | "manual">(
+    campaign?.trigger_type === "audience" || hasSavedFilter ? "list" : "manual",
   );
+  // Entry mode maps to the campaign trigger: list → "audience", manual → "manual_enrollment".
+  const setEntryMode = (mode: "list" | "manual") => {
+    setEntryModeState(mode);
+    const trigger = mode === "list" ? "audience" : "manual_enrollment";
+    if (onSaveCampaign && canManage && campaign?.trigger_type !== trigger) {
+      void onSaveCampaign({ trigger_type: trigger });
+    }
+  };
   const [isEnrollingList, setIsEnrollingList] = React.useState(false);
   const [audienceTab, setAudienceTab] = React.useState<"leads" | "campaign">("leads");
-
-  const { data: eventsData } = useSWR(
-    isRsvp && workspaceId ? `events-list-${workspaceId}` : null,
-    () => apiClient.get(`/v1/${workspaceId}/events/`),
-  );
-  const eventsForFilter = eventsData?.results || eventsData || [];
-  const campaignEventName =
-    eventsForFilter.find(
-      (e: any) => String(e.id) === String(campaign?.event),
-    )?.name || "this event";
 
   const { data: statusesData } = useSWR(
     isRsvp && workspaceId ? `lead-statuses-${workspaceId}` : null,
@@ -649,8 +638,8 @@ export function WhatsAppSequenceEntryPanel({
           <div>
             <h2 className="text-base font-bold text-foreground">Audience Management</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Choose who joins this campaign. The invitation goes to everyone you
-              add here — nobody joins on their own.
+              Choose who joins this campaign. Messages go to everyone you add
+              here — nobody joins on their own.
             </p>
           </div>
         </div>
@@ -699,14 +688,13 @@ export function WhatsAppSequenceEntryPanel({
                     Who matches
                   </p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Contacts with no phone number, and anyone who opted out, are
+                    Prospects with no phone number, and anyone who opted out, are
                     never listed — there is no way to message them.
                   </p>
                 </div>
                 <CampaignAudienceFilter
                   value={audienceFilter}
                   onChange={saveAudienceFilter}
-                  events={eventsForFilter}
                   statuses={statuses}
                   hideConsent
                   workspaceId={workspaceId}
@@ -717,30 +705,6 @@ export function WhatsAppSequenceEntryPanel({
                   hideConditions
                 />
 
-                <label className="flex items-start gap-3 rounded-xl border border-border/80 bg-muted/30 p-3.5 cursor-pointer">
-                  <Checkbox
-                    checked={Boolean(audienceFilter.exclude_registered)}
-                    disabled={!canManage || !onSaveCampaign}
-                    onCheckedChange={(checked) =>
-                      saveAudienceFilter({
-                        ...audienceFilter,
-                        exclude_registered: Boolean(checked),
-                      })
-                    }
-                    aria-label={`Leave out people who already registered for ${campaignEventName}`}
-                    className="mt-0.5"
-                  />
-                  <span className="space-y-0.5 leading-tight">
-                    <span className="block text-xs font-bold text-foreground">
-                      Leave out people who already registered for {campaignEventName}
-                    </span>
-                    <span className="block text-[11px] text-muted-foreground">
-                      They have answered the question this invitation asks. The
-                      Event filter above does not change this — it only narrows who
-                      is listed.
-                    </span>
-                  </span>
-                </label>
               </div>
             ) : null}
           </>
@@ -855,12 +819,6 @@ export function WhatsAppSequenceEntryPanel({
                         <TableHead className="text-xs font-bold">Lead</TableHead>
                         <TableHead className="text-xs font-bold">Phone</TableHead>
                         <TableHead className="text-xs font-bold">Company</TableHead>
-                        <TableHead
-                          className="text-xs font-bold"
-                          title={`Registered for ${campaignEventName}`}
-                        >
-                          Registered
-                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -885,15 +843,6 @@ export function WhatsAppSequenceEntryPanel({
                             {row.whatsapp_phone || row.phone || "-"}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">{row.company || "—"}</TableCell>
-                          <TableCell>
-                            {row.is_registered ? (
-                              <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200/60 dark:bg-amber-950/40 dark:text-amber-300">
-                                Registered
-                              </span>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -1143,7 +1092,7 @@ export function WhatsAppSequenceEntryPanel({
                                 {progress.text}
                                 {lead.last_error ? " ·" : ""}
                               </span>
-                              {lead.next_send_at && (lead.enrollment_status === "active" || lead.enrollment_status === "waiting_for_condition") ? (
+                              {lead.next_send_at && (lead.enrollment_status === "active") ? (
                                 <div className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
                                   <Clock className="h-3 w-3 text-muted-foreground/70" />
                                   <span>Next: {format(new Date(lead.next_send_at), "MMM d, h:mm a")}</span>
@@ -1303,7 +1252,7 @@ export function WhatsAppSequenceEntryPanel({
                             {progress.text}
                             {lead.last_error ? " ·" : ""}
                           </span>
-                          {lead.next_send_at && (lead.enrollment_status === "active" || lead.enrollment_status === "waiting_for_condition") ? (
+                          {lead.next_send_at && (lead.enrollment_status === "active") ? (
                             <div className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
                               <Clock className="h-3 w-3 text-muted-foreground/70" />
                               <span>Next: {format(new Date(lead.next_send_at), "MMM d, h:mm a")}</span>

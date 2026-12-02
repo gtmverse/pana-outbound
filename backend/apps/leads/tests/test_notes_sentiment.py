@@ -5,7 +5,6 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.leads.services.lead_scoring import ScoringContext, compute_ai_lead_score
 from apps.leads.services.notes_sentiment import (
@@ -31,19 +30,12 @@ class NotesSentimentTests(TestCase):
             role="admin",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-            start_date="2026-06-01",
-        )
         self.person = Person.objects.create(
             primary_email="notes@acme.com",
             full_name="Jane Doe",
         )
         self.lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person,
             first_name="Jane",
             last_name="Doe",

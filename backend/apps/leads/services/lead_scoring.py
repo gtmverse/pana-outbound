@@ -1,4 +1,4 @@
-"""ICP Match and AI Lead scoring for leads and pre-event signals."""
+"""ICP Match and AI Lead scoring for leads."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from apps.events.services.event_icp import EffectiveICP, resolve_effective_icp
+from apps.leads.services.icp_resolution import EffectiveICP, resolve_effective_icp
 from apps.integrations.services.apollo_mapping import parse_employee_count
 
 ICP_WEIGHTS = {
@@ -28,7 +28,7 @@ AI_WEIGHTS = {
     "budget": 0.10,
     "meeting_intent": 0.05,
     "notes_sentiment": 0.05,
-    "event_engagement": 0.05,
+    "engagement": 0.05,
     "crm_history": 0.05,
     "customer_status": 0.05,
 }
@@ -110,7 +110,6 @@ SCORING_RECOMPUTE_FIELDS = frozenset(
         "meeting_intent",
         "customer_type",
         "notes",
-        "event",
         "status",
         "matched_crm_id",
         "source",
@@ -206,7 +205,6 @@ class ScoringContext:
     notes_sentiment_score: int | None = None
     notes_sentiment_source: str = ""
     signal_score: int | None = None
-    has_event_checkin: bool = False
     matched_crm_id: str = ""
     source: str = ""
     demo_booking_id: str = ""
@@ -302,7 +300,7 @@ def _score_company_size(ctx: ScoringContext, effective: EffectiveICP) -> tuple[i
 
 def _score_geography(ctx: ScoringContext, effective: EffectiveICP) -> tuple[int, dict]:
     max_pts = ICP_WEIGHTS["geography"]
-    # ICP target locations describe the companies; event preferences are the fallback.
+    # ICP target locations describe the companies; workspace preferred regions are the fallback.
     source = effective.target_locations or ctx.preferred_regions
     regions = [str(r).strip().lower() for r in source if r and str(r).strip()]
     if not regions:
@@ -333,12 +331,11 @@ def _score_department(ctx: ScoringContext, effective: EffectiveICP) -> tuple[int
     if not department:
         return 0, {"score": 0, "max": max_pts, "matched": False, "department": ""}
 
-    icp_blob = (effective.event_target_icp or "").lower()
     targets = [
         t.lower()
         for t in [*(effective.target_job_titles or []), *(effective.target_functions or [])]
     ]
-    haystack = f"{icp_blob} {' '.join(targets)}"
+    haystack = " ".join(targets)
     matched = department.lower() in haystack or department.lower() in _haystack(ctx)
     pts = max_pts if matched else 0
     return pts, {
@@ -448,16 +445,11 @@ def _score_revenue(ctx: ScoringContext, effective: EffectiveICP) -> tuple[int, d
 
     target = effective.revenue_range_musd or {}
     band = REVENUE_BANDS_MUSD.get(ctx.annual_revenue)
-    icp_blob = (effective.event_target_icp or "").lower()
     if target and band:
         lo, hi = band
         matched = (target.get("max") is None or lo < target["max"]) and (
             hi is None or target.get("min") is None or hi > target["min"]
         )
-    elif icp_blob and ctx.annual_revenue.replace("_", " ") in icp_blob:
-        matched = True
-    elif icp_blob and ctx.annual_revenue in icp_blob:
-        matched = True
     else:
         # Known company revenue is a weak positive signal when ICP text is broad.
         matched = bool(ctx.annual_revenue)
@@ -477,7 +469,6 @@ def _score_tech_stack(ctx: ScoringContext, effective: EffectiveICP) -> tuple[int
     if not stack:
         return 0, {"score": 0, "max": max_pts, "matched": False, "status": "unknown"}
 
-    icp_blob = (effective.event_target_icp or "").lower()
     haystack = _haystack(ctx)
     tokens = [t.strip().lower() for t in stack.split(",") if t.strip()]
     technologies = [t.lower() for t in effective.target_technologies or []]
@@ -488,7 +479,7 @@ def _score_tech_stack(ctx: ScoringContext, effective: EffectiveICP) -> tuple[int
             for tech in technologies
         )
     else:
-        matched = any(token in icp_blob or token in haystack for token in tokens)
+        matched = any(token in haystack for token in tokens)
     pts = max_pts if matched else 0
     return pts, {
         "score": pts,
@@ -503,19 +494,16 @@ def compute_icp_match_score(
     effective: EffectiveICP | None = None,
     *,
     workspace=None,
-    event=None,
 ) -> tuple[int, dict[str, Any]]:
     """Return ICP match score 0–100 and factor breakdown."""
     if effective is None:
-        effective = resolve_effective_icp(workspace, event=event)
+        effective = resolve_effective_icp(workspace)
 
-    if not effective.uses_workspace_config and not effective.uses_event_override:
+    if not effective.uses_workspace_config:
         return 50, {"reason": "no_icp_configured"}
 
     total = 0
     breakdown: dict[str, Any] = {
-        "event_target_icp": effective.event_target_icp,
-        "uses_event_override": effective.uses_event_override,
         "icp_profile_id": effective.icp_profile_id or None,
         "icp_profile_name": effective.icp_profile_name or None,
     }
@@ -566,7 +554,7 @@ def _icp_coverage(ctx: ScoringContext, effective: EffectiveICP, breakdown: dict)
         "company_size": (bool(effective.company_size_range), _employee_count(ctx) is not None),
         "geography": (bool(regions), bool(ctx.country or ctx.city)),
         "department": (
-            bool(effective.target_job_titles or effective.target_functions or effective.event_target_icp),
+            bool(effective.target_job_titles or effective.target_functions),
             bool(_infer_department(ctx)),
         ),
         "job_title": (bool(effective.target_job_titles), title_known),
@@ -634,9 +622,7 @@ def _crm_history_score(ctx: ScoringContext) -> int:
     return 30
 
 
-def _event_engagement_score(ctx: ScoringContext) -> int:
-    if ctx.has_event_checkin:
-        return 100
+def _engagement_score(ctx: ScoringContext) -> int:
     score = ctx.signal_score
     if score is None:
         return 30
@@ -678,8 +664,8 @@ def compute_ai_lead_score(
         )
         * AI_WEIGHTS["meeting_intent"],
         "notes_sentiment": notes_sentiment * AI_WEIGHTS["notes_sentiment"],
-        "event_engagement": _event_engagement_score(ctx)
-        * AI_WEIGHTS["event_engagement"],
+        "engagement": _engagement_score(ctx)
+        * AI_WEIGHTS["engagement"],
         "crm_history": _crm_history_score(ctx) * AI_WEIGHTS["crm_history"],
         "customer_status": CUSTOMER_TYPE_SCORES.get(
             (ctx.customer_type or "unknown").lower(),
@@ -716,16 +702,7 @@ def scoring_context_from_lead(lead, *, workspace=None) -> ScoringContext:
         except Exception:
             preferred_regions = []
 
-    from apps.leads.models.activity import LeadActivity
-
-    has_checkin = LeadActivity.objects.filter(
-        lead=lead,
-        action="event_checkin",
-    ).exists()
-
     signal_score = (lead.raw_payload or {}).get("signal_score")
-    if signal_score is None:
-        signal_score = (lead.raw_payload or {}).get("pre_event_signal_score")
 
     return ScoringContext(
         job_title=lead.job_title or "",
@@ -749,7 +726,6 @@ def scoring_context_from_lead(lead, *, workspace=None) -> ScoringContext:
         customer_type=getattr(lead, "customer_type", None),
         notes=lead.notes or "",
         signal_score=signal_score,
-        has_event_checkin=has_checkin,
         matched_crm_id=lead.matched_crm_id or "",
         source=lead.source or "",
         demo_booking_id=lead.demo_booking_id or "",
@@ -758,71 +734,21 @@ def scoring_context_from_lead(lead, *, workspace=None) -> ScoringContext:
     )
 
 
-def scoring_context_from_signal(signal, *, workspace=None) -> ScoringContext:
-    enrichment = signal.enrichment_data or {}
-    lead = signal.lead if getattr(signal, "lead_id", None) else None
-
-    preferred_regions: list[str] = []
-    ws = workspace or getattr(signal, "workspace", None)
-    if ws is not None:
-        try:
-            preferred_regions = list(ws.icp_config.preferred_regions or [])
-        except Exception:
-            preferred_regions = []
-
-    if lead:
-        ctx = scoring_context_from_lead(lead, workspace=ws)
-        ctx.headline = signal.social_headline or ctx.headline
-        ctx.signal_score = signal.signal_score
-        if enrichment:
-            ctx.industry = ctx.industry or enrichment.get("industry") or ""
-            ctx.employee_count = ctx.employee_count or enrichment.get("employee_count")
-            ctx.company_size = ctx.company_size or enrichment.get("company_size")
-            ctx.annual_revenue = ctx.annual_revenue or enrichment.get("annual_revenue")
-            ctx.company = ctx.company or enrichment.get("company") or ""
-            ctx.job_title = ctx.job_title or enrichment.get("job_title") or ""
-        return ctx
-
-    headline = signal.social_headline or enrichment.get("job_title") or ""
-    company = enrichment.get("company") or ""
-    if not company and " at " in headline.lower():
-        company = headline.split(" at ")[-1].strip()
-    elif not company and "@" in headline:
-        company = headline.split("@")[-1].strip()
-
-    return ScoringContext(
-        job_title=enrichment.get("job_title") or "",
-        headline=headline,
-        company=company,
-        industry=enrichment.get("industry") or "",
-        employee_count=enrichment.get("employee_count"),
-        company_size=enrichment.get("company_size"),
-        annual_revenue=enrichment.get("annual_revenue"),
-        city=enrichment.get("city") or "",
-        country=enrichment.get("country") or "",
-        decision_maker=False,
-        signal_score=signal.signal_score,
-        preferred_regions=preferred_regions,
-    )
-
-
 def recompute_and_persist_lead_scores(
     lead,
     *,
     workspace=None,
-    event=None,
     sync_lead_score: bool = True,
 ) -> dict[str, Any]:
     """Compute ICP + AI lead scores and save on the lead record."""
     from apps.leads.services.notes_sentiment import resolve_notes_sentiment_for_lead
 
     ws = workspace or lead.workspace
-    ev = event or lead.event
     notes_score, notes_source, payload_updated = resolve_notes_sentiment_for_lead(lead)
     ctx = scoring_context_from_lead(lead, workspace=ws)
     ctx.notes_sentiment_score = notes_score
     ctx.notes_sentiment_source = notes_source
-    icp_score, icp_breakdown = compute_icp_match_score(ctx, workspace=ws, event=ev)
+    icp_score, icp_breakdown = compute_icp_match_score(ctx, workspace=ws)
     ai_score, ai_breakdown = compute_ai_lead_score(icp_score, ctx)
 
     lead.icp_match_score = icp_score
@@ -855,7 +781,6 @@ def maybe_recompute_lead_scores_after_update(
     changed_fields: set[str] | frozenset[str],
     *,
     workspace=None,
-    event=None,
     lead_score_manually_set: bool = False,
 ) -> dict[str, Any] | None:
     """Recompute scores when qualification or firmographic fields change."""
@@ -864,7 +789,6 @@ def maybe_recompute_lead_scores_after_update(
     return recompute_and_persist_lead_scores(
         lead,
         workspace=workspace,
-        event=event,
         sync_lead_score=not lead_score_manually_set,
     )
 

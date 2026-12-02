@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 #: Words that mean "stop", normalised to lowercase and stripped of punctuation.
 #: English is what Meta's own tooling recognises, but attendees answer in the
-#: language the message felt like — an Indian event list replies in Tamil and
+#: language the message felt like — an Indian contact list replies in Tamil and
 #: Hindi as readily as English, and "வேண்டாம்" has to count.
 STOP_KEYWORDS = frozenset({
     'stop', 'unsubscribe', 'end', 'quit', 'cancel', 'stopall', 'optout',
@@ -126,8 +126,7 @@ def _matching_leads(phone_key: str):
     ('91…', '+91…', national) and matches them exactly, so a row stored with
     spacing or dashes — '+91 90000 00041', typed that way into a form — is not
     found, despite the helper's docstring claiming otherwise. That gap is
-    pre-existing and shared with the RSVP receivers, invitation creation and
-    enrolment, so widening it belongs in its own change rather than here.
+    pre-existing and shared with enrolment, so widening it belongs in its own change rather than here.
 
     It does not weaken the opt-out. The per-lead flag is what keeps audience
     previews and counts honest; the guarantee that nothing is *sent* comes from
@@ -198,7 +197,7 @@ def suppress_number(
         leads.update(whatsapp_opt_out=True)
         WhatsAppCampaignEnrollment.objects.filter(
             lead_id__in=lead_ids,
-            status__in=('active', 'waiting_for_condition'),
+            status='active',
         ).update(status='unsubscribed', next_send_at=None)
 
     logger.info(

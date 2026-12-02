@@ -22,10 +22,8 @@ LEAD_SOURCES = [
     {"label": "Demo Booking", "value": "demo_booking"},
     {"label": "Google Meet", "value": "google_meet"},
     {"label": "Manual Entry", "value": "manual"},
-    {"label": "Form", "value": "form"},
-    {"label": "QR Scan", "value": "qr"},
-    {"label": "Badge", "value": "ocr"},
-    {"label": "Business Card", "value": "business_card"},
+    {"label": "Apollo", "value": "apollo"},
+    {"label": "Autopilot Campaign", "value": "autopilot"},
     {"label": "CSV Import", "value": "csv"},
     {"label": "Calendly", "value": "calendly"},
     {"label": "CRM Sync", "value": "crm"},
@@ -35,8 +33,6 @@ LEAD_SOURCES = [
     {"label": "Zoho CRM", "value": "zoho-crm"},
     {"label": "Attio", "value": "attio"},
     {"label": "Microsoft Dynamics 365", "value": "microsoft-dynamics-365"},
-    {"label": "Pre-Event Signal", "value": "pre_event_signal"},
-    {"label": "Nearby ICP", "value": "nearby_icp"},
     {"label": "Knowlarity Call", "value": "knowlarity"},
 ]
 

@@ -1,11 +1,10 @@
 /**
- * All authenticated workspace routes live under `/events/{workspaceId}/…`.
- * Event catalog list: `/events/{id}/events`. Calendar, create, detail: `/events/{id}/calendar`, etc.
+ * All authenticated workspace routes live under `/w/{workspaceId}/…`.
  */
 
 export function workspacePath(
   workspaceId: string | null | undefined,
-  /** Absolute app path after workspace segment, e.g. "/dashboard", "/leads/create" */
+  /** Absolute app path after workspace segment, e.g. "/home", "/leads/create" */
   path: string,
 ): string {
   const normalized =
@@ -15,22 +14,20 @@ export function workspacePath(
         ? path
         : `/${path}`;
   if (!workspaceId) {
-    if (!normalized) return "/events";
-    return normalized.startsWith("/events") ? normalized : `/events${normalized}`;
+    if (!normalized) return "/";
+    return normalized;
   }
   if (!normalized) {
-    return `/events/${workspaceId}`;
+    return `/w/${workspaceId}`;
   }
-  return `/events/${workspaceId}${normalized}`;
+  return `/w/${workspaceId}${normalized}`;
 }
 
 /**
- * @deprecated Use {@link workspacePath}; it now always prefixes `/events/{workspaceId}`.
- * For the events catalog list use `workspacePath(ws, "/events")`.
+ * @deprecated Use {@link workspacePath}.
  */
 export function eventsWorkspacePath(
   workspaceId: string | null | undefined,
-  /** e.g. `"/events"`, `/calendar`, `/create`, `/uuid`, `/uuid/edit` */
   path: string,
 ): string {
   return workspacePath(workspaceId, path);
@@ -40,7 +37,7 @@ type RouterQueryVals = Record<string, string | string[] | undefined>;
 
 /**
  * When calling `router.push({ pathname: router.pathname, query })`, `pathname` is a
- * template such as `/events/[workspaceId]/leads`. Next.js requires every `[param]` in
+ * template such as `/w/[workspaceId]/leads`. Next.js requires every `[param]` in
  * `query`, or it throws "href interpolation failed". Use this to carry path params from
  * the current URL and merge shallow filter params on top.
  */
@@ -86,17 +83,17 @@ export function shallowFilterQueriesEqual(
 }
 
 /** router.pathname templates for workspace-scoped app pages */
-export const WS = "/events/[workspaceId]" as const;
+export const WS = "/w/[workspaceId]" as const;
 
-/** Path + query suffix after `/events/{workspaceId}` from a full asPath. */
+/** Path + query suffix after `/w/{workspaceId}` from a full asPath. */
 export function workspaceSuffixFromAsPath(asPath: string): string {
   const qIdx = asPath.indexOf("?");
   const pathPart = qIdx >= 0 ? asPath.slice(0, qIdx) : asPath;
   const segments = pathPart.split("/").filter(Boolean);
-  if (segments[0] === "events" && segments[1] != null && segments.length > 2) {
+  if (segments[0] === "w" && segments[1] != null && segments.length > 2) {
     return `/${segments.slice(2).join("/")}`;
   }
-  return "/dashboard";
+  return "/home";
 }
 
 export function queryStringFromAsPath(asPath: string): string {

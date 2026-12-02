@@ -31,6 +31,17 @@ MAILBOX_DAILY_SEND_LIMIT_MAX = 80
 MAILBOX_DAILY_SEND_LIMIT_DEFAULT = 30
 
 
+class MailboxOrigin(models.TextChoices):
+    USER_CONNECTED = 'user_connected', 'Connected by user'
+    PROVISIONED = 'provisioned', 'Provisioned (warmup mailbox)'
+
+
+class MailboxWarmupStatus(models.TextChoices):
+    NONE = 'none', 'No warmup'
+    WARMING = 'warming', 'Warming up'
+    READY = 'ready', 'Ready'
+
+
 class MailboxConnection(models.Model):
     """Workspace-managed mailbox used for customer-facing email delivery."""
 
@@ -70,6 +81,21 @@ class MailboxConnection(models.Model):
     daily_send_count = models.PositiveIntegerField(default=0)
     daily_send_reset_at = models.DateField(null=True, blank=True)
     daily_send_limit = models.PositiveIntegerField(default=MAILBOX_DAILY_SEND_LIMIT_DEFAULT)
+    # Warmup / provisioned mailboxes (future). User-connected mailboxes keep
+    # origin=user_connected and warmup_status=none.
+    origin = models.CharField(
+        max_length=20, choices=MailboxOrigin.choices, default=MailboxOrigin.USER_CONNECTED,
+    )
+    warmup_status = models.CharField(
+        max_length=16, choices=MailboxWarmupStatus.choices, default=MailboxWarmupStatus.NONE,
+    )
+    warmup_provider = models.CharField(max_length=64, blank=True, default='')
+    warmup_started_at = models.DateTimeField(null=True, blank=True)
+    # While warming, today's allowed volume (ramps up); replaces daily_send_limit.
+    ramp_limit = models.PositiveIntegerField(null=True, blank=True)
+    health_score = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Set by deliverability checks to stop sends from this mailbox.
+    paused_reason = models.CharField(max_length=255, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -107,3 +133,14 @@ class MailboxConnection(models.Model):
         elif self.provider in (MailboxProvider.GMAIL, MailboxProvider.OUTLOOK):
             self.auth_type = MailboxAuthType.OAUTH2
         super().save(*args, **kwargs)
+
+    @property
+    def effective_daily_limit(self) -> int:
+        """Sends allowed today: the warmup ramp while warming, else daily_send_limit."""
+        if self.warmup_status == MailboxWarmupStatus.WARMING and self.ramp_limit is not None:
+            return min(self.ramp_limit, self.daily_send_limit)
+        return self.daily_send_limit
+
+    @property
+    def can_send(self) -> bool:
+        return self.status == MailboxConnectionStatus.CONNECTED and not self.paused_reason

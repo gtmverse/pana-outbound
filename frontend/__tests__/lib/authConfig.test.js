@@ -57,40 +57,11 @@ describe("authConfig", () => {
     });
   });
 
-  it("detects team-only workspace paths", () => {
-    expect(isTeamOnlyWorkspacePath("/discover")).toBe(true);
-    expect(isTeamOnlyWorkspacePath("/events")).toBe(true);
-    expect(isTeamOnlyWorkspacePath("/email-campaigns/sequences/1")).toBe(true);
-    expect(isTeamOnlyWorkspacePath("/expenses")).toBe(false);
-    expect(isTeamOnlyWorkspacePath("/expenses/budgets")).toBe(false);
-    expect(isTeamOnlyWorkspacePath("/demo-bookings")).toBe(false);
-    expect(isTeamOnlyWorkspacePath("/dashboard")).toBe(true);
-    expect(isTeamOnlyWorkspacePath("/business-cards")).toBe(true);
-    expect(isTeamOnlyWorkspacePath("/leads")).toBe(false);
-    expect(isTeamOnlyWorkspacePath("/meetings")).toBe(false);
-    expect(
-      isTeamOnlyWorkspacePath("/11111111-1111-1111-1111-111111111111"),
-    ).toBe(true);
-    expect(isIndividualOnlyWorkspacePath("/home")).toBe(true);
-    // Brand kit pages are shared: team workspaces open them from the main sidebar.
-    expect(isIndividualOnlyWorkspacePath("/business-card")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/business-card/editor")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/email-signature/editor")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/qr-code/editor")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/email-signature")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/qr-code")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/virtual-backgrounds")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/virtual-backgrounds/editor")).toBe(
-      false,
-    );
-    expect(isIndividualOnlyWorkspacePath("/meetings")).toBe(true);
-    expect(isIndividualOnlyWorkspacePath("/expense")).toBe(true);
-    expect(isIndividualOnlyWorkspacePath("/inbox")).toBe(true);
-    expect(isIndividualOnlyWorkspacePath("/follow-ups")).toBe(true);
-    expect(isIndividualOnlyWorkspacePath("/insight")).toBe(true);
-    expect(isIndividualOnlyWorkspacePath("/insights")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/dashboard")).toBe(false);
-    expect(isIndividualOnlyWorkspacePath("/expenses")).toBe(false);
+  it("has no plan-gated workspace paths in the outbound app", () => {
+    for (const path of ["/home", "/leads", "/autopilot", "/accounts", "/email-campaigns/sequences/1", "/demo-bookings"]) {
+      expect(isTeamOnlyWorkspacePath(path)).toBe(false);
+      expect(isIndividualOnlyWorkspacePath(path)).toBe(false);
+    }
   });
 
   it("resolves plan segment from getMe payload", () => {

@@ -6,10 +6,10 @@ class TaskGroupSerializer(serializers.ModelSerializer):
     class Meta:
         model = TaskGroup
         fields = [
-            'id', 'module_type', 'module_id', 'event', 'workspace', 
+            'id', 'module_type', 'module_id', 'workspace', 
             'title', 'description', 'order', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'event', 'workspace', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'workspace', 'created_at', 'updated_at']
 
 class TaskSerializer(serializers.ModelSerializer):
     assignee_data = UserSerializer(source='assignee', read_only=True)
@@ -19,12 +19,12 @@ class TaskSerializer(serializers.ModelSerializer):
     class Meta:
         model = Task
         fields = [
-            'id', 'module_type', 'module_id', 'event', 'workspace', 'group', 'group_data', 
+            'id', 'module_type', 'module_id', 'workspace', 'group', 'group_data', 
             'title', 'description', 'assignee', 'assignee_data', 'created_by', 'created_by_data',
             'due_date', 'priority', 'status', 'depends_on', 
             'template_item_id', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'event', 'workspace', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'workspace', 'created_by', 'created_at', 'updated_at']
 
     def validate(self, data):
         # Create: require module context in the payload. Updates: inherit from the instance.

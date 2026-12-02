@@ -58,8 +58,7 @@ class Notification(models.Model):
         ('task', 'Task'),
         ('lead', 'Lead'),
         ('demo_booking', 'Demo Booking'),
-        ('event', 'Event'),
-        ('expense', 'Expense'),
+        ('campaign', 'Campaign'),
         ('admin', 'Admin'),
     ]
 

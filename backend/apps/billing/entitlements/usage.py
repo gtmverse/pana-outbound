@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from django.db.models import Count
 from django.utils import timezone
 
 from apps.billing.entitlements.resolver import get_workspace_entitlements
@@ -107,13 +106,6 @@ def count_contacts(workspace) -> int:
     return Lead.objects.filter(workspace_id=workspace.pk).count()
 
 
-def count_digital_cards(workspace) -> int:
-    """Workspace digital business cards count toward the digital_cards quota."""
-    from apps.users.models import BusinessCard
-
-    return BusinessCard.objects.filter(workspace_id=workspace.pk).count()
-
-
 def count_emails_month(workspace) -> int:
     """Successful campaign/sequence (etc.) sends in the current UTC month."""
     from apps.email_campaigns.models.send_log import EmailSendLog, SendLogStatus
@@ -124,37 +116,6 @@ def count_emails_month(workspace) -> int:
         status=SendLogStatus.SENT,
         sent_at__gte=start,
     ).count()
-
-
-def count_badge_scans(workspace) -> int:
-    """
-    Badge / business-card OCR scans in the current UTC month.
-
-    Counts completed bulk scan items plus quick-lead OCR captures that are not
-    already tied to a scan item (avoids double-counting). Extract-only OCR
-    (LeadOcrView) is gated against this total but is not counted until a lead
-    or scan item exists.
-    """
-    from apps.leads.models import Lead
-    from apps.leads.models.card_scan import LeadCardScanItem
-
-    start = calendar_month_start_utc()
-    items = LeadCardScanItem.objects.filter(
-        batch__workspace_id=workspace.pk,
-        status=LeadCardScanItem.Status.COMPLETED,
-        updated_at__gte=start,
-    ).count()
-    quick = (
-        Lead.objects.filter(
-            workspace_id=workspace.pk,
-            source__in=('ocr', 'business_card'),
-            captured_at__gte=start,
-        )
-        .annotate(_scan_n=Count('card_scan_items'))
-        .filter(_scan_n=0)
-        .count()
-    )
-    return items + quick
 
 
 def count_card_scans(workspace) -> int:
@@ -185,8 +146,6 @@ def usage_snapshot(workspace) -> dict:
     pending_invites = count_pending_invites(workspace)
     contacts_used = count_contacts(workspace)
     emails_used = count_emails_month(workspace)
-    scans_used = count_badge_scans(workspace)
-    cards_used = count_digital_cards(workspace)
     credits = get_workspace_credit_balance(workspace.id)
     from apps.billing.services.credits.grants import (
         period_key_for_workspace,
@@ -214,10 +173,6 @@ def usage_snapshot(workspace) -> dict:
             'used': emails_used,
             'limit': ent.limit('emails_month'),
         },
-        'badge_scans': {
-            'used': scans_used,
-            'limit': ent.limit('badge_scans'),
-        },
         # Olai plans only: business card scans vs the monthly quota.
         'card_scans': (
             {
@@ -236,14 +191,6 @@ def usage_snapshot(workspace) -> dict:
             if 'badge_scans_lifetime' in ent.limits
             else None
         ),
-        'digital_cards': {
-            'used': cards_used,
-            'limit': (
-                None
-                if (ent.segment or '').lower() == 'individual'
-                else ent.limit('digital_cards')
-            ),
-        },
         'ai_credits': {
             'balance': credits.get('balance'),
             'plan_balance': credits.get('plan_balance'),

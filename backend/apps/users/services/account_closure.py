@@ -58,7 +58,7 @@ def active_subscription(workspace: Workspace) -> dict | None:
         'plan_tier': workspace.plan_tier or '',
         'status': status,
         'renews_at': period_end.isoformat() if period_end else None,
-        'manage_url': f'/events/{workspace.id}/settings/billing' if store == STORE_STRIPE else '',
+        'manage_url': f'/w/{workspace.id}/settings/billing' if store == STORE_STRIPE else '',
     }
 
 
@@ -95,7 +95,7 @@ def build_closure_eligibility(user: User) -> dict:
                 'workspace_id': str(ws.id),
                 'workspace_name': ws.name,
                 'member_count': others,
-                'action_url': f'/events/{ws.id}/settings/team',
+                'action_url': f'/w/{ws.id}/settings/team',
             })
 
     return {

@@ -113,22 +113,6 @@ class PlatformAPITests(TestCase):
         conn.refresh_from_db()
         self.assertEqual(conn.status, ConnectionStatus.DISCONNECTED)
 
-    def test_connection_sync_requires_event_id(self):
-        conn = Connection.objects.create(
-            workspace=self.workspace,
-            provider_key='hubspot',
-            auth_type=AuthType.OAUTH2,
-            status=ConnectionStatus.CONNECTED,
-            credentials={'access_token': 'x'},
-        )
-        response = self.client.post(
-            f'/api/v1/integrations/connections/{conn.id}/sync/',
-            {},
-            format='json',
-        )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('event_id', response.data['error'])
-
     def test_connection_sync_queues_background(self):
         conn = Connection.objects.create(
             workspace=self.workspace,
@@ -143,7 +127,7 @@ class PlatformAPITests(TestCase):
             with patch('apps.integrations.tasks.sync_connection_task.delay') as mock_delay:
                 response = self.client.post(
                     f'/api/v1/integrations/connections/{conn.id}/sync/',
-                    {'event_id': '00000000-0000-0000-0000-000000000001', 'background': True},
+                    {'background': True},
                     format='json',
                 )
         self.assertEqual(response.status_code, 202)

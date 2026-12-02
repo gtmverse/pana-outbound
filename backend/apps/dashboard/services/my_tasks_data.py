@@ -27,7 +27,7 @@ is unassigned; once the lead is assigned, the lead assignee and task
 assignees take over.
 
 "CRM-imported" is judged by ``Lead.source`` alone (``capture_leads_q``), not
-the ``raw_payload`` sync flags: a lead captured at an event and pushed to the
+the ``raw_payload`` sync flags: a lead captured in-app and pushed to the
 CRM gets those flags when a later sync matches it by ``matched_crm_id``, but
 its ``source`` stays the capture source, so its capturer keeps the tasks.
 
@@ -46,7 +46,7 @@ all       every open task, regardless of due date
 
 Filters
 -------
-``priority``, ``status``, ``event_id`` (the lead's event) and ``q`` (task title
+``priority``, ``status`` and ``q`` (task title
 or lead name/company/email) narrow both the rows and the bucket counts, so the
 summary always describes the filtered set.
 
@@ -59,7 +59,6 @@ query so the tab badges stay accurate without fetching every row.
 
 from __future__ import annotations
 
-import uuid
 from datetime import datetime, time, timedelta
 
 from django.db.models import Case, Count, F, IntegerField, Q, When
@@ -122,18 +121,11 @@ def _parse_choices(raw, allowed) -> list[str]:
     return [value for value in allowed if value in values]
 
 
-def parse_task_filters(*, priority=None, status=None, event_id=None, q=None) -> dict:
+def parse_task_filters(*, priority=None, status=None, q=None) -> dict:
     """Normalise the optional filter params; invalid values mean "no filter"."""
-    parsed_event_id = None
-    if event_id and str(event_id).strip().lower() != "all":
-        try:
-            parsed_event_id = str(uuid.UUID(str(event_id).strip()))
-        except ValueError:
-            parsed_event_id = None
     return {
         "priority": _parse_choices(priority, FILTERABLE_PRIORITIES),
         "status": _parse_choices(status, FILTERABLE_STATUSES),
-        "event_id": parsed_event_id,
         "q": (q or "").strip()[:MAX_SEARCH_LENGTH],
     }
 
@@ -220,12 +212,6 @@ def apply_task_filters(queryset, workspace_id, filters: dict):
         queryset = queryset.filter(priority__in=filters["priority"])
     if filters.get("status"):
         queryset = queryset.filter(status__in=filters["status"])
-
-    if filters.get("event_id"):
-        event_lead_ids = workspace_leads_queryset(workspace_id).filter(
-            event_id=filters["event_id"]
-        ).values_list("id", flat=True)
-        queryset = queryset.filter(module_id__in=event_lead_ids)
 
     term = filters.get("q")
     if term:
@@ -336,7 +322,7 @@ def build_my_tasks_payload(
         str(lead.id): lead
         for lead in Lead.objects.filter(
             id__in=[task.module_id for task in tasks]
-        ).select_related("event")
+        )
     }
 
     task_meta = {}
