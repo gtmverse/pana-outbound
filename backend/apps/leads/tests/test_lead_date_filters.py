@@ -8,7 +8,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -26,15 +25,7 @@ class LeadCreatedDateFilterTests(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
             user=self.user,
-            is_active=True,
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Filter Summit',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
+            is_active=True, role="admin")
         self.person_old = Person.objects.create(
             primary_email='old@example.com',
             full_name='Old Lead',
@@ -45,7 +36,6 @@ class LeadCreatedDateFilterTests(TestCase):
         )
         self.old_lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person_old,
             source='manual',
             first_name='Old',
@@ -57,7 +47,6 @@ class LeadCreatedDateFilterTests(TestCase):
         )
         self.new_lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person_new,
             source='manual',
             first_name='New',
@@ -78,7 +67,7 @@ class LeadCreatedDateFilterTests(TestCase):
             updated_at=new_ts,
         )
         self.client.force_authenticate(user=self.user)
-        self.url = f'/v1/{self.workspace.id}/leads/'
+        self.url = f'/api/v1/{self.workspace.id}/leads/'
 
     def test_created_from_filters_out_older_leads(self):
         response = self.client.get(self.url, {'created_from': '2026-02-01'})

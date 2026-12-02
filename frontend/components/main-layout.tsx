@@ -1,7 +1,6 @@
 
 // @ts-nocheck
 import { useState, useEffect, ReactNode } from "react";
-import { isIcpProfilesUiEnabled } from "@/lib/icpProfilesFeature";
 import { useRouter } from "next/router";
 import LayoutSidebar from "@/components/layout-sidebar";
 import LayoutHeader from "@/components/layout-header";
@@ -18,122 +17,72 @@ interface MainLayoutProps {
 
 export default function MainLayout({ children }: MainLayoutProps) {
   const router = useRouter();
-  const [pageTitle, setPageTitle] = useState("Dashboard");
+  const [pageTitle, setPageTitle] = useState("Home");
   const [showHeader, setShowHeader] = useState(true);
   const isLeadFormPage =
-    router.pathname === "/events/[workspaceId]/leads/create" ||
-    router.pathname === "/events/[workspaceId]/leads/edit/[id]";
-  const isEventFormPage =
-    router.pathname === "/events/[workspaceId]/create" ||
-    router.pathname === "/events/[workspaceId]/[id]/edit";
-  const isExpenseFormPage =
-    router.pathname === "/events/[workspaceId]/expenses/new";
-  const isFullPageForm =
-    isLeadFormPage || isEventFormPage || isExpenseFormPage;
-  const isCalendarPage = router.pathname === "/events/[workspaceId]/calendar";
+    router.pathname === "/w/[workspaceId]/leads/create" ||
+    router.pathname === "/w/[workspaceId]/leads/edit/[id]";
+  const isFullPageForm = isLeadFormPage;
   const isCampaignInboxPage =
-    router.pathname === "/events/[workspaceId]/email-campaigns/inbox" ||
-    router.pathname === "/events/[workspaceId]/email-campaigns/replies";
-  const isBusinessCardsPage = router.pathname === "/events/[workspaceId]/business-cards";
+    router.pathname === "/w/[workspaceId]/email-campaigns/inbox" ||
+    router.pathname === "/w/[workspaceId]/email-campaigns/replies";
   const asPath = String(router.asPath || "").split("?")[0];
   const isEditorPath = (suffix) =>
-    router.pathname === `/events/[workspaceId]${suffix}` ||
+    router.pathname === `/w/[workspaceId]${suffix}` ||
     asPath.endsWith(suffix);
-  const isIndividualCardEditor =
-    isEditorPath("/business-card/editor") ||
-    isEditorPath("/email-signature/editor") ||
-    isEditorPath("/virtual-backgrounds/editor") ||
-    isEditorPath("/qr-code/editor");
+  const isIndividualCardEditor = isEditorPath("/email-signature/editor");
   const isRecordDetailPage = isRecordDetailPath(router.pathname);
 
   // Update page title based on current route
   useEffect(() => {
     const path = router.pathname;
 
-    // Hide header for event creation and edit pages, and settings pages
+    // Hide header on full-page forms and editors (settings pages have their own)
     const hideHeaderPaths = [
-      "/events/discover",
-      "/events/[workspaceId]/discover",
-      "/events/[workspaceId]/create",
-      "/events/[workspaceId]/[id]/edit",
-      "/events/[workspaceId]/leads/create",
-      "/events/[workspaceId]/leads/edit/[id]",
-      "/events/[workspaceId]/expenses/new",
-      "/events/[workspaceId]/business-card/editor",
-      "/events/[workspaceId]/email-signature/editor",
-      "/events/[workspaceId]/virtual-backgrounds/editor",
-      "/events/[workspaceId]/qr-code/editor",
+      "/w/[workspaceId]/leads/create",
+      "/w/[workspaceId]/leads/edit/[id]",
+      "/w/[workspaceId]/email-signature/editor",
+      "/w/[workspaceId]/autopilot/setup",
     ];
-    const isSettingsPage = path.startsWith("/events/[workspaceId]/settings");
+    const isSettingsPage = path.startsWith("/w/[workspaceId]/settings");
     setShowHeader(!hideHeaderPaths.includes(path) && !isSettingsPage);
 
     // Map specific paths to readable names
     const routeNames = {
-      "/events/[workspaceId]/dashboard": "Dashboard",
-      "/events/[workspaceId]/insights": "Insights",
-      "/events/[workspaceId]/profile": "Profile",
-      "/events/[workspaceId]/events": "All events",
-      "/events/[workspaceId]/events/reports": "All events",
-      "/events/[workspaceId]/create": "Create Event",
-      "/events/[workspaceId]/discover": "Discover events",
-      "/events/[workspaceId]/calendar": "Event Calendar",
-      "/events/[workspaceId]/tasks": "Event Tasks",
-      "/events/[workspaceId]/assets": "Event Assets",
-      "/events/[workspaceId]/meetups": "Meetups",
-      "/events/[workspaceId]/leads": "Contacts",
-      "/events/[workspaceId]/leads/reports": "Contacts",
-      "/events/[workspaceId]/expenses": "Expenses",
-      "/events/[workspaceId]/expenses/reports": "Expenses",
-      "/events/[workspaceId]/expenses/budgets": "Budgets",
-      "/events/[workspaceId]/expenses/budgets/reports": "Budgets",
-      "/events/[workspaceId]/roi": "ROI Calculator",
-      "/events/[workspaceId]/demo-bookings": "Demo Bookings",
-      "/events/[workspaceId]/demo-bookings/reports": "Demo Bookings",
-      "/events/[workspaceId]/demo-bookings/overview": "Demo Bookings",
-      "/events/[workspaceId]/demo-bookings/[id]": "Demo Bookings",
-      "/events/[workspaceId]/ai-notetaker": "AI notetaker",
-      "/events/[workspaceId]/email-campaigns": "Email campaigns",
-      "/events/[workspaceId]/email-campaigns/logs": "Send logs",
-      "/events/[workspaceId]/email-campaigns/sequences/[id]": "Campaigns",
-      "/events/[workspaceId]/email-campaigns/broadcasts/[id]": "Campaigns",
-      "/events/[workspaceId]/workspace/activity": "Activity Log",
-      "/events/[workspaceId]/workspace/branding": "Branding",
-      "/events/[workspaceId]/business-cards": "Business Cards",
-      "/events/[workspaceId]/business-cards/editor": "Template Configuration",
-      "/events/[workspaceId]/meetings": "Meetings",
-      "/events/[workspaceId]/inbox": "Inbox",
-      "/events/[workspaceId]/follow-ups": "Follow-ups",
-      "/events/[workspaceId]/home": "Dashboard",
-      "/events/[workspaceId]/business-card": "Business card",
-      "/events/[workspaceId]/business-card/editor": "Business card editor",
-      "/events/[workspaceId]/email-signature": "Email signature",
-      "/events/[workspaceId]/email-signature/editor": "Email signature",
-      "/events/[workspaceId]/qr-code": "QR code",
-      "/events/[workspaceId]/qr-code/editor": "QR code",
-      "/events/[workspaceId]/virtual-backgrounds": "Virtual backgrounds",
-      "/events/[workspaceId]/virtual-backgrounds/editor": "Virtual background",
-      "/events/[workspaceId]/expense": "Expenses",
-      "/events/[workspaceId]/insight": "Insights",
-      "/events/[workspaceId]/team": "Team Management",
-      "/events/[workspaceId]/settings/team": "Team Management",
-      "/events/[workspaceId]/settings": "Settings",
-      "/events/[workspaceId]/settings/icp": isIcpProfilesUiEnabled()
-        ? "Ideal customer profiles"
-        : "Event discovery (ICP)",
-      "/events/[workspaceId]/settings/company-profile": "Company profile",
-      "/events/[workspaceId]/settings/event-preferences": "Event preferences",
-      "/events/[workspaceId]/connect-calendar": "Connect Calendar",
-      "/events/[workspaceId]/notifications": "Notifications",
+      "/w/[workspaceId]/home": "Home",
+      "/w/[workspaceId]/profile": "Profile",
+      "/w/[workspaceId]/leads": "Prospects",
+      "/w/[workspaceId]/leads/reports": "Prospects",
+      "/w/[workspaceId]/accounts": "Accounts",
+      "/w/[workspaceId]/accounts/[id]": "Accounts",
+      "/w/[workspaceId]/autopilot": "Autopilot",
+      "/w/[workspaceId]/autopilot/[id]": "Autopilot",
+      "/w/[workspaceId]/demo-bookings": "Meetings",
+      "/w/[workspaceId]/demo-bookings/reports": "Meetings",
+      "/w/[workspaceId]/demo-bookings/overview": "Meetings",
+      "/w/[workspaceId]/demo-bookings/[id]": "Meetings",
+      "/w/[workspaceId]/email-campaigns": "Sequences",
+      "/w/[workspaceId]/email-campaigns/logs": "Send logs",
+      "/w/[workspaceId]/email-campaigns/sequences/[id]": "Sequences",
+      "/w/[workspaceId]/email-campaigns/broadcasts/[id]": "Sequences",
+      "/w/[workspaceId]/linkedin-campaigns": "LinkedIn",
+      "/w/[workspaceId]/workspace/activity": "Activity Log",
+      "/w/[workspaceId]/workspace/branding": "Branding",
+      "/w/[workspaceId]/meetings": "Meetings",
+      "/w/[workspaceId]/inbox": "Notifications inbox",
+      "/w/[workspaceId]/follow-ups": "Follow-ups",
+      "/w/[workspaceId]/email-signature": "Email signature",
+      "/w/[workspaceId]/email-signature/editor": "Email signature",
+      "/w/[workspaceId]/team": "Team Management",
+      "/w/[workspaceId]/settings/team": "Team Management",
+      "/w/[workspaceId]/settings": "Settings",
+      "/w/[workspaceId]/settings/icp": "Ideal customer profiles",
+      "/w/[workspaceId]/settings/company-profile": "Company profile",
+      "/w/[workspaceId]/connect-calendar": "Connect Calendar",
+      "/w/[workspaceId]/notifications": "Notifications",
     };
 
-    if (path === "/events/[workspaceId]/dashboard") {
-      setPageTitle("Dashboard");
-    } else if (
-      path === "/events/[workspaceId]/events" &&
-      router.query.segment === "reports"
-    ) {
-      setPageTitle("Events Report");
-    } else if (routeNames[path]) {
+    if (routeNames[path]) {
       setPageTitle(routeNames[path]);
     } else {
       // Fallback: Capitalize the last meaningful segment
@@ -144,7 +93,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
         const cleanName = lastSegment.replace(/\[|\]/g, "").replace(/-/g, " ");
         setPageTitle(cleanName.charAt(0).toUpperCase() + cleanName.slice(1));
       } else {
-        setPageTitle("Dashboard");
+        setPageTitle("Home");
       }
     }
   }, [router.pathname, router.query.segment]);
@@ -181,7 +130,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
                 className={cn(
                   "min-h-0 flex-1 bg-background text-foreground",
                   isFullPageForm ||
-                    isCalendarPage ||
                     isCampaignInboxPage ||
                     isRecordDetailPage ||
                     isIndividualCardEditor
@@ -194,14 +142,11 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   className={cn(
                     "min-h-full",
                     (isFullPageForm ||
-                      isCalendarPage ||
                       isCampaignInboxPage ||
                       isRecordDetailPage ||
                       isIndividualCardEditor) &&
                     "flex min-h-0 flex-1 flex-col",
-                    (isCalendarPage || isCampaignInboxPage) && "h-full min-h-0",
-                    (isBusinessCardsPage || isIndividualCardEditor) &&
-                    "h-full min-h-0",
+                    (isCampaignInboxPage || isIndividualCardEditor) && "h-full min-h-0",
                   )}
                 >
                   {children}

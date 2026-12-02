@@ -6,9 +6,8 @@ When a lead's follow-up really happens, and which reminders it gets.
 moment it is read in the zone it was scheduled from:
 
 1. ``follow_up_timezone``: the scheduler's zone, sent by the web app;
-2. the lead's event timezone, unless it is the "UTC" model default;
-3. ``PANA_DEFAULT_TIMEZONE``;
-4. UTC.
+2. ``PANA_DEFAULT_TIMEZONE``;
+3. UTC.
 
 Reminders (to the lead's *current* assignee):
 
@@ -82,13 +81,6 @@ def follow_up_zone(lead) -> ZoneInfo | dt_timezone:
     zone = _zone(getattr(lead, "follow_up_timezone", ""))
     if zone:
         return zone
-    event = getattr(lead, "event", None) if getattr(lead, "event_id", None) else None
-    event_tz = (getattr(event, "timezone", "") or "").strip()
-    if event_tz and event_tz.upper() != "UTC":
-        zone = _zone(event_tz)
-        if zone:
-            return zone
-        logger.warning("Unknown event timezone %r on lead %s", event_tz, getattr(lead, "id", None))
     zone = _zone(getattr(settings, "PANA_DEFAULT_TIMEZONE", ""))
     return zone or UTC
 

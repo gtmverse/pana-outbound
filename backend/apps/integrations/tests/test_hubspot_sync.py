@@ -7,7 +7,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services.hubspot_service import sync_contacts_to_leads
 from apps.leads.models import Lead, LeadActivity, Person
@@ -53,34 +52,13 @@ class HubSpotSyncDedupTests(TestCase):
                 created_by=self.user,
             )
 
-        self.event_a1 = Event.objects.create(
-            workspace=self.workspace_a,
-            name='Summit A1',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
-        self.event_a2 = Event.objects.create(
-            workspace=self.workspace_a,
-            name='Summit A2',
-            owner=self.user,
-            start_date='2026-07-01',
-            end_date='2026-07-02',
-        )
-        self.event_b1 = Event.objects.create(
-            workspace=self.workspace_b,
-            name='Summit B1',
-            owner=self.user,
-            start_date='2026-08-01',
-            end_date='2026-08-02',
-        )
 
         self.person = Person.objects.create(
             primary_email='pat.lee@example.com',
             full_name='Pat Lee',
         )
 
-    def _sync(self, workspace, event):
+    def _sync(self, workspace):
         with patch(
             'apps.integrations.services.hubspot_service.get_valid_access_token',
             return_value=('token', None),
@@ -88,13 +66,12 @@ class HubSpotSyncDedupTests(TestCase):
             'apps.integrations.services.hubspot_service.fetch_contacts_page',
             return_value=([HUBSPOT_CONTACT], None, None),
         ):
-            return sync_contacts_to_leads(workspace.id, event.id, self.user)
+            return sync_contacts_to_leads(workspace.id, self.user)
 
-    def test_same_workspace_different_event_updates_existing_lead(self):
+    def test_same_workspace_updates_existing_lead(self):
         Lead.objects.create(
             workspace=self.workspace_a,
             workspace_assignment_source='explicit',
-            event=self.event_a1,
             person=self.person,
             source='crm',
             matched_crm_id='hs-contact-123',
@@ -105,7 +82,7 @@ class HubSpotSyncDedupTests(TestCase):
             captured_by=self.user,
         )
 
-        result = self._sync(self.workspace_a, self.event_a2)
+        result = self._sync(self.workspace_a)
 
         self.assertEqual(result['created'], 0)
         self.assertEqual(result['updated'], 1)
@@ -116,20 +93,13 @@ class HubSpotSyncDedupTests(TestCase):
             ).count(),
             1,
         )
-        lead = Lead.objects.get(
-            workspace=self.workspace_a,
-            matched_crm_id='hs-contact-123',
-        )
-        self.assertEqual(lead.event_id, self.event_a2.id)
 
-    def test_form_contact_keeps_fields_hubspot_did_not_send(self):
-        form_event = self.event_a1
+    def test_manual_contact_keeps_fields_hubspot_did_not_send(self):
         lead = Lead.objects.create(
             workspace=self.workspace_a,
             workspace_assignment_source='explicit',
-            event=form_event,
             person=self.person,
-            source='form',
+            source='manual',
             first_name='Jane',
             last_name='Doe',
             display_name='Jane Doe',
@@ -141,7 +111,7 @@ class HubSpotSyncDedupTests(TestCase):
             captured_by=self.user,
         )
 
-        result = self._sync(self.workspace_a, self.event_a2)
+        result = self._sync(self.workspace_a)
 
         self.assertEqual(result['created'], 0)
         self.assertEqual(result['updated'], 1)
@@ -150,8 +120,7 @@ class HubSpotSyncDedupTests(TestCase):
         self.assertEqual(lead.phone, '+15550001111')
         self.assertEqual(lead.notes, 'Met at the booth')
         self.assertEqual(lead.custom_fields_data.get('budget'), 'Enterprise')
-        self.assertEqual(lead.source, 'form')
-        self.assertEqual(lead.event_id, form_event.id)
+        self.assertEqual(lead.source, 'manual')
         self.assertEqual(lead.first_name, 'Pat')
         self.assertEqual(lead.last_name, 'Lee')
         self.assertEqual(lead.company, 'Acme')
@@ -166,7 +135,6 @@ class HubSpotSyncDedupTests(TestCase):
         Lead.objects.create(
             workspace=self.workspace_a,
             workspace_assignment_source='explicit',
-            event=self.event_a1,
             person=self.person,
             source='crm',
             matched_crm_id='hs-contact-123',
@@ -177,7 +145,7 @@ class HubSpotSyncDedupTests(TestCase):
             captured_by=self.user,
         )
 
-        result = self._sync(self.workspace_b, self.event_b1)
+        result = self._sync(self.workspace_b)
 
         self.assertEqual(result['created'], 1)
         self.assertEqual(result['updated'], 0)
@@ -196,7 +164,6 @@ class HubSpotSyncDedupTests(TestCase):
         Lead.objects.create(
             workspace=self.workspace_a,
             workspace_assignment_source='explicit',
-            event=self.event_a1,
             person=self.person,
             source='crm',
             matched_crm_id='',
@@ -207,7 +174,7 @@ class HubSpotSyncDedupTests(TestCase):
             captured_by=self.user,
         )
 
-        result = self._sync(self.workspace_a, self.event_a1)
+        result = self._sync(self.workspace_a)
 
         self.assertEqual(result['created'], 0)
         self.assertEqual(result['updated'], 1)
@@ -222,7 +189,6 @@ class HubSpotSyncDedupTests(TestCase):
         Lead.objects.create(
             workspace=self.workspace_a,
             workspace_assignment_source='explicit',
-            event=self.event_a1,
             person=self.person,
             source='crm',
             matched_crm_id='hs-contact-123',
@@ -242,7 +208,6 @@ class HubSpotSyncDedupTests(TestCase):
         ):
             result = sync_contacts_to_leads(
                 self.workspace_a.id,
-                self.event_a1.id,
                 self.user,
                 skip_existing=True,
             )
@@ -262,7 +227,6 @@ class HubSpotSyncDedupTests(TestCase):
         ) as mock_fetch:
             sync_contacts_to_leads(
                 self.workspace_a.id,
-                self.event_a1.id,
                 self.user,
                 since=since_dt,
             )
@@ -296,7 +260,6 @@ class HubSpotSyncDedupTests(TestCase):
         ):
             result = sync_contacts_to_leads(
                 self.workspace_a.id,
-                self.event_a1.id,
                 self.user,
                 selected_ids=['hs-contact-456'],
             )

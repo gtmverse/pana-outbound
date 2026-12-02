@@ -19,8 +19,6 @@ CRM_PUSH_FIELDS = {"first_name", "last_name", "display_name", "email", "phone", 
 # CRMs also carry the provisioned event fields (hubspot_properties, crm_fields),
 # so a change to any of them pushes the lead again.
 CRM_EVENT_PUSH_FIELDS = CRM_PUSH_FIELDS | {
-    "event",
-    "event_id",
     "event_interest_level",
     "tags",
     "decision_maker",
@@ -36,16 +34,12 @@ CRM_EVENT_PUSH_FIELDS = CRM_PUSH_FIELDS | {
 def clear_lead_counts_cache(sender, instance, **kwargs):
     if instance.workspace_id:
         invalidate_lead_counts_cache(instance.workspace_id)
-        # Event card lead counts and dashboard KPIs are cached too.
+        # Dashboard KPIs are cached too.
         try:
             from apps.dashboard.services.cache_version import (
                 invalidate_workspace_dashboard_cache,
             )
-            from apps.events.services.list_cache import (
-                invalidate_workspace_active_events_cache,
-            )
 
-            invalidate_workspace_active_events_cache(instance.workspace_id)
             invalidate_workspace_dashboard_cache(instance.workspace_id)
         except Exception:
             logger.exception("Failed to invalidate lead-dependent caches")

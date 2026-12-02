@@ -1,6 +1,4 @@
 import re
-from django.utils import timezone
-import pytz
 import datetime
 
 def _default_country_code() -> str:
@@ -13,7 +11,7 @@ def mask_phone(phone: str | None) -> str:
 
     Every send used to log the recipient's number in full, and those logs ship
     to Axiom — a third party — turning the log stream into a searchable list of
-    the attendees of every event on the platform. Under GDPR and India's DPDP a
+    every contact on the platform. Under GDPR and India's DPDP a
     phone number is personal data wherever it is written, not only in the
     database.
 
@@ -68,93 +66,40 @@ def phone_match_variants(phone: str | None) -> list[str]:
 
     return [v for v in variants if v]
 
-def get_localized_event_date(event) -> str:
-    """Returns human-readable localized date like '25 Aug 2026'."""
-    if not getattr(event, 'start_datetime', None):
-        return "TBD"
-    dt = event.start_datetime
-    if getattr(event, 'timezone', None):
-        try:
-            tz = pytz.timezone(event.timezone)
-            dt = dt.astimezone(tz)
-        except pytz.UnknownTimeZoneError:
-            pass
-    return dt.strftime("%d %b %Y")
-
-def get_localized_event_time(event) -> str:
-    """Returns human-readable localized time like '10:00 AM' or '2:30 PM'."""
-    if not getattr(event, 'start_datetime', None):
-        return "TBD"
-    dt = event.start_datetime
-    if getattr(event, 'timezone', None):
-        try:
-            tz = pytz.timezone(event.timezone)
-            dt = dt.astimezone(tz)
-        except pytz.UnknownTimeZoneError:
-            pass
-    # lstrip('0') removes leading zero from hour (e.g., 02:30 PM -> 2:30 PM)
-    return dt.strftime("%I:%M %p").lstrip('0')
-
-def step_window_missed(step, from_time, event=None) -> bool:
-    """True when a step's moment had already gone by the time it was reached.
-
-    Only "before the event starts" steps can miss their moment — a thank-you
-    arriving late is still a thank-you, but a reminder is not a reminder once the
-    event has begun.
-
-    This is what the organiser configured, held to. `compute_step_send_time`
-    clamps a passed anchor up to `from_time`, so a reminder set for "a day
-    before" fired the instant somebody registered on the morning of the event:
-    a confirmation, then seconds later a message telling them not to forget the
-    thing they had just signed up for. Neither the organiser nor the recipient
-    asked for that.
-    """
-    anchor = getattr(step, 'delay_anchor', None) or 'previous_step'
-    if anchor != 'before_event_start':
-        return False
-
-    start = getattr(event, 'start_datetime', None)
-    if not start or not from_time:
-        return False
-
+def compute_step_send_time(step, from_time):
+    """When a step should fire: its delay counted forward from ``from_time``."""
     delay = datetime.timedelta(
         days=step.delay_days or 0,
         hours=step.delay_hours or 0,
         minutes=step.delay_minutes or 0,
     )
-    return (start - delay) < from_time
-
-
-def compute_step_send_time(step, from_time, event=None):
-    """
-    When a step should fire, honouring its delay_anchor.
-
-    'previous_step' counts the delay forward from from_time. The event-relative
-    anchors count from the event's own start/end — these were previously ignored
-    entirely, so "1 day before event start" behaved as "1 day after the previous
-    message" and fired days early.
-
-    Falls back to previous_step behaviour when the event has no date to anchor
-    to, and never returns a time in the past (a step whose anchor has already
-    passed sends now rather than silently stalling the sequence).
-    """
-    delay = datetime.timedelta(
-        days=step.delay_days or 0,
-        hours=step.delay_hours or 0,
-        minutes=step.delay_minutes or 0,
-    )
-    anchor = getattr(step, 'delay_anchor', None) or 'previous_step'
-
-    anchor_point = None
-    if anchor == 'before_event_start':
-        anchor_point = getattr(event, 'start_datetime', None)
-        if anchor_point:
-            return max(anchor_point - delay, from_time)
-    elif anchor == 'after_event_end':
-        anchor_point = getattr(event, 'end_datetime', None)
-        if anchor_point:
-            return max(anchor_point + delay, from_time)
-
     return from_time + delay
 
 
+#: Lead attributes a step may pull into a template variable.
+LEAD_VARIABLE_FIELDS = (
+    'first_name', 'last_name', 'display_name', 'company', 'job_title',
+    'email', 'city', 'state', 'country', 'website',
+)
+
+
+def resolve_template_variables(specs, lead) -> list[str]:
+    """Turn a step's variable specs into the strings Meta substitutes.
+
+    Each spec is a lead field name from LEAD_VARIABLE_FIELDS, or a literal
+    prefixed with "text:". Meta rejects an empty parameter, so a blank value
+    falls back to a single space-free placeholder.
+    """
+    values = []
+    for spec in specs or []:
+        spec = str(spec or '')
+        if spec.startswith('text:'):
+            value = spec[len('text:'):]
+        elif spec in LEAD_VARIABLE_FIELDS:
+            value = getattr(lead, spec, '') or ''
+            if not value and spec == 'first_name':
+                value = 'there'
+        else:
+            value = spec
+        values.append(str(value).strip() or '-')
+    return values

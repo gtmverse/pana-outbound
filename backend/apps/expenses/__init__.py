@@ -1,3 +1,0 @@
-"""
-Expenses app initialization.
-"""

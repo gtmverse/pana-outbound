@@ -1,5 +1,5 @@
 """
-Temporary LOCAL/DEV ONLY — demo rows for clicking through the app (events, leads, expenses, etc.).
+Temporary LOCAL/DEV ONLY — demo rows for clicking through the app (leads, demos, tags, teams, etc.).
 
 Do not run in production. Safe to delete later; data is tagged (e.g. [dev-seed], slug dev-seed-workspace).
 
@@ -20,28 +20,18 @@ Usage (from backend/):
 
 from __future__ import annotations
 
-from decimal import Decimal
-from datetime import date, time, timedelta
+from datetime import timedelta
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from apps.categories.models import Category
-from apps.events.models import Event
-from apps.expenses.models import Budget, Expense, ExpenseCategory
-from apps.expenses.models.expense import ExpenseStatus
 from apps.leads.models import DemoBooking, Lead, LeadActivity, Person
 from apps.roles.models import Role
 from apps.tags.models import Tag
 from apps.teams.models import Team, TeamMembership
-from apps.types.models import EventType
 from apps.users.models import User
 from apps.workspaces.models import Workspace, WorkspaceMembership
-
-
-def _today() -> date:
-    return timezone.localdate()
 
 
 def _person_upsert(primary_email: str, defaults: dict) -> Person:
@@ -56,40 +46,25 @@ def _person_upsert(primary_email: str, defaults: dict) -> Person:
 
 def _lead_upsert(
     person: Person,
-    event: Event | None,
     source: str,
     defaults: dict,
     *,
-    workspace=None,
+    workspace,
 ) -> Lead:
-    lead = Lead.objects.filter(person=person, event=event, source=source).first()
+    lead = Lead.objects.filter(person=person, workspace=workspace, source=source).first()
     if lead:
         for k, v in defaults.items():
             setattr(lead, k, v)
-        if workspace is not None:
-            lead.workspace = workspace
-            lead.workspace_assignment_source = 'explicit'
+        lead.workspace_assignment_source = 'explicit'
         lead.save()
         return lead
-    resolved_workspace = workspace or (event.workspace if event else None)
     return Lead.objects.create(
         person=person,
-        event=event,
         source=source,
-        workspace=resolved_workspace,
+        workspace=workspace,
         workspace_assignment_source='explicit',
         **defaults,
     )
-
-
-def _expense_upsert(workspace: Workspace, name: str, defaults: dict) -> Expense:
-    exp = Expense.objects.filter(workspace=workspace, name=name).first()
-    if exp:
-        for k, v in defaults.items():
-            setattr(exp, k, v)
-        exp.save()
-        return exp
-    return Expense.objects.create(workspace=workspace, name=name, **defaults)
 
 
 def _demo_upsert_manual(workspace: Workspace, lead_email: str, defaults: dict) -> DemoBooking:
@@ -246,25 +221,6 @@ class Command(BaseCommand):
         )
 
         # --- Taxonomy ---
-        cat_conf, _ = Category.objects.update_or_create(
-            workspace=workspace,
-            name="Conferences",
-            defaults={
-                "description": "Demo category",
-                "color": "#3B82F6",
-                "created_by": admin,
-            },
-        )
-        EventType.objects.update_or_create(
-            workspace=workspace,
-            name="Trade Show",
-            defaults={
-                "description": "Demo event type",
-                "category": cat_conf,
-                "created_by": admin,
-            },
-        )
-
         Tag.objects.update_or_create(
             workspace=workspace,
             title="VIP",
@@ -290,18 +246,9 @@ class Command(BaseCommand):
             defaults={
                 "description": "Sample custom role",
                 "created_by": admin,
-                "permissions": {"expenses": ["read"]},
+                "permissions": {"lead": {"read": True, "create": False, "edit": False, "delete": False}},
             },
         )
-
-        from apps.expenses.services.default_expense_categories import (
-            ensure_default_expense_categories,
-        )
-
-        ensure_default_expense_categories(workspace)
-        ec_travel = ExpenseCategory.objects.get(workspace=workspace, name="Travel")
-        ec_food = ExpenseCategory.objects.get(workspace=workspace, name="Food & Beverage")
-        ec_av = ExpenseCategory.objects.get(workspace=workspace, name="AV / Production")
 
         team, _ = Team.objects.update_or_create(
             workspace=workspace,
@@ -322,152 +269,6 @@ class Command(BaseCommand):
             defaults={"role": "member", "is_active": True},
         )
 
-        d0 = _today()
-        launch_start = d0 + timedelta(days=14)
-        mixer_start = d0 + timedelta(days=30)
-
-        # --- Events ---
-        ev_launch, _ = Event.objects.update_or_create(
-            workspace=workspace,
-            name="[dev-seed] Product Launch 2026",
-            defaults={
-                "owner": admin,
-                "category": cat_conf,
-                "description": "Flagship launch for QA.",
-                "start_date": launch_start,
-                "end_date": launch_start,
-                "start_time": time(10, 0),
-                "end_time": time(16, 0),
-                "timezone": "America/New_York",
-                "venue_name": "Convention Center Hall A",
-                "city": "New York",
-                "country": "USA",
-                "status": Event.EventStatus.ACTIVE,
-                "allocated_budget": Decimal("75000.00"),
-                "expected_leads": 120,
-                "expected_demo_bookings": 25,
-                "expected_revenue": Decimal("250000.00"),
-            },
-        )
-        ev_mixer, _ = Event.objects.update_or_create(
-            workspace=workspace,
-            name="[dev-seed] Partner Mixer",
-            defaults={
-                "owner": admin,
-                "category": cat_conf,
-                "description": "Evening networking event.",
-                "start_date": mixer_start,
-                "end_date": mixer_start,
-                "start_time": time(18, 0),
-                "end_time": time(21, 0),
-                "timezone": "America/Los_Angeles",
-                "venue_name": "Skyline Rooftop",
-                "city": "San Francisco",
-                "country": "USA",
-                "status": Event.EventStatus.ACTIVE,
-                "allocated_budget": Decimal("12000.00"),
-                "expected_leads": 40,
-                "expected_demo_bookings": 10,
-                "expected_revenue": Decimal("50000.00"),
-            },
-        )
-        past_day = d0 - timedelta(days=10)
-        Event.objects.update_or_create(
-            workspace=workspace,
-            name="[dev-seed] Past Webinar (completed)",
-            defaults={
-                "owner": rep_user,
-                "category": cat_conf,
-                "description": "Completed event for testing the Completed tab.",
-                "start_date": past_day,
-                "end_date": past_day,
-                "start_time": time(14, 0),
-                "end_time": time(15, 0),
-                "timezone": "UTC",
-                "status": Event.EventStatus.COMPLETED,
-                "allocated_budget": Decimal("5000.00"),
-            },
-        )
-
-        Budget.objects.update_or_create(
-            event=ev_launch,
-            defaults={
-                "workspace": workspace,
-                "title": "Launch total budget",
-                "total_budget": Decimal("50000.00"),
-                "currency": workspace.currency,
-                "category_allocations": {
-                    str(ec_travel.id): 15000,
-                    str(ec_food.id): 12000,
-                    str(ec_av.id): 23000,
-                },
-                "notes": "Dev seed budget",
-                "created_by": admin,
-            },
-        )
-        Budget.objects.update_or_create(
-            event=ev_mixer,
-            defaults={
-                "workspace": workspace,
-                "title": "Mixer budget",
-                "total_budget": Decimal("10000.00"),
-                "currency": workspace.currency,
-                "category_allocations": {
-                    str(ec_food.id): 6000,
-                    str(ec_av.id): 4000,
-                },
-                "created_by": admin,
-            },
-        )
-
-        # --- Expenses ---
-        _expense_upsert(
-            workspace,
-            "[dev-seed] Launch venue deposit",
-            {
-                "event": ev_launch,
-                "amount": Decimal("15000.00"),
-                "currency": workspace.currency,
-                "category": ec_av,
-                "status": ExpenseStatus.APPROVED,
-                "spent_from": launch_start - timedelta(days=30),
-                "description": "Signed contract deposit",
-                "created_by": admin,
-                "approved_by": admin,
-                "approved_at": timezone.now() - timedelta(days=1),
-            },
-        )
-        _expense_upsert(
-            workspace,
-            "[dev-seed] Mixer catering quote",
-            {
-                "event": ev_mixer,
-                "amount": Decimal("4200.00"),
-                "currency": workspace.currency,
-                "category": ec_food,
-                "status": ExpenseStatus.PENDING,
-                "spent_from": mixer_start - timedelta(days=7),
-                "description": "Awaiting approval",
-                "created_by": rep_user,
-            },
-        )
-        _expense_upsert(
-            workspace,
-            "[dev-seed] Team travel (no event)",
-            {
-                "event": None,
-                "amount": Decimal("890.50"),
-                "currency": workspace.currency,
-                "category": ec_travel,
-                "status": ExpenseStatus.APPROVED,
-                "spent_from": d0 - timedelta(days=3),
-                "description": "General workspace expense",
-                "created_by": admin,
-                "approved_by": admin,
-                "approved_at": timezone.now() - timedelta(days=2),
-            },
-        )
-
         # --- Leads & people ---
         person_a = _person_upsert(
             "alex.johnson@acme.test",
@@ -476,9 +277,6 @@ class Command(BaseCommand):
                 "primary_phone": "+15551234567",
                 "current_company": "Acme Corp",
                 "current_title": "VP Engineering",
-                "first_seen_event": ev_launch,
-                "last_seen_event": ev_launch,
-                "total_events_attended": 1,
             },
         )
         person_b = _person_upsert(
@@ -487,15 +285,11 @@ class Command(BaseCommand):
                 "full_name": "Blake Lee",
                 "current_company": "Globex",
                 "current_title": "Director of IT",
-                "first_seen_event": ev_mixer,
-                "last_seen_event": ev_mixer,
-                "total_events_attended": 1,
             },
         )
 
         lead_a = _lead_upsert(
             person_a,
-            ev_launch,
             "manual",
             {
                 "first_name": "Alex",
@@ -505,36 +299,29 @@ class Command(BaseCommand):
                 "job_title": "VP Engineering",
                 "email": person_a.primary_email,
                 "phone": person_a.primary_phone,
-                "event_name": ev_launch.name,
-                "event_date": ev_launch.start_date,
                 "captured_by": admin,
                 "assigned_to": rep_user,
                 "status": "qualified",
                 "lead_score": 72,
                 "tags": ["VIP", "Enterprise"],
                 "notes": "Interested in demo next week.",
-                "event_interest_level": "hot",
             },
             workspace=workspace,
         )
         lead_b = _lead_upsert(
             person_b,
-            ev_mixer,
-            "qr",
+            "csv",
             {
                 "first_name": "Blake",
                 "last_name": "Lee",
                 "display_name": "Blake Lee",
                 "company": "Globex",
                 "email": person_b.primary_email,
-                "event_name": ev_mixer.name,
-                "event_date": ev_mixer.start_date,
                 "captured_by": rep_user,
                 "assigned_to": rep_user,
                 "status": "qualified",
                 "lead_score": 45,
-                "notes": "Met at booth.",
-                "event_interest_level": "warm",
+                "notes": "Imported from CSV list.",
             },
             workspace=workspace,
         )
@@ -558,8 +345,7 @@ class Command(BaseCommand):
                 "created_by": admin,
                 "lead_name": "Alex Johnson",
                 "company": "Acme Corp",
-                "event_name": ev_launch.name,
-                "workspace_event": ev_launch,
+                "event_name": "Discovery call",
                 "start_time": now + timedelta(days=3, hours=2),
                 "end_time": now + timedelta(days=3, hours=3),
                 "timezone": "America/New_York",
@@ -576,8 +362,7 @@ class Command(BaseCommand):
                 "lead_name": "Calendly Guest",
                 "lead_email": "guest.calendly@example.test",
                 "company": "Calendly Test Co",
-                "event_name": ev_mixer.name,
-                "workspace_event": ev_mixer,
+                "event_name": "Intro call",
                 "start_time": now + timedelta(days=7),
                 "end_time": now + timedelta(days=7, hours=1),
                 "timezone": "UTC",
@@ -595,7 +380,6 @@ class Command(BaseCommand):
                 "lead_email": "prospect.hubspot@example.test",
                 "company": "Inbound Inc",
                 "event_name": "HubSpot sync demo",
-                "workspace_event": ev_launch,
                 "start_time": now + timedelta(days=5),
                 "end_time": now + timedelta(days=5, hours=1),
                 "timezone": "UTC",
@@ -618,7 +402,7 @@ class Command(BaseCommand):
                 f"  Workspace: {workspace.name} (slug={workspace.slug}, id={workspace.id})\n"
                 f"  Admin login: {admin.email}  (password: set on create or via --reset-password)\n"
                 f"  Rep login:   {rep_user.email}\n"
-                f"  Tip: open the app at /events/{workspace.id}/… for workspace-scoped routes.\n"
+                f"  Tip: open the app at /w/{workspace.id}/… for workspace-scoped routes.\n"
                 f"  If lists are still empty: log in as {admin.email}, or seed with\n"
                 f"  --email <your-login> --into-existing-workspace so data lands in that workspace."
             )

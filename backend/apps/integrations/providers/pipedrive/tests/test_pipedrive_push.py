@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.events.models import Event
 from apps.integrations.services import pipedrive_service
 from apps.leads.models import Lead
 from apps.leads.services.person_merge import get_or_create_person_by_email
@@ -21,11 +20,6 @@ class PipedrivePushTests(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace, user=self.user, is_active=True, role="admin"
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            owner=self.user,
-            name="Demo Event",
-        )
         self.integration = MagicMock()
         self.integration.workspace_id = self.workspace.id
 
@@ -37,7 +31,6 @@ class PipedrivePushTests(TestCase):
         )
         return Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=person,
             email=email,
             captured_by=self.user,

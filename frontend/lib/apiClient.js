@@ -1055,15 +1055,6 @@ class ApiClient {
     });
   }
 
-  // Categories & Types
-  async getCategories(workspaceId) {
-    return this.fetch(`/v1/${workspaceId}/categories/`);
-  }
-
-  async getEventTypes(workspaceId) {
-    return this.fetch(`/v1/${workspaceId}/types/`);
-  }
-
   // Workspace Settings
   async getWorkspaceSettings(workspaceId) {
     return this.fetch(`/v1/workspaces/${workspaceId}/settings/`);
@@ -1159,37 +1150,6 @@ class ApiClient {
     });
   }
 
-  async getWorkspaceCurrencies(workspaceId) {
-    return this.fetch(`/v1/workspaces/${workspaceId}/currencies/`);
-  }
-
-  async createWorkspaceCurrency(workspaceId, data) {
-    return this.fetch(`/v1/workspaces/${workspaceId}/currencies/`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async updateWorkspaceCurrency(workspaceId, currencyId, data) {
-    return this.fetch(`/v1/workspaces/${workspaceId}/currencies/${currencyId}/`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async deleteWorkspaceCurrency(workspaceId, currencyId) {
-    return this.fetch(`/v1/workspaces/${workspaceId}/currencies/${currencyId}/`, {
-      method: "DELETE",
-    });
-  }
-
-  async setWorkspaceBaseCurrency(workspaceId, currencyId) {
-    return this.fetch(
-      `/v1/workspaces/${workspaceId}/currencies/${currencyId}/set-base/`,
-      { method: "POST" },
-    );
-  }
-
   /**
    * Current user's UI preferences for this workspace (WorkspaceMembership.ui_preferences).
    * Responses also include `listing_view_defaults` (built-in view ids + labels, e.g. "All View").
@@ -1210,125 +1170,12 @@ class ApiClient {
     });
   }
 
-  // Business Cards Workspace Operations
-  async getWorkspaceBusinessCardsStatus(workspaceId) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-cards/status/`,
-    );
-  }
-
-  async batchCreateBusinessCards(workspaceId, items) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-cards/batch/`,
-      {
-        method: "POST",
-        body: JSON.stringify({ items }),
-      },
-    );
-  }
-
   /** Current user's card in the active workspace (member-safe). */
   async saveOwnBusinessCard(data, isUpdate) {
     return this.fetch("/v1/users/business-card/", {
       method: isUpdate ? "PATCH" : "POST",
       body: JSON.stringify(data),
     });
-  }
-
-  async getBusinessCardPresignedUrl(workspaceId, data) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-cards/presigned-url/`,
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      },
-    );
-  }
-
-  async batchDeleteBusinessCards(workspaceId, ids) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-cards/batch/`,
-      {
-        method: "DELETE",
-        body: JSON.stringify({ ids }),
-      },
-    );
-  }
-
-  /** Popl-style: apply a template to users, a team, or the whole workspace. */
-  async applyWorkspaceBusinessCardTemplate(workspaceId, body) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-cards/apply-template/`,
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-    );
-  }
-
-  async getWorkspaceBusinessCardDetail(workspaceId, cardId) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-cards/${cardId}/`,
-    );
-  }
-
-  async updateWorkspaceBusinessCardDetail(workspaceId, cardId, data) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-cards/${cardId}/`,
-      {
-        method: "PATCH",
-        body: JSON.stringify(data),
-      },
-    );
-  }
-
-  /** Authenticated PNG download (attachment) as Blob for save-as. */
-  getBusinessCardImageBlob(workspaceId, cardId) {
-    return this.getBlob(
-      `/v1/users/workspaces/${workspaceId}/business-cards/${cardId}/image/`,
-    );
-  }
-
-  // Business Card Templates
-  async getBusinessCardTemplates(workspaceId) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-card-templates/`,
-    );
-  }
-
-  async getBusinessCardTemplate(workspaceId, templateId) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-card-templates/${templateId}/`,
-    );
-  }
-
-  async createBusinessCardTemplate(workspaceId, data) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-card-templates/`,
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      },
-    );
-  }
-
-  async updateBusinessCardTemplate(workspaceId, templateId, data) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-card-templates/${templateId}/`,
-      {
-        method: "PATCH",
-        body: JSON.stringify(data),
-      },
-    );
-  }
-
-  async deleteBusinessCardTemplate(workspaceId, templateId) {
-    return this.fetch(
-      `/v1/users/workspaces/${workspaceId}/business-card-templates/${templateId}/`,
-      {
-        method: "DELETE",
-      },
-    );
   }
 
   // Email Templates
@@ -1849,71 +1696,6 @@ class ApiClient {
     );
   }
 
-  // Dashboard
-
-  /**
-   * Fetch KPI summary cards.
-   * @param {string} workspaceId
-   * @param {{ start: string, end: string, eventId?: string }} params
-   */
-  async getDashboardKpis(workspaceId, { start, end, eventId = "all" } = {}) {
-    const qs = new URLSearchParams({ start, end, event_id: eventId }).toString();
-    return this.fetch(`/v1/${workspaceId}/dashboard/kpis/?${qs}`);
-  }
-
-  /**
-   * KPI cards + chart data in one request (dashboard initial load).
-   * @param {string} workspaceId
-   * @param {{ start: string, end: string, eventId?: string }} params
-   */
-  async getDashboardBootstrap(workspaceId, { start, end, eventId = "all" } = {}) {
-    const qs = new URLSearchParams({ start, end, event_id: eventId }).toString();
-    try {
-      return await this.fetch(`/v1/${workspaceId}/dashboard/bootstrap/?${qs}`);
-    } catch (error) {
-      // Older backends expose kpis + charts separately (bootstrap added in perf rollout).
-      if (error?.status === 404) {
-        const [kpis, charts] = await Promise.all([
-          this.getDashboardKpis(workspaceId, { start, end, eventId }),
-          this.getDashboardCharts(workspaceId, { start, end, eventId }),
-        ]);
-        return { kpis, charts, secondary: null };
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * Fetch chart data (event-engagement line chart + expenses pie chart).
-   * @param {string} workspaceId
-   * @param {{ start: string, end: string, eventId?: string }} params
-   */
-  async getDashboardCharts(workspaceId, { start, end, eventId = "all" } = {}) {
-    const qs = new URLSearchParams({ start, end, event_id: eventId }).toString();
-    return this.fetch(`/v1/${workspaceId}/dashboard/charts/?${qs}`);
-  }
-
-  /**
-   * Fetch workspace-wide Top Performers leaderboard.
-   * @param {string} workspaceId
-   * @param {{ start: string, end: string, eventId?: string, metric?: "leads"|"scans"|"total", limit?: number }} params
-   */
-  async getDashboardTopPerformers(
-    workspaceId,
-    { start, end, eventId = "all", metric = "leads", limit = 10 } = {},
-  ) {
-    const params = new URLSearchParams();
-    if (start) params.set("start", start);
-    if (end) params.set("end", end);
-    if (eventId) params.set("event_id", eventId);
-    if (metric) params.set("metric", metric);
-    if (limit) params.set("limit", String(limit));
-    const qs = params.toString();
-    return this.fetch(
-      `/v1/${workspaceId}/dashboard/top-performers/${qs ? `?${qs}` : ""}`,
-    );
-  }
-
   /**
    * Personal feed: open tasks on leads assigned to the logged-in user in this
    * workspace. Completed tasks are excluded server-side.
@@ -1921,13 +1703,12 @@ class ApiClient {
    * Returns ONE bucket per call, paginated server-side — ask for the next page
    * rather than slicing client-side.
    *
-   * Separate endpoint from the workspace-wide dashboard calls above, and from
-   * the general task CRUD API under /events/<eventId>/tasks/.
+   * Separate endpoint from the general task CRUD API.
    *
-   * Optional filters (priority, status, eventId, q) narrow both the rows and
+   * Optional filters (priority, status, q) narrow both the rows and
    * the bucket counts in `summary`.
    * @param {string} workspaceId
-   * @param {{ bucket?: "current"|"upcoming"|"pending"|"overdue"|"all", page?: number, pageSize?: number, priority?: string, status?: string, eventId?: string, q?: string }} params
+   * @param {{ bucket?: "current"|"upcoming"|"pending"|"overdue"|"all", page?: number, pageSize?: number, priority?: string, status?: string, q?: string }} params
    */
   async getDashboardMyTasks(
     workspaceId,
@@ -1937,7 +1718,6 @@ class ApiClient {
       pageSize = 5,
       priority,
       status,
-      eventId,
       q,
     } = {},
   ) {
@@ -1947,7 +1727,6 @@ class ApiClient {
     if (pageSize) params.set("page_size", String(pageSize));
     if (priority && priority !== "all") params.set("priority", priority);
     if (status && status !== "all") params.set("status", status);
-    if (eventId && eventId !== "all") params.set("event_id", eventId);
     if (q && q.trim()) params.set("q", q.trim());
     const qs = params.toString();
     return this.fetch(
@@ -1958,11 +1737,10 @@ class ApiClient {
   // ---------------------------------------------------------------------
   // Insights (workspace-wide analytics page)
   // ---------------------------------------------------------------------
-  _insightsQs({ start, end, eventId = "all", teamId = "all", memberId = "all", cardId = "" } = {}) {
+  _insightsQs({ start, end, teamId = "all", memberId = "all", cardId = "" } = {}) {
     const params = new URLSearchParams();
     if (start) params.set("start", start);
     if (end) params.set("end", end);
-    if (eventId) params.set("event_id", eventId);
     if (teamId) params.set("team_id", teamId);
     if (memberId) params.set("member_id", memberId);
     if (cardId) params.set("card_id", cardId);
@@ -2000,9 +1778,6 @@ class ApiClient {
     if (filters.sales_rep && filters.sales_rep !== "all") {
       params.set("sales_rep", filters.sales_rep);
     }
-    if (filters.workspace_event_id && filters.workspace_event_id !== "all") {
-      params.set("workspace_event_id", filters.workspace_event_id);
-    }
     const qs = params.toString();
     return this.fetch(
       `/v1/${workspaceId}/dashboard/reports/demo-bookings/${qs ? `?${qs}` : ""}`,
@@ -2015,70 +1790,12 @@ class ApiClient {
     if (filters.end) params.set("end", filters.end);
     if (filters.status && filters.status !== "all") params.set("status", filters.status);
     if (filters.source && filters.source !== "all") params.set("source", filters.source);
-    if (filters.event_id && filters.event_id !== "all") {
-      params.set("event_id", filters.event_id);
-    }
     if (filters.team_id && filters.team_id !== "all") {
       params.set("team_id", filters.team_id);
     }
     const qs = params.toString();
     return this.fetch(
       `/v1/${workspaceId}/dashboard/reports/leads/${qs ? `?${qs}` : ""}`,
-    );
-  }
-
-  async getExpensesReport(workspaceId, filters = {}) {
-    const params = new URLSearchParams();
-    if (filters.start) params.set("start", filters.start);
-    if (filters.end) params.set("end", filters.end);
-    if (filters.status && filters.status !== "all") params.set("status", filters.status);
-    if (filters.category && filters.category !== "all") {
-      params.set("category", filters.category);
-    }
-    if (filters.event && filters.event !== "all") {
-      params.set("event", filters.event);
-    }
-    const qs = params.toString();
-    return this.fetch(
-      `/v1/${workspaceId}/dashboard/reports/expenses/${qs ? `?${qs}` : ""}`,
-    );
-  }
-
-  async getBudgetsReport(workspaceId, filters = {}) {
-    const params = new URLSearchParams();
-    if (filters.start) params.set("start", filters.start);
-    if (filters.end) params.set("end", filters.end);
-    if (filters.event && filters.event !== "all") {
-      params.set("event", filters.event);
-    }
-    if (filters.health && filters.health !== "all") {
-      params.set("health", filters.health);
-    }
-    const qs = params.toString();
-    return this.fetch(
-      `/v1/${workspaceId}/dashboard/reports/budgets/${qs ? `?${qs}` : ""}`,
-    );
-  }
-
-  async getEventsReport(workspaceId, filters = {}) {
-    const params = new URLSearchParams();
-    if (filters.start) params.set("start", filters.start);
-    if (filters.end) params.set("end", filters.end);
-    if (filters.segment && filters.segment !== "all") {
-      params.set("segment", filters.segment);
-    }
-    if (filters.objective && filters.objective !== "all") {
-      params.set("objective", filters.objective);
-    }
-    if (filters.event_type && filters.event_type !== "all") {
-      params.set("event_type", filters.event_type);
-    }
-    if (filters.team_id && filters.team_id !== "all") {
-      params.set("team_id", filters.team_id);
-    }
-    const qs = params.toString();
-    return this.fetch(
-      `/v1/${workspaceId}/dashboard/reports/events/${qs ? `?${qs}` : ""}`,
     );
   }
 
@@ -2094,15 +1811,9 @@ class ApiClient {
       if (filters.sales_rep && filters.sales_rep !== "all") {
         params.set("sales_rep", filters.sales_rep);
       }
-      if (filters.workspace_event_id && filters.workspace_event_id !== "all") {
-        params.set("workspace_event_id", filters.workspace_event_id);
-      }
     } else if (module === "leads") {
       if (filters.status && filters.status !== "all") params.set("status", filters.status);
       if (filters.source && filters.source !== "all") params.set("source", filters.source);
-      if (filters.event_id && filters.event_id !== "all") {
-        params.set("event_id", filters.event_id);
-      }
       if (filters.team_id && filters.team_id !== "all") {
         params.set("team_id", filters.team_id);
       }
@@ -2153,13 +1864,6 @@ class ApiClient {
     anchor.click();
     document.body.removeChild(anchor);
     URL.revokeObjectURL(url);
-  }
-
-  async getInsightsEvents(workspaceId, filters = {}) {
-    const qs = this._insightsQs(filters);
-    return this.fetch(
-      `/v1/${workspaceId}/dashboard/insights/events/${qs ? `?${qs}` : ""}`,
-    );
   }
 
   async getInsightsMembers(workspaceId, filters = {}) {
@@ -2286,203 +1990,6 @@ class ApiClient {
     });
   }
 
-  // Forms
-
-  async getForms(workspaceId) {
-    return this.fetch(`/v1/${workspaceId}/forms/`);
-  }
-
-  async getForm(workspaceId, formId) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/`);
-  }
-
-  async createForm(workspaceId, data) {
-    return this.fetch(`/v1/${workspaceId}/forms/`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async getFormAiStatus(workspaceId) {
-    return this.fetch(`/v1/${workspaceId}/forms/ai-status/`);
-  }
-
-  async getFormTemplates(workspaceId) {
-    return this.fetch(`/v1/${workspaceId}/forms/templates/`);
-  }
-
-  async createFormFromTemplate(workspaceId, data) {
-    return this.fetch(`/v1/${workspaceId}/forms/from-template/`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async generateFormFromPrompt(workspaceId, { prompt, module }) {
-    return this.fetch(`/v1/${workspaceId}/forms/generate-from-prompt/`, {
-      method: "POST",
-      body: JSON.stringify({ prompt, module }),
-    });
-  }
-
-  async refineFormFromPrompt(workspaceId, formId, { prompt }) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/refine-from-prompt/`, {
-      method: "POST",
-      body: JSON.stringify({ prompt }),
-    });
-  }
-
-  async getFormAiChat(workspaceId, formId) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/ai-chat/`);
-  }
-
-  async updateForm(workspaceId, formId, data) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async deleteForm(workspaceId, formId) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/`, {
-      method: "DELETE",
-    });
-  }
-
-  async duplicateForm(workspaceId, formId) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/duplicate/`, {
-      method: "POST",
-    });
-  }
-
-  async publishForm(workspaceId, formId) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/publish/`, {
-      method: "POST",
-    });
-  }
-
-  async unpublishForm(workspaceId, formId) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/unpublish/`, {
-      method: "POST",
-    });
-  }
-
-  async getFormSubmissions(workspaceId, formId, params = {}) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/submissions/`, {
-      params,
-    });
-  }
-
-  async patchFormSubmission(workspaceId, formId, submissionId, data) {
-    return this.fetch(
-      `/v1/${workspaceId}/forms/${formId}/submissions/${submissionId}/`,
-      { method: "PATCH", body: JSON.stringify(data) },
-    );
-  }
-
-  async getFormAnalytics(workspaceId, formId) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/analytics/`);
-  }
-
-  async getFormPreview(workspaceId, formId) {
-    return this.fetch(`/v1/${workspaceId}/forms/${formId}/preview/`);
-  }
-
-  async convertSubmissionToLead(workspaceId, formId, submissionId) {
-    return this.fetch(
-      `/v1/${workspaceId}/forms/${formId}/submissions/${submissionId}/convert-to-lead/`,
-      { method: "POST" }
-    );
-  }
-
-  // Landing pages (workspace templates)
-  async getLandingPages(workspaceId, params = {}) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/`, { params });
-  }
-
-  async createLandingPage(workspaceId, data) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async getLandingPage(workspaceId, landingPageId) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/${landingPageId}/`);
-  }
-
-  async updateLandingPage(workspaceId, landingPageId, data) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/${landingPageId}/`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async deleteLandingPage(workspaceId, landingPageId) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/${landingPageId}/`, {
-      method: "DELETE",
-    });
-  }
-
-  async getLandingAiStatus(workspaceId) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/ai-status/`);
-  }
-
-  async getBuiltinLandingTemplates(workspaceId) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/builtin-templates/`);
-  }
-
-  async generateLandingFromPrompt(workspaceId, { prompt, is_default = false }) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/generate-from-prompt/`, {
-      method: "POST",
-      body: JSON.stringify({ prompt, is_default }),
-    });
-  }
-
-  async refineLandingFromPrompt(workspaceId, landingPageId, { prompt }) {
-    return this.fetch(
-      `/v1/${workspaceId}/landing-pages/${landingPageId}/refine-from-prompt/`,
-      {
-        method: "POST",
-        body: JSON.stringify({ prompt }),
-      },
-    );
-  }
-
-  async getLandingAiChat(workspaceId, landingPageId) {
-    return this.fetch(`/v1/${workspaceId}/landing-pages/${landingPageId}/ai-chat/`);
-  }
-
-  async refineEventLandingFromPrompt(workspaceId, eventId, { prompt }) {
-    return this.fetch(
-      `/v1/${workspaceId}/events/${eventId}/landing/refine-from-prompt/`,
-      {
-        method: "POST",
-        body: JSON.stringify({ prompt }),
-      },
-    );
-  }
-
-  async getEventLandingAiChat(workspaceId, eventId) {
-    return this.fetch(`/v1/${workspaceId}/events/${eventId}/landing/ai-chat/`);
-  }
-
-  async applyEventLandingTemplate(
-    workspaceId,
-    eventId,
-    { template_id = null, name = undefined } = {},
-  ) {
-    const body = { template_id };
-    if (name !== undefined) body.name = name;
-    return this.fetch(
-      `/v1/${workspaceId}/events/${eventId}/landing/apply-template/`,
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-    );
-  }
-
   // --- Platform admin portal (curated event directory) ---
 
   async getPlatformAccess() {
@@ -2551,170 +2058,6 @@ class ApiClient {
   async revokePlatformAdmin(id) {
     return this.fetch(`/v1/platform/admins/${id}/`, {
       method: "DELETE",
-    });
-  }
-
-  async listEventDirectoryEntries(params = {}) {
-    return this.fetch("/v1/platform/event-directory/", { params });
-  }
-
-  async getEventDirectoryEntry(id) {
-    return this.fetch(`/v1/platform/event-directory/${id}/`);
-  }
-
-  async createEventDirectoryEntry(data) {
-    return this.fetch("/v1/platform/event-directory/", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async updateEventDirectoryEntry(id, data) {
-    return this.fetch(`/v1/platform/event-directory/${id}/`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async archiveEventDirectoryEntry(id) {
-    return this.fetch(`/v1/platform/event-directory/${id}/`, {
-      method: "DELETE",
-    });
-  }
-
-  async bulkArchiveEventDirectoryEntries(ids) {
-    return this.fetch("/v1/platform/event-directory/bulk-delete/", {
-      method: "POST",
-      body: JSON.stringify({ ids }),
-    });
-  }
-
-  async deleteAllEventDirectoryEntries({
-    hard = true,
-    status = "published",
-  } = {}) {
-    // Always scope by status so "Delete all" on a tab cannot wipe the other tab.
-    // Full wipe requires status: "all" + confirm DELETE_ENTIRE_DIRECTORY (not used in UI).
-    const scoped = status && status !== "all";
-    return this.fetch("/v1/platform/event-directory/bulk-delete/", {
-      method: "POST",
-      body: JSON.stringify({
-        delete_all: true,
-        hard,
-        status: status || "published",
-        confirm: scoped ? "DELETE_ALL" : "DELETE_ENTIRE_DIRECTORY",
-      }),
-    });
-  }
-
-  async previewEventDirectoryImport(file) {
-    const formData = new FormData();
-    formData.append("file", file);
-    return this.fetch("/v1/platform/event-directory/import/preview/", {
-      method: "POST",
-      body: formData,
-    });
-  }
-
-  async importEventDirectoryCsv(file, { upsert_by = "slug", use_ai_enrichment = false, ai_mode = "gaps_only" } = {}) {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upsert_by", upsert_by);
-    if (use_ai_enrichment) {
-      formData.append("use_ai_enrichment", "true");
-      formData.append("ai_mode", ai_mode);
-    }
-    return this.fetch("/v1/platform/event-directory/import/", {
-      method: "POST",
-      body: formData,
-    });
-  }
-
-  async getEventDirectoryImport(batchId) {
-    return this.fetch(`/v1/platform/event-directory/imports/${batchId}/`);
-  }
-
-  async listEventDirectoryImports() {
-    return this.fetch("/v1/platform/event-directory/imports/");
-  }
-
-  async getEventDirectorySheet(params = {}) {
-    return this.fetch("/v1/platform/event-directory/sheet/", { params });
-  }
-
-  async getEventDirectoryLogoPresignedUrl({ fileName, fileType }) {
-    return this.fetch("/v1/platform/event-directory/logo/presigned-url/", {
-      method: "POST",
-      body: JSON.stringify({ fileName, fileType }),
-    });
-  }
-
-  async bulkSyncEventDirectorySheet({ creates = [], updates = [], delete_ids = [] } = {}) {
-    return this.fetch("/v1/platform/event-directory/sheet/bulk-sync/", {
-      method: "POST",
-      body: JSON.stringify({ creates, updates, delete_ids }),
-    });
-  }
-
-  async exportEventDirectoryCsv({ webflow = false } = {}) {
-    const accessToken = await this.getAccessToken();
-    const url = new URL(`${this.baseURL}/v1/platform/event-directory/export/`);
-    if (webflow) url.searchParams.set("format", "webflow");
-    const response = await fetch(url.toString(), {
-      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-    });
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error || err.detail || "Export failed");
-    }
-    return response.blob();
-  }
-
-  async getEventDirectorySheetIntegration() {
-    return this.fetch("/v1/platform/event-directory/sheets/integration/");
-  }
-
-  async updateEventDirectorySheetIntegration(data) {
-    return this.fetch("/v1/platform/event-directory/sheets/integration/", {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async syncEventDirectorySheet({
-    direction = "webflow",
-    webflowSiteToken,
-    webflowCollectionId,
-    webflowLocaleId,
-    entryIds,
-  } = {}) {
-    const body = { direction };
-    if (webflowSiteToken) body.webflow_site_token = webflowSiteToken;
-    if (webflowCollectionId !== undefined) {
-      body.webflow_collection_id = webflowCollectionId;
-    }
-    if (webflowLocaleId !== undefined) body.webflow_locale_id = webflowLocaleId;
-    if (entryIds !== undefined) body.entry_ids = entryIds;
-    return this.fetch("/v1/platform/event-directory/sheets/sync/", {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-  }
-
-  async verifyEventDirectoryWebflowAccess({
-    webflowSiteToken,
-    webflowCollectionId,
-    webflowLocaleId,
-  } = {}) {
-    const body = {};
-    if (webflowSiteToken) body.webflow_site_token = webflowSiteToken;
-    if (webflowCollectionId !== undefined) {
-      body.webflow_collection_id = webflowCollectionId;
-    }
-    if (webflowLocaleId !== undefined) body.webflow_locale_id = webflowLocaleId;
-    return this.fetch("/v1/platform/event-directory/sheets/verify-webflow/", {
-      method: "POST",
-      body: JSON.stringify(body),
     });
   }
 
@@ -2789,36 +2132,6 @@ class ApiClient {
       method: "POST",
       body: JSON.stringify(data),
     });
-  }
-
-  async listEventIntelligence(workspaceId, eventId, params = {}) {
-    return this.fetch(`/v1/${workspaceId}/events/${eventId}/intelligence/`, {
-      params,
-    });
-  }
-
-  async importEventIntelligenceFromDirectory(workspaceId, eventId, data = {}) {
-    return this.fetch(
-      `/v1/${workspaceId}/events/${eventId}/intelligence/import-from-directory/`,
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      },
-    );
-  }
-
-  async applyEventIntelligenceToSignals(workspaceId, eventId) {
-    return this.fetch(
-      `/v1/${workspaceId}/events/${eventId}/intelligence/apply-to-signals/`,
-      { method: "POST", body: JSON.stringify({}) },
-    );
-  }
-
-  async enrichEventIntelligenceEntity(workspaceId, eventId, entityId) {
-    return this.fetch(
-      `/v1/${workspaceId}/events/${eventId}/intelligence/${entityId}/enrich/`,
-      { method: "POST", body: JSON.stringify({}) },
-    );
   }
 
   async deleteSiteScrape(jobId) {

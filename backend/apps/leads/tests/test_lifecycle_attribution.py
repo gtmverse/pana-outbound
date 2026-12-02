@@ -3,7 +3,6 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.events.models import Event
 from apps.leads.lifecycle_choices import (
     PANA_LIFECYCLE_CONTACT,
     PANA_LIFECYCLE_CUSTOMER,
@@ -40,19 +39,12 @@ class LifecycleAndAttributionTests(TestCase):
             primary_email="jane@example.com",
             full_name="Jane Doe",
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Black Hat 2026",
-            owner=self.user,
-        )
 
     def _make_lead(self, **kwargs):
         defaults = {
             "workspace": self.workspace,
             "person": self.person,
-            "event": self.event,
-            "event_name": self.event.name,
-            "source": "ocr",
+            "source": "manual",
             "captured_by": self.user,
             "first_name": "Jane",
             "last_name": "Doe",
@@ -64,20 +56,30 @@ class LifecycleAndAttributionTests(TestCase):
         defaults.update(kwargs)
         return Lead.objects.create(**defaults)
 
-    def test_badge_scan_promotes_to_lead_and_sets_first_touch(self):
-        lead = self._make_lead(source="ocr")
+    def test_manual_entry_promotes_to_lead_and_sets_first_touch(self):
+        lead = self._make_lead(source="manual")
         apply_attribution_and_save(lead, created=True)
         contact = promote_from_lead(lead)
 
         lead.refresh_from_db()
-        self.assertEqual(lead.event_lead_source, "badge_scan")
-        self.assertEqual(lead.first_capture_method, "badge_scan")
+        self.assertEqual(lead.event_lead_source, "manual_entry")
+        self.assertEqual(lead.first_capture_method, "manual_entry")
         self.assertIsNotNone(lead.first_touch_at)
         self.assertEqual(contact.pana_lifecycle_stage, PANA_LIFECYCLE_LEAD)
-        self.assertEqual(contact.contact_origin, "pana")
+        self.assertEqual(contact.contact_origin, "manual")
 
-    def test_event_lead_source_immutable_on_recapture_fields(self):
-        lead = self._make_lead(source="ocr")
+    def test_apollo_prospect_stays_contact_until_engaged(self):
+        lead = self._make_lead(source="apollo")
+        apply_attribution_and_save(lead, created=True)
+        contact = promote_from_lead(lead, source="outbound")
+        lead.refresh_from_db()
+        self.assertEqual(contact.pana_lifecycle_stage, PANA_LIFECYCLE_CONTACT)
+        self.assertEqual(lead.event_lead_source, "prospecting")
+        self.assertEqual(lead.first_capture_method, "apollo")
+        self.assertEqual(lead.first_source_channel, "outbound")
+
+    def test_event_lead_source_immutable_on_later_touches(self):
+        lead = self._make_lead(source="manual")
         apply_first_touch_on_create(lead)
         lead.save()
         original = lead.event_lead_source
@@ -89,8 +91,8 @@ class LifecycleAndAttributionTests(TestCase):
         lead.refresh_from_db()
         self.assertEqual(lead.event_lead_source, original)
 
-    def test_crm_sync_without_event_stays_contact(self):
-        lead = self._make_lead(source="hubspot", event=None, event_name="")
+    def test_crm_sync_stays_contact(self):
+        lead = self._make_lead(source="hubspot", event_name="")
         apply_attribution_and_save(lead, created=True)
         contact = promote_from_lead(lead)
         self.assertEqual(contact.pana_lifecycle_stage, PANA_LIFECYCLE_CONTACT)

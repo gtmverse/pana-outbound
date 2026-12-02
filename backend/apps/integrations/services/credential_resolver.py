@@ -238,31 +238,14 @@ class HubSpotOAuthAdapter(ConnectionOAuthAdapter):
         return (self._connection.config or {}).get('hubspot_portal_id', '')
 
     @property
-    def default_sync_event_id(self):
-        return (self._connection.config or {}).get('default_sync_event_id')
-
-    @property
-    def default_sync_event(self):
-        event_id = self.default_sync_event_id
-        if not event_id:
-            return None
-        from apps.events.models import Event
-
-        return Event.objects.filter(id=event_id, workspace_id=self.workspace_id).first()
+    def auto_sync_enabled(self) -> bool:
+        return bool((self._connection.config or {}).get('auto_sync_enabled'))
 
 
 class AttioOAuthAdapter(ConnectionOAuthAdapter):
     @property
-    def default_sync_event_id(self):
-        return (self._connection.config or {}).get('default_sync_event_id')
-
-    @property
-    def default_sync_event(self):
-        event_id = self.default_sync_event_id
-        if not event_id:
-            return None
-        from apps.events.models import Event
-        return Event.objects.filter(id=event_id, workspace_id=self.workspace_id).first()
+    def auto_sync_enabled(self) -> bool:
+        return bool((self._connection.config or {}).get('auto_sync_enabled'))
 
     @property
     def webhook_secret(self) -> str:
@@ -447,32 +430,6 @@ class KnowlarityConnectionAdapter:
         return (self._connection.config or {}).get('call_status_custom_field', 'call_status')
 
     @property
-    def form_id(self):
-        return (self._connection.config or {}).get('form_id')
-
-    @property
-    def form(self):
-        form_id = self.form_id
-        if not form_id:
-            return None
-        from apps.forms.models import Form
-
-        return Form.objects.filter(id=form_id, workspace_id=self.workspace_id).first()
-
-    @property
-    def default_event_id(self):
-        return (self._connection.config or {}).get('default_event_id')
-
-    @property
-    def default_event(self):
-        event_id = self.default_event_id
-        if not event_id:
-            return None
-        from apps.events.models import Event
-
-        return Event.objects.filter(id=event_id, workspace_id=self.workspace_id).first()
-
-    @property
     def notifications_registered(self) -> bool:
         return bool((self._connection.config or {}).get('notifications_registered'))
 
@@ -576,7 +533,6 @@ def resolve_microsoft_oauth_token(
 @dataclass
 class HubSpotAutoSyncTarget:
     workspace_id: UUID
-    event_id: str
     user: Any
 
 
@@ -588,8 +544,7 @@ def iter_hubspot_auto_sync_targets():
         provider_key='hubspot',
         status=ConnectionStatus.CONNECTED,
     ).select_related('created_by', 'workspace'):
-        event_id = (connection.config or {}).get('default_sync_event_id')
-        if not event_id or not connection.created_by_id:
+        if not (connection.config or {}).get('auto_sync_enabled') or not connection.created_by_id:
             continue
         key = str(connection.workspace_id)
         if key in seen:
@@ -597,15 +552,14 @@ def iter_hubspot_auto_sync_targets():
         seen.add(key)
         yield HubSpotAutoSyncTarget(
             workspace_id=connection.workspace_id,
-            event_id=str(event_id),
             user=connection.created_by,
         )
 
 
-def set_hubspot_default_sync_event(connection: Connection, event) -> None:
-    """Persist default sync event on Connection.config."""
+def enable_hubspot_auto_sync(connection: Connection, enabled: bool = True) -> None:
+    """Turn periodic contact sync on or off for this connection."""
     config = dict(connection.config or {})
-    config['default_sync_event_id'] = str(event.id)
+    config['auto_sync_enabled'] = bool(enabled)
     connection.config = config
     connection.updated_at = timezone.now()
     connection.save(update_fields=['config', 'updated_at'])
@@ -653,21 +607,8 @@ class ZohoCRMOAuthAdapter(ConnectionOAuthAdapter):
         return (self._connection.config or {}).get("data_center", "")
 
     @property
-    def default_sync_event_id(self):
-        return (self._connection.config or {}).get("default_sync_event_id")
-
-    @property
-    def default_sync_event(self):
-        event_id = self.default_sync_event_id
-        if not event_id:
-            return None
-
-        from apps.events.models import Event
-
-        return Event.objects.filter(
-            id=event_id,
-            workspace_id=self.workspace_id,
-        ).first()
+    def auto_sync_enabled(self) -> bool:
+        return bool((self._connection.config or {}).get('auto_sync_enabled'))
 
     @property
     def auto_sync_configured(self) -> bool:
@@ -736,20 +677,8 @@ class MicrosoftDynamics365OAuthAdapter(ConnectionOAuthAdapter):
         return (self._connection.config or {}).get("connected_user", "")
 
     @property
-    def default_sync_event_id(self):
-        return (self._connection.config or {}).get("default_sync_event_id")
-
-    @property
-    def default_sync_event(self):
-        event_id = self.default_sync_event_id
-        if not event_id:
-            return None
-
-        from apps.events.models import Event
-        return Event.objects.filter(
-            id=event_id,
-            workspace_id=self.workspace_id,
-        ).first()
+    def auto_sync_enabled(self) -> bool:
+        return bool((self._connection.config or {}).get('auto_sync_enabled'))
 
     @property
     def auto_sync_configured(self) -> bool:
@@ -812,7 +741,6 @@ def resolve_microsoft_dynamics_365_auth(workspace_id) -> MicrosoftDynamics365OAu
 @dataclass
 class ZohoCrmAutoSyncTarget:
     workspace_id: UUID
-    event_id: str
     user: Any
 
 
@@ -824,8 +752,7 @@ def iter_zoho_crm_auto_sync_targets():
         provider_key='zoho-crm',
         status=ConnectionStatus.CONNECTED,
     ).select_related('created_by', 'workspace'):
-        event_id = (connection.config or {}).get('default_sync_event_id')
-        if not event_id or not connection.created_by_id:
+        if not (connection.config or {}).get('auto_sync_enabled') or not connection.created_by_id:
             continue
         key = str(connection.workspace_id)
         if key in seen:
@@ -833,15 +760,14 @@ def iter_zoho_crm_auto_sync_targets():
         seen.add(key)
         yield ZohoCrmAutoSyncTarget(
             workspace_id=connection.workspace_id,
-            event_id=str(event_id),
             user=connection.created_by,
         )
 
 
-def set_zoho_crm_default_sync_event(connection: Connection, event) -> None:
-    """Persist default sync event on Connection.config."""
+def enable_zoho_crm_auto_sync(connection: Connection, enabled: bool = True) -> None:
+    """Turn periodic contact sync on or off for this connection."""
     config = dict(connection.config or {})
-    config['default_sync_event_id'] = str(event.id)
+    config['auto_sync_enabled'] = bool(enabled)
     connection.config = config
     connection.updated_at = timezone.now()
     connection.save(update_fields=['config', 'updated_at'])
@@ -850,7 +776,6 @@ def set_zoho_crm_default_sync_event(connection: Connection, event) -> None:
 @dataclass
 class AttioAutoSyncTarget:
     workspace_id: UUID
-    event_id: str
     user: Any
 
 
@@ -862,8 +787,7 @@ def iter_attio_auto_sync_targets():
         provider_key='attio',
         status=ConnectionStatus.CONNECTED,
     ).select_related('created_by', 'workspace'):
-        event_id = (connection.config or {}).get('default_sync_event_id')
-        if not event_id or not connection.created_by_id:
+        if not (connection.config or {}).get('auto_sync_enabled') or not connection.created_by_id:
             continue
         key = str(connection.workspace_id)
         if key in seen:
@@ -871,15 +795,14 @@ def iter_attio_auto_sync_targets():
         seen.add(key)
         yield AttioAutoSyncTarget(
             workspace_id=connection.workspace_id,
-            event_id=str(event_id),
             user=connection.created_by,
         )
 
 
-def set_attio_default_sync_event(connection: Connection, event) -> None:
-    """Persist default sync event on Connection.config."""
+def enable_attio_auto_sync(connection: Connection, enabled: bool = True) -> None:
+    """Turn periodic contact sync on or off for this connection."""
     config = dict(connection.config or {})
-    config['default_sync_event_id'] = str(event.id)
+    config['auto_sync_enabled'] = bool(enabled)
     connection.config = config
     connection.updated_at = timezone.now()
     connection.save(update_fields=['config', 'updated_at'])
@@ -900,7 +823,6 @@ def resolve_teams_auth(workspace_id) -> TeamsOAuthAdapter | None:
 @dataclass
 class MicrosoftDynamics365AutoSyncTarget:
     workspace_id: UUID
-    event_id: str
     user: Any
 
 
@@ -912,8 +834,7 @@ def iter_microsoft_dynamics_365_auto_sync_targets():
         provider_key='microsoft-dynamics-365',
         status=ConnectionStatus.CONNECTED,
     ).select_related('created_by', 'workspace'):
-        event_id = (connection.config or {}).get('default_sync_event_id')
-        if not event_id or not connection.created_by_id:
+        if not (connection.config or {}).get('auto_sync_enabled') or not connection.created_by_id:
             continue
         key = str(connection.workspace_id)
         if key in seen:
@@ -921,15 +842,14 @@ def iter_microsoft_dynamics_365_auto_sync_targets():
         seen.add(key)
         yield MicrosoftDynamics365AutoSyncTarget(
             workspace_id=connection.workspace_id,
-            event_id=str(event_id),
             user=connection.created_by,
         )
 
 
-def set_microsoft_dynamics_365_default_sync_event(connection: Connection, event) -> None:
-    """Persist default sync event on Connection.config."""
+def enable_microsoft_dynamics_365_auto_sync(connection: Connection, enabled: bool = True) -> None:
+    """Turn periodic contact sync on or off for this connection."""
     config = dict(connection.config or {})
-    config['default_sync_event_id'] = str(event.id)
+    config['auto_sync_enabled'] = bool(enabled)
     connection.config = config
     connection.updated_at = timezone.now()
     connection.save(update_fields=['config', 'updated_at'])

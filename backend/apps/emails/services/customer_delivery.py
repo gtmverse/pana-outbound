@@ -91,33 +91,17 @@ def render_workspace_template_content(
                 f'Failed to render email template: {exc}',
                 code='render_failed',
             ) from exc
-        return _with_hosted_badge_qr({
+        return {
             'subject': rendered.get('subject') or subject,
             'html': rendered.get('html') or '',
             'text': rendered.get('text') or rendered_legacy.get('body_text') or '',
-        }, context)
+        }
 
-    return _with_hosted_badge_qr({
+    return {
         'subject': subject,
         'html': rendered_legacy.get('body_html') or '',
         'text': rendered_legacy.get('body_text') or '',
-    }, context)
-
-
-def _with_hosted_badge_qr(content: Dict[str, str], context: Dict[str, Any]) -> Dict[str, str]:
-    """
-    Mailbox sends carry no inline attachments, so swap the cid: QR for the
-    public PNG and make sure the plain-text part has the pass link too.
-    """
-    from apps.leads.services.badge_qr import use_hosted_badge_qr
-
-    html = use_hosted_badge_qr(content.get('html') or '', context)
-    text = content.get('text') or ''
-    badge_url = (context.get('badge_url') or '').strip()
-    if badge_url and badge_url in html and badge_url not in text:
-        pass_line = f'Your check-in pass: {badge_url}'
-        text = f'{text.rstrip()}\n\n{pass_line}' if text.strip() else pass_line
-    return {**content, 'html': html, 'text': text}
+    }
 
 
 def send_customer_email(

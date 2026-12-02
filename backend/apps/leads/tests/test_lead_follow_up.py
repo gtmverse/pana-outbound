@@ -5,8 +5,7 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
-from apps.leads.models import Lead, Person
+from apps.leads.models import Lead
 from apps.leads.services.lead_follow_up import (
     normalize_detailed_next_action,
     normalize_follow_up_reminder,
@@ -44,11 +43,6 @@ class LeadFollowUpApiTests(TestCase):
             role="admin",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-        )
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
         self.url = f"/api/v1/{self.workspace.id}/leads/"
@@ -61,7 +55,6 @@ class LeadFollowUpApiTests(TestCase):
                 "first_name": "Follow",
                 "last_name": "Up",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "next_follow_up_date": "2026-05-22T09:00:00",
                 "next_action": "schedule_demo",
                 "detailed_next_action": "Schedule product demo with the solution team.",
@@ -123,47 +116,3 @@ class LeadFollowUpApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         lead = Lead.objects.get(email="nofollow@acme.com")
         self.assertFalse(IndividualFollowUp.objects.filter(contact=lead).exists())
-
-    def test_recapture_lead_syncs_follow_up(self):
-        from apps.users.models import IndividualFollowUp
-
-        # Create initial lead
-        self.client.post(
-            self.url,
-            {
-                "email": "recapture@acme.com",
-                "first_name": "First",
-                "last_name": "Capture",
-                "company": "Acme",
-                "event": str(self.event.id),
-            },
-            format="json",
-        )
-        lead = Lead.objects.get(email="recapture@acme.com")
-        self.assertFalse(IndividualFollowUp.objects.filter(contact=lead).exists())
-
-        # Recapture with follow-up
-        response = self.client.post(
-            self.url,
-            {
-                "email": "recapture@acme.com",
-                "first_name": "First",
-                "last_name": "Capture",
-                "company": "Acme",
-                "event": str(self.event.id),
-                "next_follow_up_date": "2026-06-15T11:00:00",
-                "next_action": "call",
-                "detailed_next_action": "Follow up call after keynote",
-                "notes": "Met at afterparty",
-            },
-            format="json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        lead.refresh_from_db()
-        self.assertEqual(lead.next_action, "call")
-
-        fu = IndividualFollowUp.objects.filter(contact=lead, owner=self.user).first()
-        self.assertIsNotNone(fu)
-        self.assertEqual(fu.status, "todo")
-        self.assertEqual(fu.next_follow_up_at, lead.next_follow_up_date)
-        self.assertEqual(fu.notes, "Met at afterparty")

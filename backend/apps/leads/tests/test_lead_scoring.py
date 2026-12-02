@@ -5,7 +5,6 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.leads.services.lead_scoring import (
     ScoringContext,
@@ -13,10 +12,8 @@ from apps.leads.services.lead_scoring import (
     compute_icp_match_score,
     recompute_and_persist_lead_scores,
     scoring_context_from_lead,
-    scoring_context_from_signal,
     maybe_recompute_lead_scores_after_update,
 )
-from apps.pre_event_signals.models import PreEventSignalConfig, SocialSignal
 from apps.workspaces.models import Workspace, WorkspaceICPConfig, WorkspaceMembership
 
 User = get_user_model()
@@ -35,13 +32,6 @@ class LeadScoringTests(TestCase):
             role="admin",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-            start_date="2026-06-01",
-            target_icp="VP Sales at enterprise SaaS companies",
-        )
         WorkspaceICPConfig.objects.create(
             workspace=self.workspace,
             target_job_titles=["VP Sales", "Director of Sales"],
@@ -55,7 +45,6 @@ class LeadScoringTests(TestCase):
         )
         self.lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person,
             first_name="Jane",
             last_name="Doe",
@@ -71,7 +60,7 @@ class LeadScoringTests(TestCase):
             deal_budget_range="50k_100k",
             meeting_intent="yes",
             customer_type="prospect",
-            source="pre_event_signal",
+            source="apollo",
             captured_by=self.user,
             raw_payload={"signal_score": 85},
         )
@@ -81,7 +70,6 @@ class LeadScoringTests(TestCase):
         score, breakdown = compute_icp_match_score(
             ctx,
             workspace=self.workspace,
-            event=self.event,
         )
         self.assertGreaterEqual(score, 60)
         self.assertTrue(breakdown["job_title"]["matched"])
@@ -92,7 +80,6 @@ class LeadScoringTests(TestCase):
         icp_score, _ = compute_icp_match_score(
             ctx,
             workspace=self.workspace,
-            event=self.event,
         )
         ai_score, breakdown = compute_ai_lead_score(icp_score, ctx)
         self.assertGreaterEqual(ai_score, 70)
@@ -102,50 +89,20 @@ class LeadScoringTests(TestCase):
         result = recompute_and_persist_lead_scores(
             self.lead,
             workspace=self.workspace,
-            event=self.event,
         )
         self.lead.refresh_from_db()
         self.assertEqual(self.lead.icp_match_score, result["icp_match_score"])
         self.assertEqual(self.lead.ai_lead_score, result["ai_lead_score"])
         self.assertEqual(self.lead.lead_score, self.lead.ai_lead_score)
 
-    def test_signal_context_uses_enrichment(self):
-        PreEventSignalConfig.objects.create(
-            event=self.event,
-            workspace=self.workspace,
-        )
-        signal = SocialSignal.objects.create(
-            event=self.event,
-            workspace=self.workspace,
-            platform=SocialSignal.Platform.LINKEDIN,
-            signal_type=SocialSignal.SignalType.HASHTAG_POST,
-            social_handle="jane",
-            social_headline="VP Sales at Acme SaaS",
-            signal_date="2026-05-15T12:00:00Z",
-            signal_score=80,
-            enrichment_data={
-                "employee_count": 120,
-                "industry": "SaaS",
-                "company": "Acme SaaS",
-            },
-        )
-        ctx = scoring_context_from_signal(signal, workspace=self.workspace)
-        score, breakdown = compute_icp_match_score(
-            ctx,
-            workspace=self.workspace,
-            event=self.event,
-        )
-        self.assertGreaterEqual(score, 15)
-        self.assertTrue(breakdown["company_size"]["matched"])
-
     def test_partial_title_match(self):
         ctx = ScoringContext(
             job_title="Sales Director",
             headline="Sales Director at Acme",
         )
-        from apps.events.services.event_icp import resolve_effective_icp
+        from apps.leads.services.icp_resolution import resolve_effective_icp
 
-        effective = resolve_effective_icp(self.workspace, event=self.event)
+        effective = resolve_effective_icp(self.workspace)
         score, breakdown = compute_icp_match_score(
             ctx,
             effective=effective,
@@ -161,7 +118,6 @@ class LeadScoringTests(TestCase):
             self.lead,
             {"event_interest_level"},
             workspace=self.workspace,
-            event=self.event,
             lead_score_manually_set=False,
         )
         self.lead.refresh_from_db()

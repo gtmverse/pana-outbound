@@ -9,7 +9,6 @@ from typing import Optional
 
 from django.db import transaction
 
-from apps.events.models import Event
 from apps.leads.models.lead import Lead
 from apps.leads.services.csv_field_mapper import (
     _parse_custom_field_mapping,
@@ -151,58 +150,7 @@ def build_preview_payload(rows: list, headers: list, workspace_id=None) -> dict:
     }
 
 
-def _build_workspace_event_lookup(workspace_id) -> dict[str, Event]:
-    """Case-insensitive event name -> Event (first match wins for duplicates)."""
-    lookup: dict[str, Event] = {}
-    for ev in Event.objects.filter(workspace_id=workspace_id).only(
-        "id", "name", "start_date"
-    ):
-        key = (ev.name or "").strip().lower()
-        if key and key not in lookup:
-            lookup[key] = ev
-    return lookup
 
-
-def _resolve_event_for_row(
-    row_event_name: str,
-    *,
-    default_event: Optional[Event],
-    event_lookup: dict[str, Event],
-) -> tuple[Optional[Event], str]:
-    """Return (matched event, unmatched event name for denormalized storage)."""
-    name = (row_event_name or "").strip()
-    if name:
-        matched = event_lookup.get(name.lower())
-        if matched:
-            return matched, ""
-        return None, name
-    if default_event:
-        return default_event, ""
-    return None, ""
-
-
-def _lead_event_fields(
-    event: Optional[Event],
-    *,
-    fallback_event_name: str = "",
-) -> dict:
-    if event:
-        return {
-            "event": event,
-            "event_name": event.name,
-            "event_date": event.start_date,
-        }
-    if fallback_event_name:
-        return {
-            "event": None,
-            "event_name": fallback_event_name,
-            "event_date": None,
-        }
-    return {
-        "event": None,
-        "event_name": "",
-        "event_date": None,
-    }
 
 
 def rows_to_lead_data(
@@ -338,7 +286,7 @@ def _row_identity(data: dict) -> tuple[str, str]:
 def _merge_row_into_pending(lead: Lead, incoming: dict, resolved) -> None:
     """A later row of the same file for a lead not yet written: merge into it
     the way a recapture would, so the file makes one lead."""
-    from apps.leads.services.lead_recapture import merge_incoming_lead_fields
+    from apps.leads.services.lead_merge import merge_incoming_lead_fields
 
     incoming = dict(incoming)
     notes = (incoming.pop("notes", "") or "").strip()
@@ -430,7 +378,6 @@ def run_bulk_lead_import(
     rows: list,
     mapping: dict,
     *,
-    event: Optional[Event],
     user,
     workspace_id=None,
     enrich_missing_emails: bool = False,
@@ -446,8 +393,6 @@ def run_bulk_lead_import(
     still without an email are queued for an email lookup after the import
     commits.
     """
-    if workspace_id is None and event is not None:
-        workspace_id = event.workspace_id
     if workspace_id is None:
         raise ValueError('workspace_id is required for CSV import')
 
@@ -455,13 +400,12 @@ def run_bulk_lead_import(
     row_data = rows_to_lead_data(
         rows, mapping, workspace_id=workspace_id, resolver=resolver
     )
-    event_lookup = _build_workspace_event_lookup(workspace_id)
 
     from apps.leads.services.lead_dedup import (
         find_duplicate_lead,
         find_existing_lead_for_email_in_workspace,
     )
-    from apps.leads.services.lead_recapture import recapture_lead
+    from apps.leads.services.lead_merge import update_lead_from_incoming
 
     leads_to_create = []
     # Lifecycle lives on the contact, so it's applied once the lead exists.
@@ -511,20 +455,9 @@ def run_bulk_lead_import(
         )
         key = lead_identity_key(identity_name, company)
 
-        resolved_event, unmatched_event_name = _resolve_event_for_row(
-            data.get("event_name") or "",
-            default_event=event,
-            event_lookup=event_lookup,
-        )
-        event_fields = _lead_event_fields(
-            resolved_event,
-            fallback_event_name=unmatched_event_name,
-        )
-
         resolved = data["resolved"]
         mapped_fields = resolved.fields
         incoming_data = {
-            **event_fields,
             **mapped_fields,
             "first_name": first_name,
             "last_name": data["last_name"],
@@ -554,7 +487,6 @@ def run_bulk_lead_import(
             workspace_id,
             name=identity_name,
             company=company,
-            event_id=str(resolved_event.id) if resolved_event else None,
         )
         if duplicate:
             existing_by_key[key] = duplicate
@@ -562,9 +494,9 @@ def run_bulk_lead_import(
                 incoming_data["tags"] = _merged_tags(
                     duplicate.tags, mapped_fields["tags"]
                 )
-            recapture_lead(
+            update_lead_from_incoming(
                 duplicate,
-                incoming_data=incoming_data,
+                incoming_data,
                 user=user,
                 source="csv",
             )
@@ -580,9 +512,7 @@ def run_bulk_lead_import(
             same_email_lead = (
                 leads_to_create[pending_by_email[email]]
                 if email in pending_by_email
-                else find_existing_lead_for_email_in_workspace(
-                    workspace_id, email, prefer_no_event=False
-                )
+                else find_existing_lead_for_email_in_workspace(workspace_id, email)
             )
             if same_email_lead:
                 duplicate_email_rows.append(
@@ -607,7 +537,6 @@ def run_bulk_lead_import(
             # model's own default ("qualified") skipped the "New" stage.
             "status": resolver.default_status,
             **mapped_fields,
-            **event_fields,
             "first_name": first_name,
             "last_name": data["last_name"] or last_name_default,
             "display_name": identity_name,
@@ -662,22 +591,13 @@ def run_bulk_lead_import(
         except Exception as e:
             print(f"Failed to log bulk import activities: {e}")
         try:
-            from apps.leads.services.lead_event_attendance import log_lead_event_attendance
-
-            with transaction.atomic():
-                for lead in created_leads:
-                    if lead.event_id:
-                        log_lead_event_attendance(lead, user=user)
-        except Exception as e:
-            print(f"Failed to log event attendance for CSV import: {e}")
-        try:
             from apps.leads.services.attribution import apply_attribution_and_save
             from apps.leads.services.lifecycle import promote_from_lead
 
             with transaction.atomic():
                 for lead in created_leads:
                     apply_attribution_and_save(lead, created=True)
-                    promote_from_lead(lead, source="event")
+                    promote_from_lead(lead, source="csv")
         except Exception as e:
             print(f"Failed to apply contact lifecycle for CSV import: {e}")
         try:

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useMemo } from "react";
 
-export type ModuleType = "event" | "lead";
+export type ModuleType = "lead";
 
 interface TaskModuleConfig {
   moduleType: ModuleType;
@@ -21,21 +21,17 @@ interface TaskModuleConfig {
     tasks: string;
     taskGroups: string;
   };
-  /** When true, hide row checkboxes and bulk action bar (cleaner event tab UI). */
+  /** When true, hide row checkboxes and bulk action bar. */
   hideBulkSelection?: boolean;
 }
 
 /**
  * Custom hook to provide module-specific configuration for tasks
  *
- * @param moduleType - Type of module ('event' or 'lead')
+ * @param moduleType - Type of module (currently only 'lead')
  * @param moduleId - ID of the module instance
  * @param workspaceId - ID of the workspace
  * @returns Configuration object with endpoints and cache keys
- *
- * @example
- * // For events
- * const config = useTaskModule('event', eventId, workspaceId);
  *
  * @example
  * // For leads
@@ -48,10 +44,7 @@ export function useTaskModule(
 ): TaskModuleConfig {
   const config = useMemo(() => {
     // Determine the base path based on module type
-    const basePath =
-      moduleType === "event"
-        ? `/v1/${workspaceId}/events/${moduleId}/tasks`
-        : `/v1/${workspaceId}/leads/${moduleId}/tasks`;
+    const basePath = `/v1/${workspaceId}/leads/${moduleId}/tasks`;
 
     return {
       moduleType,

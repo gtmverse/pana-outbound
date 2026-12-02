@@ -39,9 +39,8 @@ class GoogleCalendarConnectorTests(TestCase):
         self.assertIn('auth_url', result)
         self.assertTrue(OAuthState.objects.filter(provider='google').exists())
 
-    @patch('apps.integrations.providers.google_calendar.provider.CalendarService.sync_event_to_google_calendar')
     @patch('apps.integrations.providers.google_calendar.provider.CalendarService.exchange_code_for_tokens')
-    def test_complete_connect_writes_connection_only(self, mock_exchange, mock_sync):
+    def test_complete_connect_writes_connection_only(self, mock_exchange):
         mock_exchange.return_value = {
             'access_token': 'access-123',
             'refresh_token': 'refresh-456',

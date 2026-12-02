@@ -1050,7 +1050,7 @@ export function SequenceEntryPanel({
   );
 
   const exitOnRegSwitch =
-    isAutomatic && sequence.trigger_type !== "event_registration" ? (
+    isAutomatic ? (
       <div className="flex items-center gap-2">
         <Switch
           id="seq-exit-on-registration-entry"
@@ -1169,19 +1169,6 @@ export function SequenceEntryPanel({
             </p>
           </div>
 
-          {sequence.trigger_type === "event_followup" ? (
-            <p className="text-xs text-muted-foreground rounded-md bg-muted/40 px-3 py-2">
-              Scope to specific events so you do not overlap a general
-              lead-captured sequence. By default this drip stops when the lead
-              registers.
-            </p>
-          ) : null}
-          {sequence.trigger_type === "event_registration" ? (
-            <p className="text-xs text-muted-foreground rounded-md bg-muted/40 px-3 py-2">
-              Runs after registration is confirmed. Transactional confirmation
-              still sends separately.
-            </p>
-          ) : null}
 
           <Collapsible open={narrowOpen} onOpenChange={setNarrowing}>
             <div className="rounded-md border">

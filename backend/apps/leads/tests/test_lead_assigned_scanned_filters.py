@@ -1,11 +1,11 @@
-"""Tests for assigned_to and scanned source lead list filters."""
+"""Tests for assigned_to, score and account lead list filters."""
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
+from apps.outbound.models import Account
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
 User = get_user_model()
@@ -26,46 +26,36 @@ class LeadAssignedScannedFilterTests(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
             user=self.user,
-            is_active=True,
-        )
+            is_active=True, role="admin")
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
             user=self.other,
-            is_active=True,
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Filter Summit",
-            owner=self.user,
-            start_date="2026-06-01",
-        )
+            is_active=True, role="admin")
         self.url = f"/api/v1/{self.workspace.id}/leads/"
 
-        def make_lead(email, *, source="manual", assigned_to=None):
+        def make_lead(email, *, source="manual", assigned_to=None, captured_by=None, account=None):
             person = Person.objects.create(
                 primary_email=email,
                 full_name=email.split("@")[0],
             )
             return Lead.objects.create(
                 workspace=self.workspace,
-                event=self.event,
                 person=person,
                 first_name=email.split("@")[0],
                 last_name="Test",
                 email=email,
                 source=source,
-                captured_by=self.user,
+                captured_by=captured_by or self.user,
                 assigned_to=assigned_to,
+                account=account,
                 lead_score=80 if email.startswith("hot") else 10,
             )
 
-        self.my_lead = make_lead("mine@example.com", assigned_to=self.user)
-        self.other_lead = make_lead("other@example.com", assigned_to=self.other)
-        self.unassigned_lead = make_lead("open@example.com")
-        self.ocr_lead = make_lead("scan@example.com", source="ocr")
-        self.qr_lead = make_lead("qr@example.com", source="qr")
-        self.card_lead = make_lead("card@example.com", source="business_card")
-        self.manual_lead = make_lead("manual@example.com", source="manual")
+        self.account = Account.objects.create(workspace=self.workspace, name="Acme", domain="acme.io")
+        self.my_lead = make_lead("mine@example.com", assigned_to=self.user, account=self.account)
+        self.other_lead = make_lead("other@example.com", assigned_to=self.other, captured_by=self.other)
+        self.unassigned_lead = make_lead("open@example.com", captured_by=self.other)
+        self.apollo_lead = make_lead("apollo@example.com", source="apollo", captured_by=self.other)
         self.hot_unassigned = make_lead("hot@example.com")
 
         self.client.force_authenticate(user=self.user)
@@ -93,7 +83,6 @@ class LeadAssignedScannedFilterTests(TestCase):
         )
         Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=captured_only,
             first_name="Captured",
             last_name="Only",
@@ -126,70 +115,32 @@ class LeadAssignedScannedFilterTests(TestCase):
         self.assertNotIn("mine@example.com", emails)
         self.assertNotIn("other@example.com", emails)
 
-    def test_source_scanned_includes_mobile_capture_sources(self):
-        response = self.client.get(self.url, {"source": "scanned"})
-        self.assertEqual(response.status_code, 200)
-        emails = self._emails(response)
-        self.assertIn("scan@example.com", emails)
-        self.assertIn("qr@example.com", emails)
-        self.assertIn("card@example.com", emails)
-        self.assertNotIn("manual@example.com", emails)
-
     def test_score_range_high(self):
         response = self.client.get(self.url, {"score_range": "high"})
         self.assertEqual(response.status_code, 200)
         emails = self._emails(response)
         self.assertIn("hot@example.com", emails)
-        self.assertIn("mine@example.com", emails)
+        self.assertNotIn("mine@example.com", emails)
         self.assertNotIn("open@example.com", emails)
 
-    def test_event_condition_filter_is(self):
-        other_event = Event.objects.create(
-            workspace=self.workspace,
-            name="Other Summit",
-            owner=self.user,
-            start_date="2026-07-01",
-        )
-        person = Person.objects.create(
-            primary_email="other-event@example.com",
-            full_name="Other Event",
-        )
-        Lead.objects.create(
-            workspace=self.workspace,
-            event=other_event,
-            person=person,
-            first_name="Other",
-            last_name="Event",
-            email="other-event@example.com",
-            source="manual",
-            captured_by=self.user,
-        )
-        response = self.client.get(
-            self.url,
-            {"flt": f"event|is|{self.event.id}"},
-        )
+    def test_account_id_param_filters(self):
+        response = self.client.get(self.url, {"account_id": str(self.account.id)})
         self.assertEqual(response.status_code, 200)
-        emails = self._emails(response)
-        self.assertIn("mine@example.com", emails)
-        self.assertNotIn("other-event@example.com", emails)
+        self.assertEqual(self._emails(response), {"mine@example.com"})
 
-    def test_event_condition_filter_empty(self):
-        person = Person.objects.create(
-            primary_email="no-event@example.com",
-            full_name="No Event",
-        )
-        Lead.objects.create(
-            workspace=self.workspace,
-            event=None,
-            person=person,
-            first_name="No",
-            last_name="Event",
-            email="no-event@example.com",
-            source="manual",
-            captured_by=self.user,
-        )
-        response = self.client.get(self.url, {"flt": "event|empty|1"})
+    def test_account_condition_filter_is(self):
+        response = self.client.get(self.url, {"flt": f"account|is|{self.account.id}"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._emails(response), {"mine@example.com"})
+
+    def test_account_condition_filter_empty(self):
+        response = self.client.get(self.url, {"flt": "account|empty|1"})
         self.assertEqual(response.status_code, 200)
         emails = self._emails(response)
-        self.assertIn("no-event@example.com", emails)
+        self.assertIn("open@example.com", emails)
         self.assertNotIn("mine@example.com", emails)
+
+    def test_source_filter_apollo(self):
+        response = self.client.get(self.url, {"source": "apollo"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._emails(response), {"apollo@example.com"})

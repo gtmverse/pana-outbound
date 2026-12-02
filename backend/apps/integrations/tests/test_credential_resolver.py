@@ -18,7 +18,7 @@ from apps.integrations.services.credential_resolver import (
     resolve_google_oauth_token,
     resolve_hubspot_auth,
     resolve_pipedrive_auth,
-    set_hubspot_default_sync_event,
+    enable_hubspot_auto_sync,
 )
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -86,34 +86,20 @@ class CredentialResolverTests(TestCase):
         self.assertEqual(token.access_token, 'conn-google')
 
     def test_iter_hubspot_auto_sync_from_connection_config(self):
-        from apps.events.models import Event
-
-        event = Event.objects.create(
-            workspace=self.workspace,
-            name='Auto Sync Event',
-            owner=self.user,
-        )
         Connection.objects.create(
             workspace=self.workspace,
             provider_key='hubspot',
             auth_type=AuthType.OAUTH2,
             status=ConnectionStatus.CONNECTED,
             credentials={'access_token': 'x'},
-            config={'default_sync_event_id': str(event.id)},
+            config={'auto_sync_enabled': True},
             created_by=self.user,
         )
         targets = list(iter_hubspot_auto_sync_targets())
         self.assertEqual(len(targets), 1)
-        self.assertEqual(targets[0].event_id, str(event.id))
+        self.assertEqual(targets[0].workspace_id, self.workspace.id)
 
-    def test_set_hubspot_default_sync_event_updates_connection(self):
-        from apps.events.models import Event
-
-        event = Event.objects.create(
-            workspace=self.workspace,
-            name='Default Event',
-            owner=self.user,
-        )
+    def test_enable_hubspot_auto_sync_updates_connection(self):
         connection = Connection.objects.create(
             workspace=self.workspace,
             provider_key='hubspot',
@@ -122,9 +108,9 @@ class CredentialResolverTests(TestCase):
             credentials={'access_token': 'x'},
             created_by=self.user,
         )
-        set_hubspot_default_sync_event(connection, event)
+        enable_hubspot_auto_sync(connection)
         connection.refresh_from_db()
-        self.assertEqual(connection.config['default_sync_event_id'], str(event.id))
+        self.assertTrue(connection.config['auto_sync_enabled'])
 
     def test_pipedrive_adapter_exposes_api_domain_from_config(self):
         from apps.integrations.services.credential_resolver import PipedriveOAuthAdapter

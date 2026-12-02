@@ -40,18 +40,11 @@ class SyncEngineTests(TestCase):
     @patch('apps.integrations.services.crm_sync.engine.run_sync_run')
     @patch('apps.integrations.services.crm_sync.engine.create_sync_run')
     def test_sync_hubspot_uses_crm_engine(self, mock_create, mock_run):
-        from apps.events.models import Event
         from apps.integrations.models import SyncRun, SyncRunStatus
 
-        event = Event.objects.create(
-            workspace=self.workspace,
-            name='Test Event',
-            owner=self.user,
-        )
         sync_run = SyncRun.objects.create(
             connection=self.connection,
             workspace=self.workspace,
-            event=event,
             triggered_by=self.user,
             provider_key='hubspot',
             status=SyncRunStatus.QUEUED,
@@ -72,20 +65,14 @@ class SyncEngineTests(TestCase):
         result = sync_connection(
             self.connection,
             self.user,
-            {'event_id': str(event.id)},
+            {},
         )
         self.assertEqual(result['created'], 1)
         self.connection.refresh_from_db()
 
     @patch('apps.integrations.services.zohocrmservice.sync_contacts_to_leads')
     def test_sync_zoho_crm_updates_connection_timestamps(self, mock_sync):
-        from apps.events.models import Event
 
-        event = Event.objects.create(
-            workspace=self.workspace,
-            name='Zoho Event',
-            owner=self.user,
-        )
         mock_sync.return_value = {'created': 2, 'updated': 1, 'skipped': 0, 'errors': []}
 
         zoho_connection = Connection.objects.create(
@@ -101,7 +88,7 @@ class SyncEngineTests(TestCase):
         result = sync_connection(
             zoho_connection,
             self.user,
-            {'event_id': str(event.id)},
+            {},
         )
 
         self.assertEqual(result['created'], 2)

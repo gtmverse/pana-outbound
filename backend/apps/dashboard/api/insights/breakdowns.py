@@ -1,11 +1,11 @@
 """
 GET /api/v1/<workspace_id>/dashboard/insights/breakdowns/
 
-Returns the data for the three breakdown donuts plus engagement:
+Returns the data for the breakdown donuts plus engagement:
   - lead_source
   - lead_status
-  - view_source
-  - engagement (engaged vs unengaged workspace members)
+  - crm_by_source
+  - engagement (members with vs without leads in the window)
 """
 
 from django.db.models import Count, F
@@ -19,19 +19,15 @@ from apps.workspaces.models import WorkspaceMembership
 from ._shared import (
     InsightsFilters,
     crm_imported_leads_queryset,
-    downloads_queryset,
     leads_queryset,
     require_membership,
-    scans_queryset,
-    taps_queryset,
-    views_queryset,
 )
 
 
 SOURCE_LABELS = {
-    "qr": "QR Scan",
-    "ocr": "Badge",
     "manual": "Manual Entry",
+    "apollo": "Apollo",
+    "autopilot": "Autopilot Campaign",
     "crm": "CRM Sync",
     "hubspot": "HubSpot",
     "pipedrive": "Pipedrive",
@@ -39,9 +35,6 @@ SOURCE_LABELS = {
     "attio": "Attio",
     "demo_booking": "Demo Booking",
     "csv": "CSV Import",
-    "business_card": "Business Card",
-    "pre_event_signal": "Pre-Event Signal",
-    "nearby_icp": "Nearby ICP",
 }
 
 STATUS_LABELS = {
@@ -53,15 +46,6 @@ STATUS_LABELS = {
     "disqualified": "Disqualified",
     "nurturing": "Nurturing",
 }
-
-VIEW_SOURCE_LABELS = {
-    "share_link": "Share link",
-    "qr_code": "QR code",
-    "accessory": "Accessory",
-    "direct": "Direct",
-    "unknown": "Unknown",
-}
-
 
 def _humanize(key: str) -> str:
     return key.replace("_", " ").strip().title() if key else "Other"
@@ -105,14 +89,8 @@ def insights_breakdowns_view(request, workspace_id):
         SOURCE_LABELS,
     )
 
-    views_qs = views_queryset(filters)
-    view_source = _bucketize(
-        views_qs.annotate(key=F("source")).values("key").annotate(c=Count("id")),
-        VIEW_SOURCE_LABELS,
-    )
-
-    # Engagement: every active workspace member counts; "engaged" = ≥1 lead,
-    # view, scan, download, or tap in the window.
+    # Engagement: every active workspace member counts; "engaged" = ≥1 lead
+    # captured in the window.
     total_members = WorkspaceMembership.objects.filter(
         workspace_id=filters.workspace_id, is_active=True
     )
@@ -130,24 +108,6 @@ def insights_breakdowns_view(request, workspace_id):
         .values_list("captured_by_id", flat=True)
         .distinct()
     )
-    engaged_ids.update(
-        views_qs.values_list("business_card__user_id", flat=True).distinct()
-    )
-    engaged_ids.update(
-        scans_queryset(filters)
-        .values_list("business_card__user_id", flat=True)
-        .distinct()
-    )
-    engaged_ids.update(
-        taps_queryset(filters)
-        .values_list("business_card__user_id", flat=True)
-        .distinct()
-    )
-    engaged_ids.update(
-        downloads_queryset(filters)
-        .values_list("business_card__user_id", flat=True)
-        .distinct()
-    )
     engaged_ids.discard(None)
     engaged_ids &= total_member_ids
 
@@ -161,7 +121,6 @@ def insights_breakdowns_view(request, workspace_id):
             "lead_source": lead_source,
             "lead_status": lead_status,
             "crm_by_source": crm_by_source,
-            "view_source": view_source,
             "engagement": {
                 "engaged": engaged,
                 "unengaged": unengaged,

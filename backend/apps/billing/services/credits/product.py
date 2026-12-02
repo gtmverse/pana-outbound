@@ -19,17 +19,12 @@ logger = logging.getLogger(__name__)
 # Features where PRODUCT_CREDITS_PRIMARY replaces vendor debits.
 PRODUCT_BILLABLE_FEATURES = frozenset(
     {
-        'lead_ocr',
         'lead_enrich',
-        'event_discovery',
     }
 )
 
-ACTION_LEAD_OCR_CARD = 'lead_ocr_card'
-ACTION_LEAD_OCR_BADGE = 'lead_ocr_badge'
 ACTION_LEAD_ENRICH = 'lead_enrich'
 ACTION_LEAD_ENRICH_PHONE = 'lead_enrich_phone'
-ACTION_EVENT_DISCOVERY = 'event_discovery'
 
 
 def product_credits_primary() -> bool:
@@ -42,13 +37,6 @@ def skip_vendor_debit_for_feature(feature: str | None = None) -> bool:
         return False
     feat = (feature if feature is not None else get_credits_context().feature) or ''
     return feat.strip() in PRODUCT_BILLABLE_FEATURES
-
-
-def ocr_action_for_card_type(card_type: str | None) -> str:
-    kind = (card_type or '').strip().lower()
-    if kind in ('event_badge', 'badge', 'employee_id'):
-        return ACTION_LEAD_OCR_BADGE
-    return ACTION_LEAD_OCR_CARD
 
 
 def enrich_action(*, phone_reveal: bool = False) -> str:
@@ -106,35 +94,6 @@ def charge_product_credits(
     )
 
 
-def charge_ocr_credits(
-    *,
-    workspace,
-    user=None,
-    extracted: dict | None = None,
-    reference_type: str = '',
-    reference_id: str = '',
-) -> CreditLedgerEntry | None:
-    """Debit OCR product credits from extracted card_type (card=1, badge=2)."""
-    if not product_credits_primary() or workspace is None:
-        return None
-    action = ocr_action_for_card_type((extracted or {}).get('card_type'))
-    assert_product_credits_available(workspace, action)
-    ref = str(reference_id or workspace.pk)
-    return charge_product_credits(
-        action=action,
-        workspace_id=workspace.pk,
-        user_id=getattr(user, 'id', None),
-        feature='lead_ocr',
-        reference_type=reference_type or 'ocr',
-        reference_id=ref,
-        idempotency_key=f'product:lead_ocr:{reference_type or "ocr"}:{ref}',
-        metadata={
-            'card_type': ((extracted or {}).get('card_type') or ''),
-            'action': action,
-        },
-    )
-
-
 def charge_enrich_credits(
     *,
     workspace,
@@ -157,34 +116,6 @@ def charge_enrich_credits(
         reference_id=lead_id,
         idempotency_key=f'product:lead_enrich:{lead_id}:{action}',
         metadata={'phone_reveal': bool(phone_reveal), 'action': action},
-    )
-
-
-def charge_discovery_credits(
-    *,
-    workspace=None,
-    workspace_id=None,
-    job_id: str = '',
-    user_id=None,
-) -> CreditLedgerEntry | None:
-    """Debit flat discovery credits once per job / provider call."""
-    if not product_credits_primary():
-        return None
-    ws_id = workspace_id or getattr(workspace, 'pk', None)
-    if not ws_id:
-        return None
-    if workspace is not None:
-        assert_product_credits_available(workspace, ACTION_EVENT_DISCOVERY)
-    ref = str(job_id or ws_id)
-    return charge_product_credits(
-        action=ACTION_EVENT_DISCOVERY,
-        workspace_id=ws_id,
-        user_id=user_id,
-        feature='event_discovery',
-        reference_type='discovery_job' if job_id else 'workspace',
-        reference_id=ref,
-        idempotency_key=f'product:event_discovery:{ref}',
-        metadata={'action': ACTION_EVENT_DISCOVERY},
     )
 
 

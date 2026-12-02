@@ -113,14 +113,9 @@ class SafeCsvWriterTest(TestCase):
 
 
 class LeadExportInjectionTest(TestCase):
-    """The path an attacker actually reaches: a name typed into a public form."""
+    """The path an attacker actually reaches: a name in an imported or synced lead."""
 
     def test_a_malicious_lead_name_is_neutralised_in_the_export(self):
-        from datetime import timedelta
-
-        from django.utils import timezone
-
-        from apps.events.models.event import Event
         from apps.leads.models import Person
         from apps.leads.models.lead import Lead
         from apps.leads.services.csv_export import build_leads_csv_response
@@ -129,17 +124,12 @@ class LeadExportInjectionTest(TestCase):
 
         user = User.objects.create_user(email='csvinj@example.com', password='p')
         workspace = Workspace.objects.create(name='CSV Inj WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        event = Event.objects.create(
-            workspace=workspace, owner=user, name='E',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         payload = '=cmd|\'/c calc\'!A1'
         Lead.objects.create(
-            workspace=workspace, event=event,
+            workspace=workspace, captured_by=user,
             person=Person.objects.create(full_name=payload, primary_phone='919000090001'),
             first_name=payload, display_name=payload,
-            phone='919000090001', source='form',
+            phone='919000090001', source='csv',
         )
 
         response = build_leads_csv_response(

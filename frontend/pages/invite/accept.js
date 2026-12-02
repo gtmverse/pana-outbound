@@ -144,7 +144,7 @@ export default function InviteAccept() {
       toast.success(result.message || 'Successfully joined the workspace!');
       const wsId = result.workspace_id || result.membership?.workspace;
       if (wsId) {
-        await router.replace(`/events/${wsId}/dashboard`);
+        await router.replace(`/w/${wsId}/home`);
       } else {
         router.replace('/');
       }

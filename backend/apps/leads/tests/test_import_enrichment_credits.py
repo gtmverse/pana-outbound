@@ -67,7 +67,7 @@ class ImportEnrichmentCreditsTests(TestCase):
 
     def run_import(self, rows, **kwargs):
         return run_bulk_lead_import(
-            rows, MAPPING, event=None, user=self.user,
+            rows, MAPPING, user=self.user,
             workspace_id=self.workspace.id, **kwargs,
         )
 

@@ -69,9 +69,7 @@ def _filtered_bookings_queryset(workspace_id, params):
     if start > end:
         start, end = end, start
 
-    qs = DemoBooking.objects.filter(workspace_id=workspace_id).select_related(
-        "rep", "workspace_event"
-    )
+    qs = DemoBooking.objects.filter(workspace_id=workspace_id).select_related("rep")
     qs = qs.filter(start_time__date__gte=start, start_time__date__lte=end)
 
     status_filter = (params.get("status") or "").strip()
@@ -89,10 +87,6 @@ def _filtered_bookings_queryset(workspace_id, params):
     sales_rep = (params.get("sales_rep") or "").strip()
     if sales_rep and sales_rep.lower() != "all":
         qs = qs.filter(rep__email__iexact=sales_rep)
-
-    event_id = (params.get("workspace_event_id") or "").strip()
-    if event_id and event_id.lower() != "all":
-        qs = qs.filter(workspace_event_id=event_id)
 
     return qs, start, end
 
@@ -189,7 +183,6 @@ def get_demo_bookings_report_data(workspace_id, params) -> dict:
         "meta": {
             "start": start.isoformat(),
             "end": end.isoformat(),
-            "workspace_event_id": (params.get("workspace_event_id") or "all"),
             "status": (params.get("status") or "all"),
             "source": (params.get("source") or "all"),
             "mode": (params.get("mode") or "all"),

@@ -94,7 +94,7 @@ DEBUG = env('DEBUG', default=False)
 
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=[])
 
-# AI event discovery: OpenAI web search (default) + optional Perplexity.
+# OpenAI (CSV column mapping, sentiment, misc helpers).
 # Prefer a real key from repo-root `.env` over a Railway placeholder in backend/.env.
 _openai = _resolve_secret_from_env_files("OPENAI_API_KEY") or _usable_env_secret(
     env("OPENAI_API_KEY", default="")
@@ -106,98 +106,8 @@ OPENAI_DISCOVERY_MODEL = env("OPENAI_DISCOVERY_MODEL", default="gpt-5.6")
 OPENAI_EMBEDDING_MODEL = (
     env("OPENAI_EMBEDDING_MODEL", default="text-embedding-3-small") or ""
 ).strip() or "text-embedding-3-small"
-# Lead card OCR (business card / badge / employee ID): auto | vision | textract
-LEAD_OCR_PROVIDER = (env("LEAD_OCR_PROVIDER", default="auto") or "auto").strip().lower()
-LEAD_OCR_VISION_MODEL = env("LEAD_OCR_VISION_MODEL", default="gpt-4o-mini")
-# When true, re-ask vision to correct mappings if deterministic validation flags issues.
-LEAD_OCR_SECOND_PASS = env.bool("LEAD_OCR_SECOND_PASS", default=False)
-# Perplexity: optional fallback when DISCOVERY_PREFER_PERPLEXITY=1 or OpenAI is unset.
-PERPLEXITY_API_KEY = (env("PERPLEXITY_API_KEY", default="") or "").strip()
-PERPLEXITY_DISCOVERY_MODEL = env(
-    "PERPLEXITY_DISCOVERY_MODEL", default="sonar-reasoning-pro"
-)
-# HEAD/GET check for AI discovery links; strips clear 404/410 URLs on ingest.
-DISCOVERY_VERIFY_URLS = env.bool("DISCOVERY_VERIFY_URLS", default=True)
-# Require a reachable event_url or citation before upserting AI discovery rows.
-DISCOVERY_REQUIRE_SOURCE_URL = env.bool("DISCOVERY_REQUIRE_SOURCE_URL", default=True)
-# Fetch the source page and corroborate name/dates/venue (Phase 1 validation).
-DISCOVERY_PAGE_CORROBORATE = env.bool("DISCOVERY_PAGE_CORROBORATE", default=True)
-# After AI Discover upsert, auto-create draft EventDirectoryEntry rows for
-# platform Unpublished review (onboarding curation queue).
-DISCOVERY_AUTO_SUBMIT_DIRECTORY = env.bool(
-    "DISCOVERY_AUTO_SUBMIT_DIRECTORY", default=True
-)
-# Email platform admins when new AI drafts land in Unpublished (batch digest).
-DISCOVERY_DIRECTORY_NOTIFY = env.bool("DISCOVERY_DIRECTORY_NOTIFY", default=True)
-# Run AI web search only when strong matches are below this count, unless forced.
-DISCOVERY_MIN_RESULTS = env.int("DISCOVERY_MIN_RESULTS", default=8)
-# Safety floor so a weak score cannot count as a strong match. Topic, place and
-# dates are the real test; real topic hits score well above this.
-DISCOVER_STRONG_MIN_SCORE = env.int("DISCOVER_STRONG_MIN_SCORE", default=25)
-# Vector-only rows below this cosine similarity are dropped. 0.45 drops the
-# loose padding that 0.35 still kept, and keeps a clearly similar card.
-DISCOVER_VECTOR_MIN_SIMILARITY = env.float("DISCOVER_VECTOR_MIN_SIMILARITY", default=0.45)
-# Non-strong rows shown after the strong matches, under "Related events".
-DISCOVER_RELATED_MAX = env.int("DISCOVER_RELATED_MAX", default=12)
-DISCOVER_INTENT_USE_LLM = env.bool("DISCOVER_INTENT_USE_LLM", default=True)
-DISCOVER_INTENT_MODEL = (env("DISCOVER_INTENT_MODEL", default="gpt-4o-mini") or "gpt-4o-mini").strip()
-DISCOVER_INTENT_TIMEOUT = env.float("DISCOVER_INTENT_TIMEOUT", default=2.5)
-DISCOVERY_CACHE_SECONDS = env.int("DISCOVERY_CACHE_SECONDS", default=86400)
-DISCOVERY_EMPTY_CACHE_SECONDS = env.int("DISCOVERY_EMPTY_CACHE_SECONDS", default=600)
-DISCOVERY_WORKSPACE_DAILY_LIMIT = env.int("DISCOVERY_WORKSPACE_DAILY_LIMIT", default=20)
-DISCOVERY_DAILY_COST_CAP_USD = env.float("DISCOVERY_DAILY_COST_CAP_USD", default=25)
-DISCOVERY_ESTIMATED_COST_USD = env.float("DISCOVERY_ESTIMATED_COST_USD", default=0.15)
-# External research agent (Grok Bot). Off until staging turns these on.
-EXTERNAL_AGENT_WEBHOOK_ENABLED = env.bool("EXTERNAL_AGENT_WEBHOOK_ENABLED", default=False)
-EXTERNAL_AGENT_WEBHOOK_URL = env("EXTERNAL_AGENT_WEBHOOK_URL", default="").strip()
-EXTERNAL_AGENT_WEBHOOK_SECRET = env("EXTERNAL_AGENT_WEBHOOK_SECRET", default="").strip()
-EXTERNAL_AGENT_WEBHOOK_EVENTS = env(
-    "EXTERNAL_AGENT_WEBHOOK_EVENTS",
-    default="discovery.thin_results,directory.next_edition_needed",
-).strip()
-EXTERNAL_AGENT_INGEST_ENABLED = env.bool("EXTERNAL_AGENT_INGEST_ENABLED", default=False)
-EXTERNAL_AGENT_NOTIFY_SEARCHER = env.bool("EXTERNAL_AGENT_NOTIFY_SEARCHER", default=False)
-EXTERNAL_AGENT_MAINTENANCE_ENABLED = env.bool("EXTERNAL_AGENT_MAINTENANCE_ENABLED", default=False)
-EXTERNAL_AGENT_TOKEN_HOURLY_LIMIT = env.int("EXTERNAL_AGENT_TOKEN_HOURLY_LIMIT", default=60)
-EXTERNAL_AGENT_TOKEN_HOURLY_LOOKUP_LIMIT = env.int(
-    "EXTERNAL_AGENT_TOKEN_HOURLY_LOOKUP_LIMIT", default=600
-)
-EXTERNAL_AGENT_TOKEN_HOURLY_EVENT_LIMIT = env.int(
-    "EXTERNAL_AGENT_TOKEN_HOURLY_EVENT_LIMIT", default=500
-)
-EXTERNAL_AGENT_SKIP_AI_DISCOVERY = env.bool("EXTERNAL_AGENT_SKIP_AI_DISCOVERY", default=False)
-EXTERNAL_AGENT_MAX_BODY_BYTES = env.int("EXTERNAL_AGENT_MAX_BODY_BYTES", default=262144)
-EXTERNAL_AGENT_REVERIFY_BATCH = env.int("EXTERNAL_AGENT_REVERIFY_BATCH", default=40)
-EXTERNAL_AGENT_INGEST_TIME_BUDGET_SECONDS = env.int(
-    "EXTERNAL_AGENT_INGEST_TIME_BUDGET_SECONDS", default=25
-)
-EXTERNAL_AGENT_RESULT_WAIT_SECONDS = env.int("EXTERNAL_AGENT_RESULT_WAIT_SECONDS", default=600)
-EXTERNAL_AGENT_LATE_RESULTS_HOURS = env.int("EXTERNAL_AGENT_LATE_RESULTS_HOURS", default=24)
-EXTERNAL_AGENT_DEBOUNCE_PER_WORKSPACE = env.bool(
-    "EXTERNAL_AGENT_DEBOUNCE_PER_WORKSPACE", default=True
-)
-# Email the searcher once when agent results arrive after they stopped polling. Off by default.
-EXTERNAL_AGENT_EMAIL_SEARCHER_RESULTS = env.bool(
-    "EXTERNAL_AGENT_EMAIL_SEARCHER_RESULTS", default=False
-)
-SERVICE_TOKEN_EXPIRY_DAYS = env.int("SERVICE_TOKEN_EXPIRY_DAYS", default=90)
 TRUSTED_PROXY_COUNT = env.int("TRUSTED_PROXY_COUNT", default=1)
-# When true and PERPLEXITY_API_KEY is set, use Perplexity before OpenAI search.
-DISCOVERY_PREFER_PERPLEXITY = env.bool("DISCOVERY_PREFER_PERPLEXITY", default=False)
-OPENAI_DISCOVERY_SEARCH_CONTEXT = (
-    env("OPENAI_DISCOVERY_SEARCH_CONTEXT", default="low") or "low"
-).strip() or "low"
 ANTHROPIC_API_KEY = (env("ANTHROPIC_API_KEY", default="") or "").strip()
-# Soniox: speech-to-text for voice conversations (live + final pass) and voice notes. Server-side only, never logged.
-SONIOX_API_KEY = (env("SONIOX_API_KEY", default="") or "").strip()
-SONIOX_LIVE_MODEL = env("SONIOX_LIVE_MODEL", default="stt-rt-v5")
-SONIOX_ASYNC_MODEL = env("SONIOX_ASYNC_MODEL", default="stt-async-v5")
-# Languages Soniox is biased towards (live and final pass). Hints don't restrict recognition; empty = none.
-# en,ta was the only setting that transcribed a real Tamil+English recording (2026-10-09 replay): "en"
-# alone returned nothing, no hints returned one Kannada word.
-SONIOX_LANGUAGE_HINTS = [
-    code.strip().lower() for code in env.list("SONIOX_LANGUAGE_HINTS", default=["en"]) if code.strip()
-]
 # Browser noise suppression for the recording microphone: off | on | auto. "auto" measures about 1 s
 # of room level at Start (the 20th-percentile 50 ms level, so early speech doesn't count) and turns
 # noise suppression on only above VOICE_MIC_NOISE_THRESHOLD_DBFS. Decided once per recording; sent
@@ -237,7 +147,7 @@ META_WHATSAPP_PHONE_NUMBER_ID = env('META_WHATSAPP_PHONE_NUMBER_ID', default='')
 META_WHATSAPP_WABA_ID = env('META_WHATSAPP_WABA_ID', default='').strip()
 META_WHATSAPP_DISPLAY_NUMBER = env('META_WHATSAPP_DISPLAY_NUMBER', default='').strip()
 
-# Platform admin portal (in-app UI for curated event directory — not Django admin)
+# Platform admin portal (in-app staff UI — not Django admin)
 PLATFORM_ADMIN_PORTAL_ENABLED = env.bool("PLATFORM_ADMIN_PORTAL_ENABLED", default=True)
 PLATFORM_ADMIN_EMAILS = env("PLATFORM_ADMIN_EMAILS", default="")
 
@@ -249,17 +159,19 @@ SIGNUP_ACCESS_KEY = (env("SIGNUP_ACCESS_KEY", default="") or "").strip()
 # Workspace credits: raw usage × multiplier → single credit currency.
 # Multipliers are snapshotted on each ledger row so rate changes do not rewrite history.
 #
-# Product actions (lead_ocr_*, lead_enrich_*, event_discovery) are the customer-facing
+# Product actions (lead_enrich_*, outbound_*) are the customer-facing
 # burn meter. Vendor keys (apollo_*, openai_tokens, …) remain for COGS / non-product
 # paths; when PRODUCT_CREDITS_PRIMARY is on, vendor debits are skipped inside those
 # product features so customers are not double-charged.
 CREDIT_RATES = {
     # Product rate card (credits per action)
-    "lead_ocr_card": {"unit": "call", "multiplier": "1"},
-    "lead_ocr_badge": {"unit": "call", "multiplier": "2"},
     "lead_enrich": {"unit": "call", "multiplier": "3"},
     "lead_enrich_phone": {"unit": "call", "multiplier": "10"},
-    "event_discovery": {"unit": "call", "multiplier": "5"},
+    # Outbound autopilot
+    "outbound_company_analyze": {"unit": "call", "multiplier": "5"},
+    "outbound_sequence_write": {"unit": "call", "multiplier": "2"},
+    "outbound_prospect_unlock": {"unit": "call", "multiplier": "2"},
+    "outbound_ai_personalize": {"unit": "call", "multiplier": "1"},
     # Vendor / COGS rates
     "apollo_people_match": {"unit": "call", "multiplier": "1"},
     "apollo_email_reveal": {"unit": "call", "multiplier": "1"},
@@ -269,6 +181,13 @@ CREDIT_RATES = {
     "anthropic_tokens": {"unit": "token", "multiplier": "0.001"},
     "apify_compute_unit": {"unit": "compute_unit", "multiplier": "10"},
 }
+# Outbound autopilot
+OUTBOUND_AI_MODEL = env("OUTBOUND_AI_MODEL", default="claude-opus-5-5")
+OUTBOUND_APOLLO_CACHE_DAYS = env.int("OUTBOUND_APOLLO_CACHE_DAYS", default=90)
+# Hard cap on prospects one campaign processes per autopilot tick.
+OUTBOUND_MAX_LEADS_PER_TICK = env.int("OUTBOUND_MAX_LEADS_PER_TICK", default=25)
+# Low-balance alerts fire when the workspace balance drops under these credits.
+OUTBOUND_LOW_BALANCE_ALERT = env.int("OUTBOUND_LOW_BALANCE_ALERT", default=100)
 # When true: debit flat product rates for OCR / enrich / discovery, skip vendor
 # token/Apollo ledger rows for those features, and stop enforcing badge_scans
 # count quotas (credits are the spend meter).
@@ -294,14 +213,11 @@ INSTALLED_APPS = [
     'django_ratelimit',
     'apps.users.apps.UsersConfig',
     'apps.workspaces',
-    'apps.events',
     'apps.leads',
     'apps.integrations',
     'apps.onboarding',
     'apps.tags',
     'apps.attachments',
-    'apps.categories',
-    'apps.types',
     'apps.teams',
     'apps.roles',
     'apps.tasks',
@@ -309,20 +225,14 @@ INSTALLED_APPS = [
     'apps.emails',
     'apps.email_campaigns',
     'apps.linkedin_campaigns',
-    'apps.expenses',
-    'apps.forms',
     'apps.whatsapp',
-    'apps.landing_pages.apps.LandingPagesConfig',
     'channels',
     'apps.notifications',
     'apps.billing',
-    'apps.pre_event_signals',
     'apps.developers.apps.DevelopersConfig',
-    'apps.qr',
-    'apps.social_cards',
     'apps.platform.apps.PlatformConfig',
-    'apps.conversations',
     'apps.olai_lifecycle',
+    'apps.outbound',
 ]
 
 # Suppress django-ratelimit warnings when using non-shared cache
@@ -402,7 +312,6 @@ from celery.schedules import crontab
 
 # Celery Beat: periodic tasks (run: celery -A project beat -l info)
 WHATSAPP_MAX_SENDS_PER_TICK = env.int('WHATSAPP_MAX_SENDS_PER_TICK', default=500)
-WHATSAPP_EVENT_LOOKBACK_MINUTES = env.int('WHATSAPP_EVENT_LOOKBACK_MINUTES', default=11)
 
 CELERY_BEAT_SCHEDULE = {
     'send-daily-digest-emails': {
@@ -432,39 +341,6 @@ CELERY_BEAT_SCHEDULE = {
     'cleanup-expired-notifications': {
         'task': 'apps.notifications.tasks.cleanup_expired_notifications',
         'schedule': 86400,  # daily
-    },
-    'refresh-ai-discovered-events-weekly': {
-        'task': 'apps.events.tasks.refresh_all_workspaces_ai_events',
-        'schedule': 604800,  # 7 days
-    },
-    'cleanup-stale-discovered-events': {
-        'task': 'apps.events.tasks.cleanup_stale_discovered_events',
-        'schedule': 604800,  # 7 days
-        'kwargs': {'days': 30},
-    },
-    'mark-past-directory-events': {
-        'task': 'apps.events.tasks.mark_past_directory_events',
-        'schedule': crontab(hour=2, minute=15),
-    },
-    'reverify-published-directory-urls': {
-        'task': 'apps.platform.tasks.reverify_published_directory_urls',
-        'schedule': crontab(hour=3, minute=30, day_of_week='sunday'),
-    },
-    'directory-next-edition-needed': {
-        'task': 'apps.platform.tasks.emit_next_edition_needed',
-        'schedule': crontab(hour=4, minute=0, day_of_week='sunday'),
-    },
-    'expire-stale-ticket-orders': {
-        'task': 'apps.events.tasks.expire_stale_ticket_orders',
-        'schedule': 60,
-    },
-    'fail-stale-discovery-jobs': {
-        'task': 'apps.events.tasks.fail_stale_discovery_jobs',
-        'schedule': 60,
-    },
-    'pre-event-signal-scrape': {
-        'task': 'apps.pre_event_signals.tasks.schedule_all_active_scrapes',
-        'schedule': 21600,  # every 6 hours
     },
     'process-due-account-deletions': {
         'task': 'apps.users.tasks.process_due_account_deletions',
@@ -532,20 +408,6 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.leads.tasks.process_due_lead_follow_up_reminders',
         'schedule': 300,  # every 5 minutes: the 1-hour-before reminder goes out on time
     },
-    'check-whatsapp-pre-event-reminders': {
-        'task': 'apps.whatsapp.tasks.check_and_dispatch_pre_event_reminders',
-        'schedule': crontab(
-            minute=env.str('WHATSAPP_EVENT_CRON_MINUTE', default='*/5'),
-            hour=env.str('WHATSAPP_EVENT_CRON_HOUR', default='*'),
-        ),
-    },
-    'check-whatsapp-post-event-thankyou': {
-        'task': 'apps.whatsapp.tasks.check_and_dispatch_post_event_thankyou',
-        'schedule': crontab(
-            minute=env.str('WHATSAPP_EVENT_CRON_MINUTE', default='*/5'),
-            hour=env.str('WHATSAPP_EVENT_CRON_HOUR', default='*'),
-        ),
-    },
     'process-whatsapp-campaign-enrollments': {
         'task': 'apps.whatsapp.tasks.process_whatsapp_campaign_enrollments',
         'schedule': crontab(
@@ -557,6 +419,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.billing.tasks.ensure_all_plan_credit_grants',
         # Daily 01:00 UTC — top up / grant plan AI credits for the current period
         'schedule': crontab(hour=1, minute=0),
+    },
+    'outbound-autopilot-tick': {
+        'task': 'apps.outbound.tasks.run_active_autopilot_campaigns',
+        'schedule': 900,  # every 15 minutes
     },
     'olai-lifecycle-emails': {
         'task': 'apps.olai_lifecycle.tasks.process_lifecycle_emails',
@@ -612,7 +478,7 @@ SIMPLE_JWT = {
 
 # OpenAPI/Swagger
 SPECTACULAR_SETTINGS = {
-    'TITLE': 'Event Growth Platform API',
+    'TITLE': 'Pana Outbound API',
     'DESCRIPTION': 'Authentication & Onboarding API',
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
@@ -666,17 +532,6 @@ MICROSOFT_OAUTH_CLIENT_SECRET = env('MICROSOFT_OAUTH_CLIENT_SECRET', default='')
 # Use your Azure AD tenant ID for single-tenant apps, or 'common' for multi-tenant.
 MICROSOFT_OAUTH_TENANT_ID = env('MICROSOFT_OAUTH_TENANT_ID', default='common').strip()
 
-# Webflow CMS (platform event directory → marketing site)
-WEBFLOW_SITE_TOKEN = env('WEBFLOW_SITE_TOKEN', default='')
-WEBFLOW_EVENTS_COLLECTION_ID = env(
-    'WEBFLOW_EVENTS_COLLECTION_ID',
-    default='',
-)
-WEBFLOW_DEFAULT_LOCALE_ID = env(
-    'WEBFLOW_DEFAULT_LOCALE_ID',
-    default='',
-)
-
 # Calendly Integration Settings
 CALENDLY_CLIENT_ID = env('CALENDLY_CLIENT_ID', default='')
 CALENDLY_CLIENT_SECRET = env('CALENDLY_CLIENT_SECRET', default='')
@@ -707,13 +562,6 @@ CAL_WEBHOOK_SECRET = env('CAL_WEBHOOK_SECRET', default='').strip()
 
 # Apollo.io API
 APOLLO_API_KEY = env('APOLLO_API_KEY', default='')
-
-# Apify (pre-event social signal scraping) — https://apify.com/
-APIFY_API_TOKEN = env('APIFY_API_TOKEN', default='')
-APIFY_RUN_TIMEOUT = env.int('APIFY_RUN_TIMEOUT', default=600)
-APIFY_POLL_INTERVAL = env.int('APIFY_POLL_INTERVAL', default=5)
-# Optional JSON map to swap actors without deploy, e.g. {"linkedin_posts": "other/actor"}
-APIFY_ACTOR_OVERRIDES = env.json('APIFY_ACTOR_OVERRIDES', default={})
 
 # Email campaigns: UI gated by NEXT_PUBLIC_EMAIL_CAMPAIGNS_ENABLED.
 # Plan checks are off until EMAIL_CAMPAIGNS_ENFORCE_PLAN=true.
@@ -807,22 +655,6 @@ STRIPE_PRICE_LOOKUP_KEYS = env.list(
 )
 STRIPE_TRIAL_DAYS = env.int('STRIPE_TRIAL_DAYS', default=0)
 
-# Event ticketing (owned events). Organisers are paid directly: Stripe Connect
-# Express for most currencies, Razorpay Route for INR. Without keys, checkout
-# runs in test mode with an in-app payment page (no money moves).
-EVENT_TICKETS_PAYMENTS_MODE = env('EVENT_TICKETS_PAYMENTS_MODE', default='auto').strip().lower()  # auto|test|live
-STRIPE_CONNECT_WEBHOOK_SECRET = env('STRIPE_CONNECT_WEBHOOK_SECRET', default='').strip()
-# Platform-events endpoint for ticket checkout/refunds (same URL as Connect, its own signing secret).
-STRIPE_TICKETS_WEBHOOK_SECRET = env('STRIPE_TICKETS_WEBHOOK_SECRET', default='').strip()
-RAZORPAY_KEY_ID = env('RAZORPAY_KEY_ID', default='').strip()
-RAZORPAY_KEY_SECRET = env('RAZORPAY_KEY_SECRET', default='').strip()
-RAZORPAY_WEBHOOK_SECRET = env('RAZORPAY_WEBHOOK_SECRET', default='').strip()
-# Platform fee per paid ticket: percent of the ticket price plus a fixed amount in minor units.
-EVENT_TICKET_FEE_PERCENT = env.float('EVENT_TICKET_FEE_PERCENT', default=2.5)
-EVENT_TICKET_FEE_FIXED_MINOR = env.int('EVENT_TICKET_FEE_FIXED_MINOR', default=0)
-EVENT_TICKET_HOLD_MINUTES = env.int('EVENT_TICKET_HOLD_MINUTES', default=15)
-# RevenueCat mobile IAP webhooks — Authorization header value from RC dashboard
-REVENUECAT_WEBHOOK_AUTH = env('REVENUECAT_WEBHOOK_AUTH', default='').strip()
 # RevenueCat mobile IAP webhooks — Authorization header value configured in RC dashboard
 REVENUECAT_WEBHOOK_AUTH = env('REVENUECAT_WEBHOOK_AUTH', default='').strip()
 

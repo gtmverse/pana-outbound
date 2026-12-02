@@ -8,7 +8,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.lifecycle_choices import PANA_LIFECYCLE_DEMO_BOOKED
 from apps.leads.models import Lead, Person
 from apps.leads.models.workspace_contact import WorkspaceContact
@@ -17,7 +16,7 @@ from apps.workspaces.models import Workspace, WorkspaceMembership
 User = get_user_model()
 
 
-class DashboardKpisEventlessLeadsTests(TestCase):
+class DashboardKpisTests(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.user = User.objects.create_user(
@@ -30,13 +29,6 @@ class DashboardKpisEventlessLeadsTests(TestCase):
             user=self.user,
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-            start_date="2026-06-01",
-            end_date="2026-06-02",
-        )
         self.person = Person.objects.create(
             primary_email="eventless@example.com",
             full_name="Eventless Lead",
@@ -44,7 +36,6 @@ class DashboardKpisEventlessLeadsTests(TestCase):
         self.captured_at = timezone.now()
         Lead.objects.create(
             workspace=self.workspace,
-            event=None,
             person=self.person,
             source="manual",
             first_name="Eventless",
@@ -62,7 +53,7 @@ class DashboardKpisEventlessLeadsTests(TestCase):
         )
         self.client.force_authenticate(user=self.user)
 
-    def test_kpis_include_leads_without_event(self):
+    def test_kpis_count_workspace_leads(self):
         today = timezone.localdate()
         start = (today - timedelta(days=29)).isoformat()
         end = today.isoformat()

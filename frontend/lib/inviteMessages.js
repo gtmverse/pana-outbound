@@ -105,7 +105,7 @@ export function resolveInviteErrorCopy(opts = {}) {
   ) {
     primaryAction = {
       label: "Open workspace",
-      href: `/events/${opts.workspaceId}/dashboard`,
+      href: `/w/${opts.workspaceId}/home`,
     };
   }
 

@@ -94,7 +94,7 @@ const MODULE_REPORT_TAB_CONFIGS: ModuleReportTabConfig[] = [
   {
     ariaLabel: "Demo bookings",
     suppressTitle: true,
-    pathname: "/events/[workspaceId]/demo-bookings",
+    pathname: "/w/[workspaceId]/demo-bookings",
     tabs: [
       { id: "list", label: "Bookings", icon: HiOutlineCalendarDays },
       {
@@ -108,7 +108,7 @@ const MODULE_REPORT_TAB_CONFIGS: ModuleReportTabConfig[] = [
   {
     ariaLabel: "Contacts",
     suppressTitle: true,
-    pathname: "/events/[workspaceId]/leads",
+    pathname: "/w/[workspaceId]/leads",
     tabs: [
       { id: "list", label: "Contacts", icon: HiOutlineUsers },
       {
@@ -128,7 +128,7 @@ const MODULE_REPORT_TAB_CONFIGS: ModuleReportTabConfig[] = [
   {
     ariaLabel: "Expenses",
     suppressTitle: true,
-    pathname: "/events/[workspaceId]/expenses",
+    pathname: "/w/[workspaceId]/expenses",
     tabs: [
       { id: "list", label: "Expenses", icon: HiOutlineBanknotes },
       { id: "budgets", label: "Budgets", icon: HiOutlineRectangleStack, path: "/expenses/budgets" },
@@ -143,7 +143,7 @@ const MODULE_REPORT_TAB_CONFIGS: ModuleReportTabConfig[] = [
   {
     ariaLabel: "Budgets",
     suppressTitle: true,
-    pathname: "/events/[workspaceId]/expenses/budgets",
+    pathname: "/w/[workspaceId]/expenses/budgets",
     tabs: [
       { id: "expenses", label: "Expenses", icon: HiOutlineBanknotes, path: "/expenses" },
       { id: "list", label: "Budgets", icon: HiOutlineRectangleStack },
@@ -228,8 +228,8 @@ function ModuleReportTabLink({
     const config = getModuleReportTabConfig(router.pathname);
     if (!config) return;
     const forceFullNavModules = new Set([
-      "/events/[workspaceId]/demo-bookings",
-      "/events/[workspaceId]/expenses/budgets",
+      "/w/[workspaceId]/demo-bookings",
+      "/w/[workspaceId]/expenses/budgets",
     ]);
     if (!forceFullNavModules.has(config.pathname)) return;
     if (

@@ -1,4 +1,3 @@
-# event-management/backend/apps/users/api/plan_segment.py
 """Allow syncing plan_segment during incomplete onboarding (e.g. Google + ?plan=team)."""
 
 from rest_framework import status

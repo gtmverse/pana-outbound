@@ -611,11 +611,10 @@ def _follow_up_timezone(lead):
     wall clock has to be anchored to a real zone before it is sent, or 9:00 AM
     reads as 2:30 PM to someone in IST.
 
-    The event's own timezone decides it. "UTC" there is the model default and
-    indistinguishable from never having been set, so it defers to
-    PANA_DEFAULT_TIMEZONE, and only a workspace that set neither stays on UTC.
+    The lead's own follow_up_timezone decides it. Blank or "UTC" defers to
+    PANA_DEFAULT_TIMEZONE, and only a lead with neither stays on UTC.
     """
-    name = (getattr(getattr(lead, "event", None), "timezone", None) or "").strip()
+    name = (getattr(lead, "follow_up_timezone", None) or "").strip()
     if not name or name.upper() == "UTC":
         name = str(getattr(settings, "PANA_DEFAULT_TIMEZONE", "") or "").strip()
     if not name:
@@ -659,16 +658,12 @@ def pana_lead_url_for(lead) -> str:
     lead_ref = getattr(lead, "slug", None) or getattr(lead, "id", None)
     if not base or not workspace_id or not lead_ref:
         return ""
-    return f"{base}/events/{workspace_id}/leads/{lead_ref}"
+    return f"{base}/w/{workspace_id}/leads/{lead_ref}"
 
 
 def event_name_for(lead) -> str:
-    """Name of the event this lead is mapped to."""
-    event = getattr(lead, "event", None)
-    name = (getattr(event, "name", None) or "").strip()
-    if not name:
-        name = (getattr(lead, "event_name", None) or "").strip()
-    return name
+    """The event name stored on the lead (sent to the Attio "Event Name" attribute)."""
+    return (getattr(lead, "event_name", None) or "").strip()
 
 
 def custom_values_for_lead(lead, slug_map: dict, available_slugs=None) -> dict:

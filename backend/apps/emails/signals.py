@@ -13,6 +13,10 @@ from apps.emails.services.trigger_service import (
 )
 
 
+#: Lead sources that are cold prospects, not inbound contacts.
+OUTBOUND_SOURCED = ('apollo', 'autopilot')
+
+
 @receiver(post_save, sender=Lead)
 def handle_lead_save(sender, instance, created, **kwargs):
     """
@@ -28,24 +32,11 @@ def handle_lead_save(sender, instance, created, **kwargs):
     
     # Handle new lead creation (only if NOT from demo_booking source)
     if created and instance.source != 'demo_booking':
-        # Prospects found before the event never asked to hear from us.
-        skip_customer_email = (
-            instance.source in ('pre_event_signal', 'nearby_icp')
-            or (instance.source == 'form' and bool(instance.event_id))
-        )
-        if not skip_customer_email:
+        # Prospects sourced for outbound (Apollo / autopilot) never asked to hear
+        # from us; their first touch is the campaign sequence, not a welcome email.
+        if instance.source not in OUTBOUND_SOURCED:
             print(f"[INFO] Lead created via {instance.source}: {instance.email}, triggering emails...")
             on_lead_created(instance, workspace)
-        elif instance.source == 'form' and instance.event_id:
-            print(
-                f"[INFO] Lead created via form registration for event "
-                f"{instance.event_id}; event_registration email handles attendee."
-            )
-        elif instance.source in ('pre_event_signal', 'nearby_icp'):
-            print(
-                f"[INFO] Lead created via {instance.source} for event "
-                f"{instance.event_id}; skipping external lead_created."
-            )
         # Also notify the internal team (admins + owner + capturer + assignee + CC list).
         # Isolated so a failure here doesn't block the customer-facing email above.
         try:

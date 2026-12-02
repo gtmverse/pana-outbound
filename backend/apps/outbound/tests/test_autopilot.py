@@ -1,0 +1,287 @@
+"""Autopilot engine, credits and API tests. Apollo and Claude are mocked."""
+
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from apps.billing.models import WorkspaceCreditBalance
+from apps.email_campaigns.models import (
+    EmailSequence,
+    MailboxConnection,
+    SequenceEnrollment,
+    SequenceStatus,
+    SequenceStep,
+    SequenceTriggerType,
+)
+from apps.leads.models import Lead
+from apps.outbound.models import (
+    Account,
+    ApolloPersonCache,
+    AutopilotCampaign,
+    CampaignLead,
+    CreditReservation,
+    ICP,
+)
+from apps.outbound.services import autopilot, credits
+from apps.outbound.services.ai import ApolloFilters, Exclusions, ICPDraft, Persona
+from apps.workspaces.models import Workspace, WorkspaceMembership
+
+User = get_user_model()
+
+
+def search_row(i, domain="acme.io"):
+    return {
+        "id": f"ap{i}",
+        "first_name": f"Pat{i}",
+        "title": "Head of Sales",
+        "organization": {"name": f"Acme {i}", "primary_domain": domain},
+    }
+
+
+def full_person(apollo_id, *, email_status="verified"):
+    i = apollo_id.removeprefix("ap")
+    return {
+        "id": apollo_id,
+        "first_name": f"Pat{i}",
+        "last_name": "Lee",
+        "name": f"Pat{i} Lee",
+        "title": "Head of Sales",
+        "email": f"pat{i}@acme{i}.io",
+        "email_status": email_status,
+        "city": "Austin",
+        "country": "United States",
+        "organization": {
+            "id": f"org{i}",
+            "name": f"Acme {i}",
+            "primary_domain": f"acme{i}.io",
+            "industry": "Computer Software",
+            "estimated_num_employees": 120,
+        },
+    }
+
+
+@override_settings(PRODUCT_CREDITS_PRIMARY=True, OUTBOUND_MAX_LEADS_PER_TICK=25)
+class AutopilotTestBase(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="owner@test.com", password="secret123")
+        self.workspace = Workspace.objects.create(name="WS", slug="ws-outbound")
+        WorkspaceMembership.objects.create(workspace=self.workspace, user=self.user, role="admin", is_active=True)
+        self.set_balance("100")
+        self.mailbox = MailboxConnection.objects.create(
+            workspace=self.workspace,
+            provider="gmail",
+            email_address="sender@seller.com",
+            status="connected",
+            daily_send_limit=30,
+        )
+        self.icp = ICP.objects.create(
+            workspace=self.workspace,
+            name="Sales leaders",
+            filters={"person_titles": ["Head of Sales"]},
+            exclusions={"domains": ["seller.com"]},
+        )
+        self.sequence = EmailSequence.objects.create(
+            workspace=self.workspace,
+            name="Autopilot seq",
+            status=SequenceStatus.DRAFT,
+            trigger_type=SequenceTriggerType.MANUAL_ENROLLMENT,
+            require_consent=False,
+            sender_connection=self.mailbox,
+        )
+        for order in (1, 2, 3):
+            SequenceStep.objects.create(
+                sequence=self.sequence, step_order=order, delay_days=0 if order == 1 else 3,
+                subject="hi", body_html="<p>{personalized_line}</p>",
+            )
+        self.campaign = AutopilotCampaign.objects.create(
+            workspace=self.workspace,
+            name="Camp",
+            icp=self.icp,
+            status=AutopilotCampaign.Status.ACTIVE,
+            mode=AutopilotCampaign.Mode.AUTOPILOT,
+            email_sequence=self.sequence,
+            created_by=self.user,
+        )
+        self.campaign.mailboxes.add(self.mailbox)
+
+    def set_balance(self, value):
+        WorkspaceCreditBalance.objects.update_or_create(
+            workspace=self.workspace, defaults={"balance": Decimal(value)}
+        )
+
+    def run_tick(self, rows, *, unlock=None):
+        unlock = unlock or (lambda apollo_id, workspace_id=None: full_person(apollo_id))
+        pages = [rows, []]
+
+        def fake_page(icp, per_page=25):
+            people = pages.pop(0) if pages else []
+            if not people:
+                icp.is_exhausted = True
+                icp.save(update_fields=["is_exhausted"])
+            return people
+
+        with patch("apps.outbound.services.apollo_sourcing.fetch_next_page", side_effect=fake_page), \
+                patch("apps.outbound.services.apollo_sourcing.unlock_person", side_effect=unlock), \
+                patch("apps.outbound.services.ai.write_opener", return_value="Saw Acme is hiring SDRs."):
+            return autopilot.run_campaign(self.campaign)
+
+
+class CapacityTests(AutopilotTestBase):
+    def test_capacity_leaves_room_for_follow_ups(self):
+        # 30 sends/day across 3 steps -> 10 new prospects/day.
+        self.assertEqual(autopilot.daily_new_lead_capacity(self.campaign), 10)
+
+    def test_quota_limited_by_credits(self):
+        cpl = credits.cost_per_lead()
+        self.set_balance(str(cpl * 3))
+        quota, _ = autopilot.remaining_quota(self.campaign)
+        self.assertEqual(quota, 3)
+
+    def test_quota_limited_by_total_budget(self):
+        self.campaign.max_total_credits = credits.cost_per_lead() * 2
+        self.campaign.save()
+        quota, _ = autopilot.remaining_quota(self.campaign)
+        self.assertEqual(quota, 2)
+
+
+class TickTests(AutopilotTestBase):
+    def test_tick_unlocks_personalizes_and_enrolls(self):
+        result = self.run_tick([search_row(1), search_row(2)])
+        self.assertEqual(result.enrolled, 2)
+        self.assertEqual(SequenceEnrollment.objects.filter(sequence=self.sequence).count(), 2)
+        lead = Lead.objects.get(apollo_person_id="ap1")
+        self.assertEqual(lead.source, "autopilot")
+        self.assertEqual(lead.email_status, "valid")
+        self.assertEqual(lead.raw_payload["outbound"]["opener"], "Saw Acme is hiring SDRs.")
+        self.assertEqual(Account.objects.get(domain="acme1.io").contacts.count(), 1)
+        self.sequence.refresh_from_db()
+        self.assertEqual(self.sequence.status, SequenceStatus.ACTIVE)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.credits_spent, credits.cost_per_lead() * 2)
+        self.assertFalse(CreditReservation.objects.filter(status="reserved").exists())
+
+    def test_excluded_domain_is_skipped_without_cost(self):
+        result = self.run_tick([search_row(1, domain="seller.com")])
+        self.assertEqual(result.skipped, 1)
+        self.assertEqual(CampaignLead.objects.get(apollo_person_id="ap1").stage, "skipped")
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.credits_spent, 0)
+
+    def test_unverified_email_is_skipped_after_unlock(self):
+        result = self.run_tick(
+            [search_row(1)],
+            unlock=lambda apollo_id, workspace_id=None: full_person(apollo_id, email_status="guessed"),
+        )
+        self.assertEqual(result.enrolled, 0)
+        cl = CampaignLead.objects.get(apollo_person_id="ap1")
+        self.assertEqual(cl.stage, "skipped")
+        self.assertEqual(cl.credits_spent, credits.action_cost(credits.ACTION_PROSPECT_UNLOCK))
+
+    def test_known_person_is_not_unlocked_again(self):
+        self.run_tick([search_row(1)])
+        other = AutopilotCampaign.objects.create(
+            workspace=self.workspace, name="Other", icp=self.icp,
+            status=AutopilotCampaign.Status.ACTIVE, mode=AutopilotCampaign.Mode.AUTOPILOT,
+        )
+        self.icp.is_exhausted = False
+        self.icp.save()
+        unlock_calls = []
+        self.campaign = other
+        other.mailboxes.add(self.mailbox)
+        self.run_tick([search_row(1)], unlock=lambda a, workspace_id=None: unlock_calls.append(a))
+        self.assertEqual(unlock_calls, [])
+        self.assertEqual(CampaignLead.objects.get(campaign=other).stage, "skipped")
+
+    def test_pauses_when_credits_run_out(self):
+        self.set_balance("0")
+        result = self.run_tick([search_row(1)])
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, AutopilotCampaign.Status.PAUSED)
+        self.assertEqual(self.campaign.pause_reason, autopilot.PAUSE_OUT_OF_CREDITS)
+        self.assertEqual(result.enrolled, 0)
+
+    def test_review_first_holds_drafted_leads_until_approved(self):
+        self.campaign.mode = AutopilotCampaign.Mode.REVIEW_FIRST
+        self.campaign.review_batch_size = 2
+        self.campaign.save()
+        self.run_tick([search_row(1), search_row(2), search_row(3)])
+        self.assertEqual(CampaignLead.objects.filter(stage="drafted").count(), 2)
+        self.assertFalse(SequenceEnrollment.objects.exists())
+        enrolled = autopilot.approve_review(self.campaign)
+        self.assertEqual(enrolled, 2)
+        self.assertEqual(CampaignLead.objects.filter(stage="enrolled").count(), 2)
+
+    def test_no_healthy_mailbox_pauses(self):
+        self.mailbox.status = "expired"
+        self.mailbox.save()
+        self.run_tick([search_row(1)])
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.pause_reason, autopilot.PAUSE_NO_MAILBOX)
+
+
+class ReservationTests(AutopilotTestBase):
+    def test_open_reservations_reduce_available_credits(self):
+        self.set_balance("5")
+        cost = credits.action_cost(credits.ACTION_PROSPECT_UNLOCK)
+        credits.reserve(self.workspace.id, credits.ACTION_PROSPECT_UNLOCK)
+        self.assertEqual(credits.available_credits(self.workspace.id), Decimal("5") - cost)
+
+    def test_reserve_refuses_when_short(self):
+        self.set_balance("0")
+        with self.assertRaises(credits.InsufficientCredits):
+            credits.reserve(self.workspace.id, credits.ACTION_PROSPECT_UNLOCK)
+
+
+class ApolloCacheTests(TestCase):
+    def test_cached_person_is_not_fetched_again(self):
+        from apps.outbound.services import apollo_sourcing
+
+        ApolloPersonCache.objects.create(apollo_id="ap9", data={"id": "ap9", "email": "x@y.io"})
+        with patch("apps.integrations.services.apollo_service.ApolloService.match_person_params") as match:
+            person = apollo_sourcing.unlock_person("ap9")
+        match.assert_not_called()
+        self.assertEqual(person["email"], "x@y.io")
+
+
+class ApiTests(AutopilotTestBase):
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.base = f"/api/v1/{self.workspace.id}/outbound"
+
+    def test_icp_crud_and_from_text(self):
+        resp = self.client.post(f"{self.base}/icps/", {
+            "name": "CFOs", "filters": {"person_titles": ["CFO", " CFO "], "junk": ["x"]},
+        }, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(resp.json()["filters"], {"person_titles": ["CFO"]})
+        draft = ICPDraft(
+            name="Fintech VPs", description="d", filters=ApolloFilters(person_titles=["VP Sales"]),
+            persona=Persona(pains=["p"], angle="a"), exclusions=Exclusions(),
+        )
+        with patch("apps.outbound.services.ai.icp_from_text", return_value=draft):
+            resp = self.client.post(f"{self.base}/icps/from-text/", {"text": "VPs at fintechs"}, format="json")
+        self.assertEqual(resp.json()["filters"]["person_titles"], ["VP Sales"])
+
+    def test_campaign_list_detail_and_pause(self):
+        resp = self.client.get(f"{self.base}/campaigns/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()[0]["stats"]["sourced"], 0)
+        resp = self.client.post(f"{self.base}/campaigns/{self.campaign.id}/pause/")
+        self.assertEqual(resp.json()["status"], "paused")
+        resp = self.client.get(f"{self.base}/campaigns/{self.campaign.id}/estimate/")
+        self.assertEqual(resp.json()["daily_capacity"], 10)
+
+    def test_other_workspace_cannot_read_campaign(self):
+        stranger = User.objects.create_user(email="x@test.com", password="secret123")
+        self.client.force_authenticate(stranger)
+        resp = self.client.get(f"{self.base}/campaigns/{self.campaign.id}/")
+        self.assertIn(resp.status_code, (403, 404))
+
+    def test_analyze_rejects_private_targets(self):
+        resp = self.client.post(f"{self.base}/company-profile/analyze/", {"website_url": "http://127.0.0.1"}, format="json")
+        self.assertEqual(resp.status_code, 400)

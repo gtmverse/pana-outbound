@@ -17,8 +17,8 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   EventMetricGrid,
   EventMetricTile,
-} from "@/components/events/event-tab-ui";
-import { DEMO_BOOKING_DETAIL_SECTION, demoBookingLinkedEventName } from "@/lib/demo-booking-detail-ui";
+} from "@/components/shared/record/record-tab-ui";
+import { DEMO_BOOKING_DETAIL_SECTION } from "@/lib/demo-booking-detail-ui";
 import { getDemoModeLabel } from "@/lib/demo-meeting-modes";
 import { workspacePath } from "@/lib/workspacePath";
 import apiClient from "@/lib/apiClient";
@@ -305,11 +305,6 @@ export default function DemoBookingDetailOverview({
       </div>
 
       <OverviewCard title="Booking details">
-        <InfoRow
-          icon={HiOutlineTag}
-          label="Event"
-          value={demoBookingLinkedEventName(booking)}
-        />
         <InfoRow
           icon={HiOutlineLink}
           label="Meeting link"

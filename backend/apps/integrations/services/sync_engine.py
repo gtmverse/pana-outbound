@@ -38,93 +38,55 @@ def _sync_calendly(connection: Connection, user, body: dict) -> dict:
     }
 
 
-def _sync_zoho_crm(connection: Connection, user, body: dict) -> dict:
-    from apps.events.models import Event
-    from apps.integrations.services import zohocrmservice
-
-    event_id = (body.get('event_id') or '').strip()
-    if not event_id:
-        raise ValueError('event_id is required')
-
-    event = Event.objects.filter(id=event_id, workspace_id=connection.workspace_id).first()
-    if not event:
-        raise ValueError('Event not found')
-
+def _limit_from_body(body: dict):
     limit = body.get('limit')
     try:
-        limit_val = int(limit) if limit is not None else None
+        return int(limit) if limit is not None else None
     except (ValueError, TypeError):
-        limit_val = None
+        return None
 
-    use_for_auto_sync = bool(body.get('use_for_auto_sync'))
+
+def _sync_zoho_crm(connection: Connection, user, body: dict) -> dict:
+    from apps.integrations.services import zohocrmservice
+    from apps.integrations.services.credential_resolver import enable_zoho_crm_auto_sync
 
     result = zohocrmservice.sync_contacts_to_leads(
         workspace_id=str(connection.workspace_id),
-        event_id=str(event.id),
         user=user,
-        limit=limit_val,
+        limit=_limit_from_body(body),
     )
-
-    if use_for_auto_sync:
-        from apps.integrations.services.credential_resolver import set_zoho_crm_default_sync_event
-        set_zoho_crm_default_sync_event(connection, event)
-
+    if body.get('use_for_auto_sync'):
+        enable_zoho_crm_auto_sync(connection)
     return result
 
 
 def _sync_attio(connection: Connection, user, body: dict) -> dict:
-    from apps.events.models import Event
     from apps.integrations.services import attio_service
-    from apps.integrations.services.credential_resolver import set_attio_default_sync_event
+    from apps.integrations.services.credential_resolver import enable_attio_auto_sync
 
-    event_id = (body.get('event_id') or '').strip()
-    if not event_id:
-        raise ValueError('event_id is required')
-
-    event = Event.objects.filter(id=event_id, workspace_id=connection.workspace_id).first()
-    if not event:
-        raise ValueError('Event not found')
-
-    use_for_auto_sync = bool(body.get('use_for_auto_sync'))
-    limit = body.get('limit')
     result = attio_service.sync_contacts_to_leads(
         workspace_id=str(connection.workspace_id),
-        event_id=str(event.id),
         user=user,
-        limit_param=limit,
+        limit_param=body.get('limit'),
     )
-
-    if use_for_auto_sync:
-        set_attio_default_sync_event(connection, event)
-
+    if body.get('use_for_auto_sync'):
+        enable_attio_auto_sync(connection)
     return result
 
 
 def _sync_microsoft_dynamics_365(connection: Connection, user, body: dict) -> dict:
-    from apps.events.models import Event
     from apps.integrations.services import microsoft_dynamics_365_service
-    from apps.integrations.services.credential_resolver import set_microsoft_dynamics_365_default_sync_event
-
-    event_id = (body.get('event_id') or '').strip()
-    if not event_id:
-        raise ValueError('event_id is required')
-
-    event = Event.objects.filter(id=event_id, workspace_id=connection.workspace_id).first()
-    if not event:
-        raise ValueError('Event not found')
-
-    use_for_auto_sync = bool(body.get('use_for_auto_sync'))
-    limit = body.get('limit')
-    result = microsoft_dynamics_365_service.sync_contacts_to_leads(
-        workspace_id=str(connection.workspace_id),
-        event_id=str(event.id),
-        user=user,
-        limit_param=limit,
+    from apps.integrations.services.credential_resolver import (
+        enable_microsoft_dynamics_365_auto_sync,
     )
 
-    if use_for_auto_sync:
-        set_microsoft_dynamics_365_default_sync_event(connection, event)
-
+    result = microsoft_dynamics_365_service.sync_contacts_to_leads(
+        workspace_id=str(connection.workspace_id),
+        user=user,
+        limit_param=body.get('limit'),
+    )
+    if body.get('use_for_auto_sync'):
+        enable_microsoft_dynamics_365_auto_sync(connection)
     return result
 
 

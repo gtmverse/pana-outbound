@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.billing.catalog import catalog_by_lookup_key
-from apps.billing.entitlements import PlanGateError, get_workspace_entitlements
+from apps.billing.entitlements import get_workspace_entitlements
 from apps.billing.entitlements.catalog import (
     PLAN_CATALOG,
     is_olai_plan,
@@ -23,12 +23,8 @@ from apps.billing.entitlements.olai import (
     olai_feature_allowed,
     olai_provider_gate_error,
 )
-from apps.billing.entitlements.usage import (
-    count_card_scans,
-    count_trial_badge_scans,
-    effective_contacts_limit,
-)
-from apps.billing.models import CreditLedgerEntry, PlanUsageEvent
+from apps.billing.entitlements.usage import effective_contacts_limit
+from apps.billing.models import CreditLedgerEntry
 from apps.billing.services.credits.grants import (
     ensure_period_credit_grant,
     period_key_for_workspace,
@@ -38,20 +34,10 @@ from apps.billing.services.credits.grants import (
 from apps.billing.services.credits.ledger import POOL_PURCHASED, record_usage
 from apps.billing.services.credits.queries import get_workspace_credit_balance
 from apps.billing.services.revenuecat_service import resolve_product
-from apps.billing.services.scans import (
-    authorize_ocr_scan,
-    precheck_ocr_scan,
-    settle_ocr_scan,
-    should_auto_enrich_scan,
-)
 from apps.billing.services.stripe_service import checkout_trial_days
 from apps.workspaces.models import Workspace
 
 User = get_user_model()
-
-CARD = {'card_type': 'business_card'}
-BADGE = {'card_type': 'event_badge'}
-
 
 def _olai_workspace(owner, tier='free', **extra):
     return Workspace.objects.create(
@@ -230,109 +216,6 @@ class OlaiLimitsTests(TestCase):
 
 
 @override_settings(PRODUCT_CREDITS_PRIMARY=True, PLAN_ENFORCEMENT_MODE='off')
-class OlaiScanTests(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(email='olai-scans@test.com', password='x')
-
-    def test_free_card_quota_then_blocked(self):
-        ws = _olai_workspace(self.user, 'free', created_at=timezone.now())
-        for i in range(10):
-            precheck_ocr_scan(ws)
-            settle_ocr_scan(workspace=ws, extracted=CARD, reference_type='t', reference_id=i)
-        self.assertEqual(count_card_scans(ws), 10)
-        with self.assertRaises(PlanGateError) as ctx:
-            precheck_ocr_scan(ws)
-        self.assertEqual(ctx.exception.code, 'quota_exceeded')
-        self.assertEqual(ctx.exception.limit_key, 'card_scans_month')
-
-    def test_card_scans_cost_no_credits_and_count_once(self):
-        ws = _olai_workspace(self.user, 'individual_solo', subscription_status='active')
-        _add_credits(ws, 10)
-        settle_ocr_scan(workspace=ws, extracted=CARD, reference_type='t', reference_id='a')
-        settle_ocr_scan(workspace=ws, extracted=CARD, reference_type='t', reference_id='a')
-        self.assertEqual(count_card_scans(ws), 1)
-        self.assertEqual(_balance(ws), Decimal('10'))
-
-    def test_free_one_badge_scan_uses_one_time_credits(self):
-        ws = _olai_workspace(self.user, 'free', created_at=timezone.now())
-        ensure_period_credit_grant(ws)
-        self.assertTrue(should_auto_enrich_scan(ws, BADGE))
-        self.assertFalse(should_auto_enrich_scan(ws, CARD))
-        settle_ocr_scan(workspace=ws, extracted=BADGE, reference_type='t', reference_id='fb1')
-        # Badge costs 2 of the 20 one-time credits; re-settling is idempotent.
-        settle_ocr_scan(workspace=ws, extracted=BADGE, reference_type='t', reference_id='fb1')
-        self.assertEqual(_balance(ws), Decimal('18'))
-        self.assertEqual(count_trial_badge_scans(ws), 1)
-        self.assertEqual(count_card_scans(ws), 0)
-        with self.assertRaises(PlanGateError) as ctx:
-            authorize_ocr_scan(ws, BADGE)
-        self.assertEqual(ctx.exception.code, 'quota_exceeded')
-        self.assertEqual(ctx.exception.limit_key, 'badge_scans_lifetime')
-
-    def test_free_badge_needs_credits(self):
-        ws = _olai_workspace(self.user, 'free')
-        with self.assertRaises(PlanGateError) as ctx:
-            authorize_ocr_scan(ws, BADGE)
-        self.assertEqual(ctx.exception.code, 'insufficient_credits')
-
-    def test_free_precheck_blocks_when_cards_and_badge_trial_used(self):
-        ws = _olai_workspace(self.user, 'free', created_at=timezone.now())
-        ensure_period_credit_grant(ws)
-        for i in range(10):
-            PlanUsageEvent.objects.create(
-                workspace=ws, key=PlanUsageEvent.KEY_CARD_SCAN, reference=f'r{i}'
-            )
-        precheck_ocr_scan(ws)  # the trial badge scan is still possible
-        settle_ocr_scan(workspace=ws, extracted=BADGE, reference_type='t', reference_id='fb2')
-        with self.assertRaises(PlanGateError):
-            precheck_ocr_scan(ws)
-
-    def test_paid_badge_scans_do_not_auto_enrich(self):
-        ws = _olai_workspace(self.user, 'individual_solo', subscription_status='active')
-        self.assertFalse(should_auto_enrich_scan(ws, BADGE))
-
-    def test_badge_uses_two_credits_on_starter(self):
-        ws = _olai_workspace(self.user, 'individual_solo', subscription_status='active')
-        with self.assertRaises(PlanGateError) as ctx:
-            authorize_ocr_scan(ws, BADGE)
-        self.assertEqual(ctx.exception.code, 'insufficient_credits')
-        _add_credits(ws, 5)
-        settle_ocr_scan(workspace=ws, extracted=BADGE, reference_type='t', reference_id='b1')
-        self.assertEqual(_balance(ws), Decimal('3'))
-        self.assertEqual(count_card_scans(ws), 0)
-
-    def test_enterprise_badges_are_free(self):
-        ws = _olai_workspace(self.user, 'olai_enterprise', subscription_status='active')
-        settle_ocr_scan(workspace=ws, extracted=BADGE, reference_type='t', reference_id='e1')
-        self.assertEqual(_balance(ws), Decimal('0'))
-
-    def test_precheck_allows_badge_when_card_quota_used_but_credits_left(self):
-        ws = _olai_workspace(self.user, 'individual_solo', subscription_status='active')
-        for i in range(100):
-            PlanUsageEvent.objects.create(
-                workspace=ws, key=PlanUsageEvent.KEY_CARD_SCAN, reference=f'r{i}'
-            )
-        with self.assertRaises(PlanGateError):
-            precheck_ocr_scan(ws)
-        _add_credits(ws, 2)
-        precheck_ocr_scan(ws)  # a badge scan is still possible
-        with self.assertRaises(PlanGateError):
-            authorize_ocr_scan(ws, CARD)
-
-    def test_pana_events_keeps_credit_charging(self):
-        ws = Workspace.objects.create(
-            name='Events scans',
-            owner=self.user,
-            plan_tier='team_business',
-            plan_segment='team',
-            metadata={'plan_segment': 'team'},
-            subscription_status='active',
-        )
-        _add_credits(ws, 5)
-        settle_ocr_scan(workspace=ws, extracted=CARD, reference_type='t', reference_id='x')
-        self.assertEqual(_balance(ws), Decimal('4'))
-        self.assertEqual(count_card_scans(ws), 0)
-
 
 class OlaiOneTimeCreditTests(TestCase):
     def setUp(self):

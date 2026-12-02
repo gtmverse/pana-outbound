@@ -165,7 +165,7 @@ export default function WorkspaceRouteGuard({ children }: { children: ReactNode 
         return;
       }
       if (planSegment === "team" && isIndividualOnlyWorkspacePath(suffix)) {
-        router.replace(workspacePath(paramStr, "/dashboard"));
+        router.replace(workspacePath(paramStr, "/home"));
         return;
       }
       return;

@@ -23,8 +23,6 @@ import {
   type CrmSyncPreview,
 } from "@/lib/integrations";
 
-type WorkspaceEvent = { id: string; name: string };
-
 type ContactItem = {
   id: string;
   first_name?: string;
@@ -41,7 +39,6 @@ type CrmSyncDialogProps = {
   onOpenChange: (open: boolean) => void;
   connectionId: string;
   providerLabel: string;
-  workspaceEvents: WorkspaceEvent[];
   onSuccess?: () => void;
   showAutoSyncOption?: boolean;
   autoSyncEnabled?: boolean;
@@ -80,13 +77,11 @@ export function CrmSyncDialog({
   onOpenChange,
   connectionId,
   providerLabel,
-  workspaceEvents,
   onSuccess,
   showAutoSyncOption = false,
   autoSyncEnabled = false,
   onAutoSyncChange,
 }: CrmSyncDialogProps) {
-  const [eventId, setEventId] = useState("");
   const [syncMode, setSyncMode] = useState<"only_unsynced" | "incremental" | "full">("only_unsynced");
   const [limitOption, setLimitOption] = useState<SyncLimitOption>("all");
   const [customLimit, setCustomLimit] = useState("");
@@ -135,7 +130,6 @@ export function CrmSyncDialog({
 
   useEffect(() => {
     if (!open) {
-      setEventId("");
       setSyncMode("only_unsynced");
       setLimitOption("all");
       setCustomLimit("");
@@ -193,7 +187,6 @@ export function CrmSyncDialog({
   };
 
   const handleSync = async () => {
-    if (!eventId && providerLabel !== "HubSpot") return;
     setSyncing(true);
     setProgressLabel("Starting sync…");
     try {
@@ -207,7 +200,6 @@ export function CrmSyncDialog({
       const result = await runCrmContactSync(
         connectionId,
         {
-          event_id: eventId || undefined,
           selected_ids:
             selectedIdsArray.length > 0 ? selectedIdsArray : undefined,
           total_target:
@@ -269,7 +261,7 @@ export function CrmSyncDialog({
             Sync {providerLabel} data
           </DialogTitle>
           <DialogDescription className="text-sm text-gray-500" {...({} as any)}>
-            Choose an event, set sync options, or select specific contacts.
+            Set sync options, or select specific contacts.
           </DialogDescription>
         </DialogHeader>
 
@@ -284,30 +276,6 @@ export function CrmSyncDialog({
               </span>
             </div>
           ) : null}
-
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="crm-sync-event"
-              className="text-[13px] font-medium text-gray-700"
-            >
-              Event {providerLabel === "HubSpot" && <span className="text-gray-400 font-normal">(Optional)</span>}
-            </Label>
-            <select
-              id="crm-sync-event"
-              className={fieldClass}
-              value={eventId}
-              onChange={(e) => setEventId(e.target.value)}
-            >
-              <option value="">
-                {providerLabel === "HubSpot" ? "Choose an event (Optional)" : "Choose an event"}
-              </option>
-              {workspaceEvents.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.name}
-                </option>
-              ))}
-            </select>
-          </div>
 
           <div>
             <Label className="font-semibold text-gray-800 text-[13px]">Sync Mode (Duplicate Handling)</Label>
@@ -576,7 +544,7 @@ export function CrmSyncDialog({
                 }
                 className="mt-0.5"
               />
-              Use this event for automatic sync every 30 minutes
+              Run this sync automatically every 30 minutes
             </label>
           ) : null}
 
@@ -607,7 +575,7 @@ export function CrmSyncDialog({
             <Button
               size="sm"
               onClick={handleSync}
-              disabled={(!eventId && providerLabel !== "HubSpot") || syncing || (!syncContacts && !syncMeetings && !syncDeals)}
+              disabled={syncing || (!syncContacts && !syncMeetings && !syncDeals)}
               className="h-9 rounded-lg bg-primary text-primary-foreground"
             >
               {syncing ? (

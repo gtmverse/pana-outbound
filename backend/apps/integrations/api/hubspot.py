@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from apps.integrations.services.credential_resolver import (
     get_active_connection,
     resolve_hubspot_auth,
-    set_hubspot_default_sync_event,
+    enable_hubspot_auto_sync,
 )
 from apps.integrations.services import connector_runtime, hubspot_service
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -100,13 +100,7 @@ def hubspot_status(request):
 
     auth = resolve_hubspot_auth(workspace.id)
     connected = auth is not None
-    payload = {'connected': connected}
-    if auth and auth.default_sync_event_id:
-        event = auth.default_sync_event
-        payload['auto_sync_event'] = {
-            'id': str(auth.default_sync_event_id),
-            'name': event.name if event else 'Event',
-        }
+    payload = {'connected': connected, 'auto_sync_enabled': bool(auth and auth.auto_sync_enabled)}
     return Response(payload, status=status.HTTP_200_OK)
 
 
@@ -125,10 +119,7 @@ def hubspot_disconnect(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def hubspot_sync(request):
-    from apps.events.models import Event
-
     workspace_id = request.data.get('workspace_id')
-    event_id = request.data.get('event_id')
     selected_ids = request.data.get('selected_ids') or request.data.get('selected_contact_ids')
     use_for_auto_sync = request.data.get('use_for_auto_sync', False)
 
@@ -136,23 +127,15 @@ def hubspot_sync(request):
     if err:
         return err
 
-    if not event_id:
-        return Response({'error': 'event_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-
     result = hubspot_service.sync_contacts_to_leads(
         workspace_id=str(workspace.id),
-        event_id=event_id,
         user=request.user,
         selected_ids=selected_ids,
     )
     if use_for_auto_sync:
-        try:
-            event = Event.objects.get(id=event_id, workspace_id=workspace.id)
-            connection = get_active_connection(workspace.id, 'hubspot')
-            if connection:
-                set_hubspot_default_sync_event(connection, event)
-        except Event.DoesNotExist:
-            pass
+        connection = get_active_connection(workspace.id, 'hubspot')
+        if connection:
+            enable_hubspot_auto_sync(connection)
     return Response(result, status=status.HTTP_200_OK)
 
 

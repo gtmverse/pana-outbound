@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 
-from django.core.exceptions import ValidationError
 from django.utils import timezone as django_timezone
 from django.utils.dateparse import parse_datetime
 
@@ -135,45 +134,6 @@ def _lead_display_name(lead) -> str:
     return (lead.email or "").strip() or "Lead"
 
 
-def _payload_workspace_event_id(payload: dict):
-    """Explicit Event FK from the client. Session title (event_name) is never used."""
-    raw = payload.get("workspace_event_id")
-    if raw in (None, ""):
-        raw = payload.get("event_id")
-    if raw in (None, ""):
-        return None
-    return raw
-
-
-def resolve_workspace_event(*, workspace, payload: dict, lead=None):
-    """
-    Resolve the workspace Event to associate with a demo booking.
-
-    Session title (`event_name`) and Event (`workspace_event`) are separate:
-    never infer the Event from the session title. An explicit payload ID is
-    validated against the workspace. If omitted, fall back to the linked lead's
-    event when present.
-    """
-    from apps.events.models import Event
-
-    raw_id = _payload_workspace_event_id(payload)
-    if raw_id is not None:
-        try:
-            return Event.objects.get(pk=raw_id, workspace=workspace)
-        except (Event.DoesNotExist, ValidationError, ValueError, TypeError) as exc:
-            raise DemoBookingCreateError(
-                {"error": "Event not found", "code": "event_not_found"},
-                status_code=400,
-            ) from exc
-
-    if lead is not None and getattr(lead, "event_id", None):
-        event = getattr(lead, "event", None)
-        if event is not None and str(getattr(event, "workspace_id", "")) == str(workspace.id):
-            return event
-        return Event.objects.filter(pk=lead.event_id, workspace=workspace).first()
-    return None
-
-
 def serialize_demo_booking_summary(booking: DemoBooking) -> dict:
     return {
         "id": str(booking.id),
@@ -186,9 +146,6 @@ def serialize_demo_booking_summary(booking: DemoBooking) -> dict:
         "meeting_link": booking.meeting_link or "",
         "notes": booking.notes or "",
         "rep_id": str(booking.rep_id) if booking.rep_id else None,
-        "workspace_event_id": (
-            str(booking.workspace_event_id) if booking.workspace_event_id else None
-        ),
     }
 
 
@@ -263,10 +220,6 @@ def create_demo_booking_for_lead(
     if not event_name and getattr(lead, "event_name", None):
         event_name = lead.event_name or ""
 
-    workspace_event = resolve_workspace_event(
-        workspace=workspace, payload=payload, lead=lead
-    )
-
     create_kwargs = {
         "workspace": workspace,
         "lead": lead,
@@ -275,7 +228,6 @@ def create_demo_booking_for_lead(
         "lead_email": (payload.get("lead_email") or lead.email or "").strip().lower(),
         "company": payload.get("company") if payload.get("company") is not None else (lead.company or ""),
         "event_name": event_name,
-        "workspace_event": workspace_event,
         "start_time": start_time,
         "end_time": end_time,
         "timezone": payload.get("timezone") or "UTC",

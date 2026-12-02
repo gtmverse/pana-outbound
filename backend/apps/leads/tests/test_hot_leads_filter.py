@@ -4,7 +4,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -18,16 +17,13 @@ class HotLeadsFilterTests(TestCase):
         self.user = User.objects.create_user(email="hot-filter@test.com", password="secret123")
         self.workspace = Workspace.objects.create(name="Hot WS")
         WorkspaceMembership.objects.create(workspace=self.workspace, user=self.user, role="admin", is_active=True)
-        self.event = Event.objects.create(
-            workspace=self.workspace, name="Hot Summit", owner=self.user, start_date="2026-06-01",
-        )
         self.client.force_authenticate(user=self.user)
         self.url = f"/api/v1/{self.workspace.id}/leads/"
 
     def _lead(self, email, **extra):
         person = Person.objects.create(primary_email=email, full_name=email.split("@")[0])
         return Lead.objects.create(
-            workspace=self.workspace, event=self.event, person=person,
+            workspace=self.workspace, person=person,
             first_name=email.split("@")[0], email=email, source="manual", captured_by=self.user, **extra,
         )
 

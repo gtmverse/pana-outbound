@@ -4,10 +4,9 @@ Service for handling email triggers based on system events.
 from typing import Dict, Any, Iterable, List, Optional
 
 from django.conf import settings
-from django.db import models
 from django.contrib.auth import get_user_model
 
-from apps.emails.models import EmailTemplate, EmailTrigger
+from apps.emails.models import EmailTrigger
 from apps.emails.services.platform_template_email import send_workspace_template_email
 from apps.emails.services.customer_delivery import send_customer_template_email
 from apps.email_campaigns.models import SendLogSource
@@ -33,70 +32,6 @@ def _frontend_base_url() -> str:
         or getattr(settings, 'APP_DOMAIN', '')
         or ''
     ).rstrip('/')
-
-
-def _event_lead_email_enabled(event, trigger_type: str) -> bool:
-    """
-    Return False when follow-up emails are paused for this event + trigger.
-
-    Only applies when the lead is tied to an event.
-    """
-    if not event:
-        return True
-    if trigger_type == "lead_created":
-        return getattr(event, "external_lead_email_enabled", True)
-    if trigger_type == "lead_created_internal":
-        return getattr(event, "internal_lead_email_enabled", True)
-    return True
-
-
-def _event_template_override(lead, trigger_type: str):
-    """
-    Return the per-event template override (if any) for this trigger type.
-
-    Events can pin their own templates for ``lead_created`` (external) and
-    ``lead_created_internal`` (internal) via ``Event.external_lead_template``
-    and ``Event.internal_lead_template``. Returns ``None`` when the lead has
-    no event or the event has not picked an override.
-    """
-    event = getattr(lead, 'event', None)
-    if not event:
-        return None
-    if trigger_type == 'lead_created':
-        return getattr(event, 'external_lead_template', None)
-    if trigger_type == 'lead_created_internal':
-        return getattr(event, 'internal_lead_template', None)
-    return None
-
-
-def _format_event_location(event) -> str:
-    """Build a display location from venue/address fields (Event has no .location)."""
-    if not event:
-        return ""
-    legacy = (getattr(event, "location", None) or "").strip()
-    if legacy:
-        return legacy
-    parts: list[str] = []
-    for attr in ("venue_name", "address", "city", "state", "country"):
-        val = (getattr(event, attr, None) or "").strip()
-        if val and val not in parts:
-            parts.append(val)
-    return ", ".join(parts)
-
-
-def _format_event_time(event) -> str:
-    """Prefer explicit start_time; avoid showing midnight for date-only events."""
-    if not event:
-        return ""
-    start_time = getattr(event, "start_time", None)
-    if start_time:
-        from datetime import datetime
-
-        return datetime.combine(datetime.today(), start_time).strftime("%I:%M %p")
-    start_dt = getattr(event, "start_datetime", None)
-    if start_dt:
-        return start_dt.strftime("%I:%M %p")
-    return ""
 
 
 def resolve_lead_workspace(lead):
@@ -125,68 +60,31 @@ def resolve_lead_workspace(lead):
         if membership:
             return membership.workspace
 
-    if getattr(lead, 'business_card_id', None):
-        from apps.users.models import BusinessCard
-
-        card = (
-            BusinessCard.objects.filter(pk=lead.business_card_id)
-            .select_related('workspace')
-            .first()
-        )
-        if card and card.workspace_id:
-            return card.workspace
-
     return None
+
+
+def _outbound_opener(lead) -> str:
+    """AI-written opening line stored on the lead by the autopilot pipeline."""
+    payload = getattr(lead, 'raw_payload', None) or {}
+    if not isinstance(payload, dict):
+        return ''
+    outbound = payload.get('outbound') or {}
+    if not isinstance(outbound, dict):
+        return ''
+    return str(outbound.get('opener', '') or '')
+
+
+def _account_name(lead) -> str:
+    """Company name from the linked Account, else the lead's free-text company."""
+    if getattr(lead, 'account_id', None):
+        account = getattr(lead, 'account', None)
+        if account is not None and getattr(account, 'name', ''):
+            return account.name
+    return getattr(lead, 'company', '') or ''
 
 
 class EmailTriggerService:
     """Service for triggering emails based on system events."""
-    
-    @staticmethod
-    def get_context_for_event(event, attendee=None, workspace=None) -> Dict[str, Any]:
-        """
-        Build context dictionary for event-related emails.
-        
-        Args:
-            event: Event model instance
-            attendee: Optional attendee/registration data
-            workspace: Optional workspace instance
-            
-        Returns:
-            Dictionary with event context variables
-        """
-        context = {
-            'event_name': event.name if hasattr(event, 'name') else str(event),
-            'event_date': event.start_date.strftime('%B %d, %Y') if hasattr(event, 'start_date') and event.start_date else '',
-            'event_time': _format_event_time(event),
-            'event_location': _format_event_location(event),
-            'event_description': event.description if hasattr(event, 'description') else '',
-        }
-
-        sender = getattr(event, 'owner', None) if event else None
-        context['sender_name'] = _user_display_name(sender)
-        
-        if attendee:
-            attendee_data = {
-                'attendee_name': attendee.get('name', ''),
-                'attendee_email': attendee.get('email', ''),
-                'badge_url': attendee.get('badge_url', ''),
-                'badge_qr_url': attendee.get('badge_qr_url', ''),
-                'badge_qr_html': attendee.get('badge_qr_html', ''),
-                'badge_link_html': attendee.get('badge_link_html', ''),
-                'badge_pass_html': attendee.get('badge_pass_html', ''),
-            }
-            context.update(attendee_data)
-        
-        if workspace:
-            context.update({
-                'workspace_name': workspace.name if hasattr(workspace, 'name') else str(workspace),
-                'company_name': workspace.name if hasattr(workspace, 'name') else '',
-            })
-            if not context.get('sender_name'):
-                context['sender_name'] = workspace.name
-        
-        return context
     
     @staticmethod
     def get_context_for_lead(lead, workspace=None) -> Dict[str, Any]:
@@ -214,7 +112,6 @@ class EmailTriggerService:
 
         assigned_to = getattr(lead, 'assigned_to', None)
         captured_by = getattr(lead, 'captured_by', None)
-        event = getattr(lead, 'event', None)
 
         context = {
             'lead_name': display,
@@ -237,25 +134,13 @@ class EmailTriggerService:
             'team_member_email': getattr(captured_by, 'email', '') or '',
             'assigned_to_name': _user_display_name(assigned_to),
             'assigned_to_email': getattr(assigned_to, 'email', '') or '',
-            'event_name': getattr(event, 'name', '') if event else (getattr(lead, 'event_name', '') or ''),
+            # Legacy free-text label on the lead; kept so older templates render.
+            'event_name': getattr(lead, 'event_name', '') or '',
+            # Autopilot / AI-generated sequence variables.
+            'lead_title': getattr(lead, 'job_title', '') or '',
+            'personalized_line': _outbound_opener(lead),
+            'account_name': _account_name(lead),
         }
-
-        # Event fields when the lead is tied to an event (campaigns / sequences).
-        if event:
-            if getattr(event, 'start_date', None):
-                context['event_date'] = event.start_date.strftime('%B %d, %Y')
-            elif getattr(lead, 'event_date', None):
-                context['event_date'] = str(lead.event_date)
-            else:
-                context['event_date'] = ''
-            context['event_time'] = _format_event_time(event)
-            context['event_location'] = _format_event_location(event)
-            context['event_description'] = getattr(event, 'description', '') or ''
-        else:
-            context['event_date'] = ''
-            context['event_time'] = ''
-            context['event_location'] = ''
-            context['event_description'] = ''
 
         # Deep link to the lead in the dashboard
         base = _frontend_base_url()
@@ -264,7 +149,7 @@ class EmailTriggerService:
             getattr(workspace, 'id', None) if workspace else getattr(lead, 'workspace_id', None)
         )
         if base and lead_id and workspace_id:
-            context['lead_url'] = f"{base}/events/{workspace_id}/leads/{lead_id}"
+            context['lead_url'] = f"{base}/w/{workspace_id}/leads/{lead_id}"
         else:
             context['lead_url'] = ''
 
@@ -275,76 +160,6 @@ class EmailTriggerService:
             })
 
         return context
-    
-    @classmethod
-    def trigger_event_emails(
-        cls,
-        trigger_type: str,
-        event,
-        attendee: Optional[Dict[str, Any]] = None,
-        workspace=None,
-        to_email: Optional[str] = None,
-    ) -> list:
-        """
-        Trigger emails for an event-related action.
-        
-        Args:
-            trigger_type: Type of trigger (e.g., 'event_registration')
-            event: Event model instance
-            attendee: Optional attendee data
-            workspace: Workspace instance
-            to_email: Override recipient email
-            
-        Returns:
-            List of send results
-        """
-        results = []
-        
-        if not workspace:
-            print(f"[WARNING] No workspace provided for trigger '{trigger_type}'")
-            return results
-        
-        # Find active triggers for this type in the workspace
-        triggers = EmailTrigger.objects.filter(
-            template__workspace=workspace,
-            template__is_active=True,
-            trigger_type=trigger_type,
-            is_enabled=True,
-        ).select_related('template')
-        
-        if not triggers.exists():
-            print(f"[INFO] No active triggers found for '{trigger_type}' in workspace {workspace.id}")
-            return results
-        
-        context = cls.get_context_for_event(event, attendee, workspace)
-        recipient = to_email or (attendee.get('email') if attendee else None)
-        
-        if not recipient:
-            print(f"[WARNING] No recipient email for trigger '{trigger_type}'")
-            return results
-        
-        for trigger in triggers:
-            # TODO: If delay_minutes > 0, queue for later sending via Celery
-            if trigger.delay_minutes > 0:
-                print(f"[INFO] Delayed email queued: {trigger.template.name} in {trigger.delay_minutes} minutes")
-                # For now, still send immediately (Celery task would be added later)
-            
-            result = send_customer_template_email(
-                workspace,
-                template=trigger.template,
-                to_email=recipient,
-                context=context,
-                trigger_type=trigger_type,
-                source=SendLogSource.EVENT_TRIGGER,
-            )
-            results.append({
-                'trigger': trigger.trigger_type,
-                'template': trigger.template.name,
-                'recipient': recipient,
-                'result': result,
-            })
-        
-        return results
     
     @classmethod
     def trigger_lead_emails(
@@ -377,12 +192,6 @@ class EmailTriggerService:
             print(f"[WARNING] No workspace found for lead trigger '{trigger_type}'")
             return results
 
-        event = getattr(lead, "event", None)
-        if event and not _event_lead_email_enabled(event, trigger_type):
-            print(
-                f"[INFO] {trigger_type} disabled for event {event.id}; skipping email"
-            )
-            return results
 
         # When an active nurture sequence owns this trigger for the lead,
         # skip the one-shot template email to avoid duplicate outreach.
@@ -401,21 +210,12 @@ class EmailTriggerService:
             )
             return results
 
-        # Prefer the event-level template override when set.
-        override_template = _event_template_override(lead, trigger_type)
-        if override_template and override_template.is_active:
-            triggers = EmailTrigger.objects.filter(
-                template=override_template,
-                trigger_type=trigger_type,
-                is_enabled=True,
-            ).select_related('template')
-        else:
-            triggers = EmailTrigger.objects.filter(
-                template__workspace=workspace,
-                template__is_active=True,
-                trigger_type=trigger_type,
-                is_enabled=True,
-            ).select_related('template')
+        triggers = EmailTrigger.objects.filter(
+            template__workspace=workspace,
+            template__is_active=True,
+            trigger_type=trigger_type,
+            is_enabled=True,
+        ).select_related('template')
 
         if not triggers.exists():
             print(f"[INFO] No active triggers found for '{trigger_type}' in workspace {workspace.id}")
@@ -460,7 +260,6 @@ class EmailTriggerService:
 
         Sources:
           - All active workspace admins
-          - Event owner (if lead has an event)
           - The team member who captured the lead (captured_by)
           - The team member the lead is assigned to (assigned_to)
           - Extra emails from trigger.conditions['internal_cc'] (list of strings)
@@ -494,12 +293,6 @@ class EmailTriggerService:
         # )
         # for e in admin_emails:
         #     _add(e)
-
-        # # 2) Event owner
-        # event = getattr(lead, 'event', None)
-        # owner = getattr(event, 'owner', None) if event else None
-        # if owner:
-        #     _add(getattr(owner, 'email', None))
 
         # # 3) Capturer (who created the lead)
         # captured_by = getattr(lead, 'captured_by', None)
@@ -546,10 +339,10 @@ class EmailTriggerService:
         workspace=None,
     ) -> list:
         """
-        Trigger internal team notification emails for a lead event.
+        Trigger internal team notification emails for a lead action.
 
         Unlike ``trigger_lead_emails`` (which sends to the lead), this resolves
-        recipients from the workspace team: admins, event owner, capturer,
+        recipients from the workspace team: admins, capturer,
         assignee, plus any admin-configured CC addresses on the trigger.
         Each recipient is sent a separate email (not one mass send).
         """
@@ -562,27 +355,12 @@ class EmailTriggerService:
             print(f"[WARNING] No workspace for internal lead trigger '{trigger_type}'")
             return results
 
-        event = getattr(lead, "event", None)
-        if event and not _event_lead_email_enabled(event, trigger_type):
-            print(
-                f"[INFO] {trigger_type} disabled for event {event.id}; skipping email"
-            )
-            return results
-
-        override_template = _event_template_override(lead, trigger_type)
-        if override_template and override_template.is_active:
-            triggers = EmailTrigger.objects.filter(
-                template=override_template,
-                trigger_type=trigger_type,
-                is_enabled=True,
-            ).select_related('template')
-        else:
-            triggers = EmailTrigger.objects.filter(
-                template__workspace=workspace,
-                template__is_active=True,
-                trigger_type=trigger_type,
-                is_enabled=True,
-            ).select_related('template')
+        triggers = EmailTrigger.objects.filter(
+            template__workspace=workspace,
+            template__is_active=True,
+            trigger_type=trigger_type,
+            is_enabled=True,
+        ).select_related('template')
 
         if not triggers.exists():
             print(f"[INFO] No active internal triggers for '{trigger_type}' in workspace {workspace.id}")
@@ -624,17 +402,6 @@ class EmailTriggerService:
 
 
 # Convenience functions for use in signals/views
-def on_event_registration(event, attendee_data, workspace):
-    """Call when a new event registration occurs."""
-    return EmailTriggerService.trigger_event_emails(
-        trigger_type='event_registration',
-        event=event,
-        attendee=attendee_data,
-        workspace=workspace,
-        to_email=attendee_data.get('email'),
-    )
-
-
 def on_lead_created(lead, workspace=None):
     """Call when a new lead is created."""
     return EmailTriggerService.trigger_lead_emails(
@@ -647,7 +414,7 @@ def on_lead_created_internal(lead, workspace=None):
     """
     Notify the internal team when a new lead is captured.
 
-    Sends a templated email to workspace admins, event owner, capturer,
+    Sends a templated email to workspace admins, capturer,
     assignee, and any admin-configured CC addresses. Independent of the
     customer-facing ``lead_created`` trigger — both can fire for the same lead.
     """

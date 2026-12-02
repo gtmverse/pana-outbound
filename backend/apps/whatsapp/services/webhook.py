@@ -63,37 +63,15 @@ def payload_fingerprint(payload: dict) -> str:
     return hashlib.sha256(encoded.encode('utf-8')).hexdigest()
 
 
-def claim_rsvp_transition(invitation, new_status: str) -> bool:
-    """Move the invitation to `new_status` exactly once. True if this call did it.
-
-    Read-compare-save let two concurrent deliveries of the same reply both see
-    the old status, both write, and both fire the signal — which advances the
-    person's campaign enrolment twice. A conditional UPDATE is settled by the
-    database: only one caller's statement matches a row, and the losers get 0.
-    """
-    from apps.events.models.invitation import EventInvitation
-
-    changed = EventInvitation.objects.filter(
-        pk=invitation.pk,
-    ).exclude(status=new_status).update(status=new_status)
-    if changed:
-        # Keep the in-memory object honest for the signal receivers.
-        invitation.status = new_status
-    return bool(changed)
-
-
 def process_webhook_payload(payload: dict):
     from apps.whatsapp.models import WhatsAppMessageLog
-    from apps.events.models.invitation import EventInvitation
-    from apps.whatsapp.signals import rsvp_accepted
     import logging
 
     logger = logging.getLogger(__name__)
 
-    # At-most-once. Meta redelivers a batch it did not get a prompt 200 for, and
-    # the RSVP branch below fires a signal that advances a campaign — replaying
-    # that advances the same person twice. Status updates are idempotent, but
-    # this is cheaper than making every branch defend itself.
+    # At-most-once. Meta redelivers a batch it did not get a prompt 200 for.
+    # Status updates are idempotent, but inbound STOP handling and failure
+    # counting are not, and this is cheaper than making every branch defend itself.
     from django.db import IntegrityError
 
     from apps.whatsapp.models import WhatsAppWebhookEvent
@@ -127,9 +105,8 @@ def process_webhook_payload(payload: dict):
                 if message_id and status:
                     # message_id is indexed but not unique, so .get() could raise
                     # MultipleObjectsReturned. That escaped to the view as a 500,
-                    # and a 500 makes Meta redeliver the same batch forever — the
-                    # identical trap the invitation lookup below was already fixed
-                    # for. Newest first, because that is the send this status is
+                    # and a 500 makes Meta redeliver the same batch forever.
+                    # Newest first, because that is the send this status is
                     # most likely reporting on.
                     log_entry = (
                         WhatsAppMessageLog.objects
@@ -160,15 +137,11 @@ def process_webhook_payload(payload: dict):
                     log_entry.save(update_fields=['status', 'error_message'])
                     logger.info(f"Updated WhatsAppMessageLog {message_id} to status: {status}")
                     if status == "failed":
-                        # An invitation Meta never delivered leaves its
-                        # enrollment waiting for an RSVP that cannot come.
                         from apps.whatsapp.services.campaign_enrollment import (
-                            halt_enrollment_after_failed_invitation,
                             record_failed_send_on_enrollment,
                         )
-                        halt_enrollment_after_failed_invitation(log_entry)
 
-                        # Count it against the person either way, so a sequence
+                        # Count it against the person, so a sequence
                         # that walked to the end without reaching them stops
                         # reporting itself as a clean 'completed'.
                         record_failed_send_on_enrollment(log_entry)
@@ -205,7 +178,7 @@ def process_webhook_payload(payload: dict):
                                 error_message=str(error.get("message", "")),
                             )
             
-            # 2. Handle incoming messages (button replies like RSVP Accept/Decline)
+            # 2. Handle incoming messages (text replies such as STOP)
             messages = value.get("messages", [])
             for msg in messages:
                 msg_type = msg.get("type")
@@ -227,38 +200,3 @@ def process_webhook_payload(payload: dict):
                             f"{mask_phone(msg.get('from'))} resolved as '{outcome}'"
                         )
                     continue
-
-                if msg_type == "button":
-                    button = msg.get("button", {})
-                    payload_text = button.get("payload")
-                    context = msg.get("context", {})
-                    original_msg_id = context.get("id")
-                    
-                    if original_msg_id and payload_text:
-                        # .get() here used to raise MultipleObjectsReturned on a
-                        # duplicate last_message_id, which escaped to the view and
-                        # returned 500 — making Meta retry the same reply forever.
-                        invitation = (
-                            EventInvitation.objects
-                            .filter(last_message_id=original_msg_id)
-                            .order_by('-created_at')
-                            .first()
-                        )
-                        if invitation is None:
-                            logger.warning(
-                                f"EventInvitation not found for original message_id {original_msg_id}"
-                            )
-                        else:
-                            action = payload_text.lower()
-                            # e.g., if button payload was set to 'accept' or 'decline' or contains those words
-                            if "accept" in action or action == "yes":
-                                if claim_rsvp_transition(invitation, "accepted"):
-                                    logger.info(f"Invitation {invitation.id} accepted via WhatsApp")
-                                    rsvp_accepted.send(sender=EventInvitation, invite=invitation)
-
-                            elif "decline" in action or action == "no":
-                                if claim_rsvp_transition(invitation, "declined"):
-                                    logger.info(f"Invitation {invitation.id} declined via WhatsApp")
-                                    from apps.whatsapp.signals import rsvp_declined
-                                    rsvp_declined.send(sender=EventInvitation, invite=invitation)
-

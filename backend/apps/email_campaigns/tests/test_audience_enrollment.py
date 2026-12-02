@@ -11,7 +11,6 @@ from apps.email_campaigns.models import (
     SequenceTriggerType,
 )
 from apps.email_campaigns.services.enrollment import enroll_audience_for_sequence
-from apps.events.models.event import Event
 from apps.leads.models import Lead, Person
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -31,19 +30,12 @@ class AudienceEnrollmentTests(TestCase):
             role='admin',
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Summit',
-            owner=self.user,
-            start_date='2026-09-10',
-            end_date='2026-09-11',
-        )
         self.sequence = EmailSequence.objects.create(
             workspace=self.workspace,
             name='List send',
             status=SequenceStatus.DRAFT,
             trigger_type=SequenceTriggerType.AUDIENCE,
-            trigger_conditions={'event_id': str(self.event.id)},
+            trigger_conditions={'source': 'apollo'},
             require_consent=True,
             created_by=self.user,
         )
@@ -57,7 +49,7 @@ class AudienceEnrollmentTests(TestCase):
             is_enabled=True,
         )
 
-    def _lead(self, email, *, event=None, consent=True, source='manual'):
+    def _lead(self, email, *, consent=True, source='apollo'):
         person = Person.objects.create(primary_email=email, full_name=email)
         return Lead.objects.create(
             workspace=self.workspace,
@@ -67,20 +59,12 @@ class AudienceEnrollmentTests(TestCase):
             source=source,
             captured_by=self.user,
             consent_given=consent,
-            event=event or self.event,
         )
 
     def test_enrolls_matching_consenting_leads(self):
         match = self._lead('match@example.com', consent=True)
         self._lead('no-consent@example.com', consent=False)
-        other_event = Event.objects.create(
-            workspace=self.workspace,
-            name='Other',
-            owner=self.user,
-            start_date='2026-10-01',
-            end_date='2026-10-02',
-        )
-        self._lead('other@example.com', event=other_event, consent=True)
+        self._lead('other@example.com', source='manual', consent=True)
 
         result = enroll_audience_for_sequence(self.sequence, user=self.user)
         self.assertEqual(result['enrolled_count'], 1)
@@ -112,7 +96,7 @@ class AudienceEnrollmentTests(TestCase):
         )
 
         self.sequence.trigger_conditions = {
-            'event_id': str(self.event.id),
+            'source': 'apollo',
             'audience_sync': True,
         }
         self.sequence.save(update_fields=['trigger_conditions', 'updated_at'])
@@ -183,7 +167,7 @@ class AudienceEnrollmentTests(TestCase):
 
         self.sequence.status = SequenceStatus.ACTIVE
         self.sequence.trigger_conditions = {
-            'event_id': str(self.event.id),
+            'source': 'apollo',
             'audience_sync': False,
         }
         self.sequence.save(
@@ -199,7 +183,7 @@ class AudienceEnrollmentTests(TestCase):
         )
 
         self.sequence.status = SequenceStatus.ACTIVE
-        self.sequence.trigger_conditions = {'event_id': str(self.event.id)}
+        self.sequence.trigger_conditions = {'source': 'apollo'}
         self.sequence.save(
             update_fields=['status', 'trigger_conditions', 'updated_at']
         )

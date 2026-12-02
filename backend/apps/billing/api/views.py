@@ -78,12 +78,12 @@ def _resolve_checkout_return_path(workspace_id, return_path: str | None) -> str:
         return default
     if raw == '/onboarding' or raw.startswith('/onboarding?'):
         return '/onboarding'
-    billing_prefix = f'/events/{workspace_id}/settings/billing'
-    if raw == billing_prefix or raw.startswith(billing_prefix + '?'):
-        return billing_prefix
-    plans_prefix = f'/events/{workspace_id}/settings/plans'
-    if raw == plans_prefix or raw.startswith(plans_prefix + '?'):
-        return plans_prefix
+    # /w/ is the Outbound app's route prefix; /events/ is still used by Olai.
+    for root in ('w', 'events'):
+        for page in ('billing', 'plans'):
+            prefix = f'/{root}/{workspace_id}/settings/{page}'
+            if raw == prefix or raw.startswith(prefix + '?'):
+                return prefix
     return default
 
 

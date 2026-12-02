@@ -504,22 +504,6 @@ def _enrich_lead(
 
     _apply_apollo_person_to_lead(lead, person_data, focus=focus)
 
-    # Provisional OCR leads: if enrichment supplied an email, merge duplicates.
-    if focus not in ("phone", "linkedin"):
-        try:
-            from apps.leads.services.lead_provisional import (
-                lead_needs_email,
-                resolve_provisional_lead_after_email,
-            )
-
-            if lead_needs_email(lead) and lead.email:
-                lead = resolve_provisional_lead_after_email(lead)
-        except Exception:
-            logger.exception(
-                "Failed provisional email resolve after enrich for lead %s",
-                getattr(lead, "id", None),
-            )
-
     if focus not in ("email", "phone", "linkedin"):
         org = person_data.get("organization") or {}
         domain = (org.get("primary_domain") or "").strip() or None

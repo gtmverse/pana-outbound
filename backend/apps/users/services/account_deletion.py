@@ -90,7 +90,7 @@ def build_eligibility(user: User) -> dict:
             'workspace_name': ws.name,
             'has_other_admins': _other_admins_exist(ws.id, user.id),
             'action': 'transfer_ownership',
-            'action_url': f'/events/{ws.id}/settings/team',
+            'action_url': f'/w/{ws.id}/settings/team',
         })
 
     for membership in _active_memberships(user):
@@ -109,7 +109,7 @@ def build_eligibility(user: User) -> dict:
                 'workspace_name': ws.name,
                 'member_count': member_count,
                 'action': 'promote_admin_or_delete_workspace',
-                'action_url': f'/events/{ws.id}/settings/team',
+                'action_url': f'/w/{ws.id}/settings/team',
             })
 
     return {
@@ -224,57 +224,13 @@ def _cancel_stripe_for_workspace(workspace: Workspace) -> None:
         logger.exception('Failed to cancel Stripe subscription for workspace %s', workspace.id)
 
 
-def _delete_user_s3_assets(user: User) -> None:
-    try:
-        from apps.users.models import BusinessCard
-        from apps.users.services.business_card_image_service import business_card_image_service
-
-        for card in BusinessCard.objects.filter(user=user):
-            try:
-                business_card_image_service.delete_all_card_images(
-                    str(card.id),
-                    str(card.workspace_id),
-                    image_url=card.image_url,
-                )
-            except Exception:
-                logger.exception('Failed to delete business card images for card %s', card.id)
-    except Exception:
-        logger.exception('Failed S3 cleanup for user %s', user.id)
-
-
-def _reassign_owned_events(user: User) -> None:
-    from apps.events.models import Event
-
-    for event in Event.objects.filter(owner=user).select_related('workspace'):
-        ws = event.workspace
-        fallback = None
-        if ws.owner_id and ws.owner_id != user.id:
-            fallback = ws.owner
-        if not fallback:
-            admin_membership = WorkspaceMembership.objects.filter(
-                workspace=ws,
-                role='admin',
-                is_active=True,
-                invite_token__isnull=True,
-            ).exclude(user=user).select_related('user').first()
-            if admin_membership and admin_membership.user:
-                fallback = admin_membership.user
-        if fallback:
-            Event.objects.filter(pk=event.pk).update(owner=fallback)
-
-
 def _anonymize_business_records(user: User) -> None:
-    from apps.events.models.event import EventAssetGroup
-    from apps.expenses.models import Expense
     from apps.leads.models import Lead
     from apps.onboarding.models import Company
 
     Lead.objects.filter(captured_by=user).update(captured_by=None)
     Lead.objects.filter(assigned_to=user).update(assigned_to=None)
-    Expense.objects.filter(created_by=user).update(created_by=None)
-    EventAssetGroup.objects.filter(created_by=user).update(created_by=None)
     Company.objects.filter(created_by=user).update(created_by=None)
-    _reassign_owned_events(user)
 
 
 def _revoke_integrations(user: User) -> None:
@@ -313,7 +269,6 @@ def execute_account_deletion(user_id, force=False) -> bool:
             _cancel_stripe_for_workspace(ws)
 
         _revoke_integrations(user)
-        _delete_user_s3_assets(user)
         _anonymize_business_records(user)
 
         WorkspaceMembership.objects.filter(

@@ -1,4 +1,3 @@
-# event-management/backend/apps/users/api/auth_signup.py
 import logging
 
 from rest_framework import status

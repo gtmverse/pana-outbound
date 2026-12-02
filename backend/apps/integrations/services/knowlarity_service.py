@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.utils import timezone
@@ -135,60 +135,6 @@ def ensure_call_status_custom_field(workspace):
     return field
 
 
-def ensure_knowlarity_capture_form(workspace, user):
-    """Create or return a leads form with default phone field for Knowlarity."""
-    from apps.forms.models import Form, FormModule, FormStatus
-
-    existing = Form.objects.filter(
-        workspace=workspace,
-        name='Knowlarity Calls',
-        module=FormModule.LEADS,
-    ).first()
-    if existing:
-        return existing
-
-    phone_field_id = 'knowlarity_phone'
-    return Form.objects.create(
-        workspace=workspace,
-        name='Knowlarity Calls',
-        description='Auto-created for Knowlarity inbound/outbound call leads.',
-        module=FormModule.LEADS,
-        status=FormStatus.PUBLISHED,
-        fields=[
-            {
-                'id': phone_field_id,
-                'type': 'phone',
-                'label': 'Phone Number',
-                'required': True,
-                'placeholder': '',
-                'help_text': '',
-                'options': [],
-            },
-        ],
-        lead_mapping={phone_field_id: 'phone'},
-        settings={
-            'auto_convert_to_lead': False,
-            'submit_text': 'Submit',
-            'success_message': 'Thank you!',
-        },
-        created_by=user,
-    )
-
-
-def get_phone_field_id(form) -> Optional[str]:
-    for field in form.fields or []:
-        if isinstance(field, dict) and field.get('type') == 'phone':
-            return field.get('id')
-    for field_id, lead_field in (form.lead_mapping or {}).items():
-        if lead_field == 'phone':
-            return field_id
-    return None
-
-
-def _resolve_event(integration: 'KnowlarityConnectionAdapter'):
-    return integration.default_event
-
-
 def _lead_exists_for_call(call_uuid: str | None, workspace_id) -> bool:
     if not call_uuid:
         return False
@@ -207,7 +153,6 @@ def create_lead_from_call_end(integration: 'KnowlarityConnectionAdapter', payloa
     Create a lead when a Knowlarity call ends (HANGUP or CDR event).
     Returns the Lead instance or None if skipped.
     """
-    from apps.forms.models import FormSubmission
     from apps.leads.models.lead import Lead
     from apps.leads.services.lead_status_service import get_default_status_slug
     from apps.leads.services.person_merge import get_or_create_person_by_phone
@@ -232,38 +177,21 @@ def create_lead_from_call_end(integration: 'KnowlarityConnectionAdapter', payloa
     custom_field_slug = integration.call_status_custom_field or 'call_status'
     ensure_call_status_custom_field(workspace)
 
-    event = _resolve_event(integration)
     status_slug = get_default_status_slug(workspace.id)
 
     person, _ = get_or_create_person_by_phone(
         phone,
         defaults={
             'full_name': phone,
-            'first_seen_event': event,
-            'last_seen_event': event,
         },
     )
 
     custom_fields_data = {custom_field_slug: call_status}
 
-    form = integration.form
-    submission = None
-    if form:
-        phone_field_id = get_phone_field_id(form)
-        submission_data = {}
-        if phone_field_id:
-            submission_data[phone_field_id] = phone
-        if submission_data:
-            submission = FormSubmission.objects.create(
-                form=form,
-                event=event,
-                data=submission_data,
-                attribution={'source': 'knowlarity', 'call_uuid': call_uuid},
-            )
-
     lead = Lead.objects.create(
+        workspace=workspace,
+        workspace_assignment_source='explicit',
         person=person,
-        event=event,
         source='knowlarity',
         status=status_slug,
         first_name=phone,
@@ -275,16 +203,8 @@ def create_lead_from_call_end(integration: 'KnowlarityConnectionAdapter', payloa
             'workspace_id': str(workspace.id),
             'knowlarity_call_uuid': call_uuid,
             'knowlarity_payload': payload,
-            'form_submission_id': str(submission.id) if submission else None,
         },
-        event_name=event.name if event else '',
-        event_date=event.start_date if event else None,
     )
-
-    if submission:
-        submission.converted_to_lead = True
-        submission.lead = lead
-        submission.save(update_fields=['converted_to_lead', 'lead'])
 
     integration.last_event_at = timezone.now()
     integration.save(update_fields=['last_event_at', 'updated_at'])
@@ -300,7 +220,7 @@ def create_lead_from_call_end(integration: 'KnowlarityConnectionAdapter', payloa
                 'display_name': lead.display_name or lead.phone,
                 'source': 'knowlarity',
                 'target_url': (
-                    f'/events/{workspace.id}/leads/{lead.slug or lead.id}'
+                    f'/w/{workspace.id}/leads/{lead.slug or lead.id}'
                 ),
             },
         )

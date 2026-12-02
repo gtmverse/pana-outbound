@@ -1,4 +1,3 @@
-# event-management/backend/apps/leads/serializers/lead_serializer.py
 from django.utils import timezone
 from rest_framework import serializers
 from ..models.lead import Lead
@@ -6,8 +5,7 @@ from ..models.person import Person
 from ..models.booking import DemoBooking
 from ..models.asset_group import LeadAssetGroup
 from ..models.workspace_contact import WorkspaceContact
-from ..models.card_scan import LeadCardScanBatch, LeadCardScanItem
-from apps.events.models import Event
+from apps.outbound.models import Account
 from django.contrib.auth import get_user_model
 from apps.leads.services.lead_assignee import (
     ASSIGNEE_VALIDATION_MESSAGE,
@@ -62,14 +60,11 @@ class InterestedInField(serializers.Field):
         return normalize_interested_in(data)
 
 
-class EventMinimalSerializer(serializers.ModelSerializer):
-    """Minimal event serializer for embedding in leads"""
+class AccountMinimalSerializer(serializers.ModelSerializer):
+    """Company summary embedded in a lead."""
     class Meta:
-        model = Event
-        fields = [
-            'id', 'name', 'start_date', 'end_date', 'venue_name', 'address',
-            'city', 'state', 'country', 'category', 'team',
-        ]
+        model = Account
+        fields = ['id', 'name', 'domain', 'industry', 'employee_count', 'website_url', 'linkedin_url']
 
 class UserMinimalSerializer(serializers.ModelSerializer):
     """Minimal user serializer for assigned_to / captured_by fields."""
@@ -80,7 +75,7 @@ class UserMinimalSerializer(serializers.ModelSerializer):
         fields = ['id', 'email', 'name', 'avatar_url']
 
     def get_avatar_url(self, obj):
-        from apps.events.services.event_activity import user_avatar_url
+        from apps.users.services.avatar import user_avatar_url
         if not obj:
             return None
         return user_avatar_url(obj)
@@ -256,28 +251,24 @@ def _validate_lead_team_workspace(attrs, instance, workspace_id):
     team = attrs.get('team')
     if team is None and instance:
         team = instance.team
-    event = attrs.get('event')
-    if event is None and instance:
-        event = instance.event
-    if team:
-        if str(team.workspace_id) != str(workspace_id):
-            raise serializers.ValidationError(
-                {'team': 'Sub-team must belong to this workspace.'}
-            )
-        if event and str(event.workspace_id) != str(team.workspace_id):
-            raise serializers.ValidationError(
-                {'team': 'Sub-team must match the event workspace.'}
-            )
+    if team and str(team.workspace_id) != str(workspace_id):
+        raise serializers.ValidationError(
+            {'team': 'Sub-team must belong to this workspace.'}
+        )
+    account = attrs.get('account')
+    if account and str(account.workspace_id) != str(workspace_id):
+        raise serializers.ValidationError(
+            {'account_id': 'Account must belong to this workspace.'}
+        )
 
 
 class LeadSerializer(LeadChoiceFieldMixin, serializers.ModelSerializer):
     team_name = serializers.CharField(
         source='team.name', read_only=True, allow_null=True
     )
-    event = EventMinimalSerializer(read_only=True, allow_null=True)
+    account = AccountMinimalSerializer(read_only=True, allow_null=True)
     assigned_to = UserMinimalSerializer(read_only=True)
     captured_by = UserMinimalSerializer(read_only=True)
-    activations_attended = serializers.SerializerMethodField()
     contact = serializers.SerializerMethodField()
     notes_count = serializers.SerializerMethodField()
     latest_note = serializers.SerializerMethodField()
@@ -300,9 +291,9 @@ class LeadSerializer(LeadChoiceFieldMixin, serializers.ModelSerializer):
         help_text="Same key as POST /leads/enrich/; maps to stored profile image.",
     )
     assigned_to_id = WorkspaceMemberAssigneeField(write_only=True)
-    event_id = serializers.PrimaryKeyRelatedField(
-        queryset=Event.objects.all(),
-        source='event',
+    account_id = serializers.PrimaryKeyRelatedField(
+        queryset=Account.objects.all(),
+        source='account',
         write_only=True,
         required=False,
         allow_null=True
@@ -328,8 +319,8 @@ class LeadSerializer(LeadChoiceFieldMixin, serializers.ModelSerializer):
         super().__init__(*args, **kwargs)
         workspace_id = self.context.get('workspace_id')
         if workspace_id:
-            if 'event_id' in self.fields:
-                self.fields['event_id'].queryset = Event.objects.filter(workspace_id=workspace_id)
+            if 'account_id' in self.fields:
+                self.fields['account_id'].queryset = Account.objects.filter(workspace_id=workspace_id)
 
     class Meta:
         model = Lead
@@ -460,16 +451,6 @@ class LeadSerializer(LeadChoiceFieldMixin, serializers.ModelSerializer):
         if isinstance(ctx, dict):
             ctx.pop(str(lead.person_id), None)
 
-    def get_activations_attended(self, obj):
-        prefetched = self.context.get("activations_attended_by_lead")
-        if isinstance(prefetched, dict):
-            return prefetched.get(str(obj.id), [])
-        from apps.events.services.activation_attendance import (
-            activations_attended_for_lead,
-        )
-
-        return activations_attended_for_lead(obj)
-
     def get_notes_count(self, obj):
         if hasattr(obj, "_notes_count"):
             return int(obj._notes_count or 0)
@@ -514,20 +495,10 @@ class LeadSerializer(LeadChoiceFieldMixin, serializers.ModelSerializer):
         data["interested_in"] = normalize_interested_in(
             getattr(instance, "interested_in", None)
         )
-        from apps.leads.services.attendee_pass import (
-            build_attendee_pass_payload,
-            lead_should_expose_attendee_pass,
-        )
-
-        if lead_should_expose_attendee_pass(instance):
-            payload = build_attendee_pass_payload(instance)
-            data["attendee_pass"] = payload if payload else None
-        else:
-            data["attendee_pass"] = None
         return data
 
 class LeadCreateSerializer(LeadChoiceFieldMixin, serializers.ModelSerializer):
-    """Serializer for creating leads - accepts event ID (optional for demo_booking source)"""
+    """Serializer for creating leads."""
     team_name = serializers.CharField(
         source='team.name', read_only=True, allow_null=True
     )
@@ -541,7 +512,7 @@ class LeadCreateSerializer(LeadChoiceFieldMixin, serializers.ModelSerializer):
         write_only=True,
         help_text="Same key as POST /leads/enrich/; maps to stored profile image.",
     )
-    event = serializers.PrimaryKeyRelatedField(queryset=Event.objects.all(), allow_null=True, required=False)
+    account = serializers.PrimaryKeyRelatedField(queryset=Account.objects.all(), allow_null=True, required=False)
     assigned_to_id = WorkspaceMemberAssigneeField()
     interested_in = InterestedInField(required=False)
     decision_role = serializers.ChoiceField(
@@ -646,32 +617,6 @@ class DemoBookingSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
-class PersonEventHistoryEntrySerializer(serializers.ModelSerializer):
-    """Lightweight lead row for cross-event person history."""
-
-    lead_id = serializers.UUIDField(source="id", read_only=True)
-    event = EventMinimalSerializer(read_only=True, allow_null=True)
-    is_current = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Lead
-        fields = [
-            "lead_id",
-            "event",
-            "event_name",
-            "event_date",
-            "captured_at",
-            "status",
-            "is_current",
-        ]
-
-    def get_is_current(self, obj):
-        current_lead_id = self.context.get("current_lead_id")
-        if not current_lead_id:
-            return False
-        return str(obj.id) == str(current_lead_id)
-
-
 class LeadAssetGroupSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(
         source="created_by.name", read_only=True, allow_null=True
@@ -682,47 +627,3 @@ class LeadAssetGroupSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ("id", "lead", "created_by", "created_at", "updated_at")
 
-
-class LeadCardScanItemSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = LeadCardScanItem
-        fields = [
-            "id",
-            "status",
-            "outcome",
-            "original_filename",
-            "content_type",
-            "file_size",
-            "notes",
-            "event_interest_level",
-            "capture_fields",
-            "confidence",
-            "ocr_method",
-            "extracted",
-            "lead",
-            "attachment",
-            "error_message",
-            "created_at",
-            "updated_at",
-        ]
-        read_only_fields = fields
-
-
-class LeadCardScanBatchSerializer(serializers.ModelSerializer):
-    items = LeadCardScanItemSerializer(many=True, read_only=True)
-
-    class Meta:
-        model = LeadCardScanBatch
-        fields = [
-            "id",
-            "status",
-            "enrich",
-            "event",
-            "stats",
-            "error_message",
-            "created_at",
-            "updated_at",
-            "completed_at",
-            "items",
-        ]
-        read_only_fields = fields

@@ -14,16 +14,12 @@ class CampaignStatus(models.TextChoices):
 
 
 class CampaignTriggerType(models.TextChoices):
-    FORM_SUBMITTED = 'form_submitted', 'Form Submitted'
-    RSVP_ACCEPTED = 'rsvp_accepted', 'RSVP Accepted'
-    EVENT_SCHEDULED = 'event_scheduled', 'Event Scheduled'
     AUDIENCE = 'audience', 'Audience / list'
     MANUAL_ENROLLMENT = 'manual_enrollment', 'Manual Enrollment'
 
 
 class EnrollmentStatus(models.TextChoices):
     ACTIVE = 'active', 'Active'
-    WAITING_FOR_CONDITION = 'waiting_for_condition', 'Waiting for Condition'
     COMPLETED = 'completed', 'Completed'
     PAUSED = 'paused', 'Paused'
     UNSUBSCRIBED = 'unsubscribed', 'Unsubscribed'
@@ -42,12 +38,6 @@ class WhatsAppCampaign(models.Model):
         on_delete=models.CASCADE,
         related_name='whatsapp_campaigns',
     )
-    event = models.ForeignKey(
-        'events.Event',
-        on_delete=models.CASCADE,
-        related_name='whatsapp_campaigns',
-        # null=False because every WhatsApp campaign must belong to exactly one event
-    )
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True, default='')
     status = models.CharField(
@@ -58,7 +48,7 @@ class WhatsAppCampaign(models.Model):
     trigger_type = models.CharField(
         max_length=50,
         choices=CampaignTriggerType.choices,
-        default=CampaignTriggerType.FORM_SUBMITTED,
+        default=CampaignTriggerType.AUDIENCE,
     )
     trigger_conditions = models.JSONField(default=dict, blank=True)
     # Saved Contacts view or filter set behind the Audience tab's List mode, in
@@ -94,15 +84,8 @@ class WhatsAppCampaign(models.Model):
         return self.name
 
 
-class TemplateType(models.TextChoices):
-    REGISTRATION_CONFIRMATION = 'registration_confirmation', 'Registration Confirmation'
-    EVENT_INVITATION = 'event_invitation', 'Event Invitation'
-    PRE_EVENT_REMINDER = 'pre_event_reminder', 'Pre-Event Reminder'
-    POST_EVENT_THANK_YOU = 'post_event_thank_you', 'Post-Event Thank You'
-
-
 class WhatsAppCampaignStep(models.Model):
-    """Single step in a WhatsApp sequence (using a fixed template)."""
+    """Single step in a WhatsApp sequence: one approved Meta template."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     campaign = models.ForeignKey(
@@ -115,53 +98,15 @@ class WhatsAppCampaignStep(models.Model):
     delay_hours = models.PositiveIntegerField(default=0)
     delay_minutes = models.PositiveIntegerField(default=0)
     
-    class DelayAnchor(models.TextChoices):
-        PREVIOUS_STEP = 'previous_step', 'After Previous Step / Trigger'
-        BEFORE_EVENT_START = 'before_event_start', 'Before Event Start'
-        AFTER_EVENT_END = 'after_event_end', 'After Event End'
+    # An approved Meta message template, sent as-is with its variables filled
+    # from the lead. ``body_variables`` lists, in order, what goes into {{1}},
+    # {{2}}, … : a lead field name (first_name, last_name, company, job_title,
+    # email, city, country) or a literal string prefixed with "text:".
+    template_name = models.CharField(max_length=255)
+    language_code = models.CharField(max_length=16, default='en')
+    body_variables = models.JSONField(default=list, blank=True)
+    header_variables = models.JSONField(default=list, blank=True)
 
-    delay_anchor = models.CharField(
-        max_length=50,
-        choices=DelayAnchor.choices,
-        default=DelayAnchor.PREVIOUS_STEP,
-    )
-    
-    template_type = models.CharField(
-        max_length=50,
-        choices=TemplateType.choices,
-    )
-
-    #: What each template's delay is measured from. Fixed per template rather
-    #: than chosen: a reminder counts down to the event, a thank-you counts up
-    #: from its end, and the confirmation follows whatever came before it. When
-    #: this was editable the only thing it produced was a reminder that arrived
-    #: after the event it was reminding people about.
-    TEMPLATE_ANCHORS = {
-        TemplateType.REGISTRATION_CONFIRMATION: DelayAnchor.PREVIOUS_STEP,
-        TemplateType.EVENT_INVITATION: DelayAnchor.PREVIOUS_STEP,
-        TemplateType.PRE_EVENT_REMINDER: DelayAnchor.BEFORE_EVENT_START,
-        TemplateType.POST_EVENT_THANK_YOU: DelayAnchor.AFTER_EVENT_END,
-    }
-
-    @classmethod
-    def anchor_for(cls, template_type):
-        """The one anchor this template is ever sent with."""
-        return cls.TEMPLATE_ANCHORS.get(
-            template_type, cls.DelayAnchor.PREVIOUS_STEP,
-        )
-    
-    # Conditional logic
-    class WaitCondition(models.TextChoices):
-        RSVP_ACCEPTED = 'rsvp_accepted', 'RSVP Accepted'
-
-    wait_for_condition = models.CharField(
-        max_length=50,
-        choices=WaitCondition.choices,
-        null=True,
-        blank=True,
-        help_text="If set, the sequence will pause at this step until the condition is met."
-    )
-    
     is_enabled = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -203,13 +148,11 @@ class WhatsAppCampaignEnrollment(models.Model):
     #: Steps are dispatched with .delay() and the enrolment advances straight
     #: away, so a send that fails afterwards leaves no mark: the sequence walks
     #: to the end and reports 'completed'. For someone whose every message
-    #: failed, "completed" is simply untrue — and it is the number an organiser
+    #: failed, "completed" is simply untrue — and it is the number a sender
     #: reads to decide the campaign worked.
     #:
     #: A count rather than a halt. One failed reminder should not cancel the
-    #: thank-you that would still have reached them (the invitation is the
-    #: exception — see halt_enrollment_after_failed_invitation, where the person
-    #: is left waiting on an RSVP to a message that never arrived).
+    #: later step that would still have reached them.
     failed_send_count = models.PositiveSmallIntegerField(default=0)
 
     class Meta:

@@ -689,16 +689,8 @@ def resolve_property_map(integration, access_token: str | None) -> dict:
 # ---------------------------------------------------------------------------
 
 def event_name_for(lead) -> str:
-    """
-    The lead's event name. HubSpot has always sent the name stored on the lead
-    first (unlike Attio, which prefers the mapped event's current name), so an
-    existing portal keeps seeing the same value.
-    """
-    name = (getattr(lead, "event_name", None) or "").strip()
-    if name:
-        return name
-    event = getattr(lead, "event", None)
-    return (getattr(event, "name", None) or "").strip()
+    """The event name stored on the lead."""
+    return (getattr(lead, "event_name", None) or "").strip()
 
 
 def _follow_up_date_only(lead) -> str:

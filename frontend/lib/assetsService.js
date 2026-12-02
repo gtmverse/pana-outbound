@@ -1,17 +1,14 @@
 import apiClient from "./apiClient";
 
 function resolveModuleArgs(moduleOrEventId, moduleIdMaybe) {
-  if (moduleOrEventId === "event" || moduleOrEventId === "lead") {
+  if (moduleOrEventId === "lead") {
     return { module: moduleOrEventId, moduleId: moduleIdMaybe };
   }
-  return { module: "event", moduleId: moduleOrEventId };
+  return { module: "lead", moduleId: moduleOrEventId };
 }
 
 function assetGroupsPath(workspaceId, module, moduleId) {
-  if (module === "lead") {
-    return `/v1/${workspaceId}/leads/${moduleId}/asset-groups/`;
-  }
-  return `/v1/${workspaceId}/events/${moduleId}/asset-groups/`;
+  return `/v1/${workspaceId}/leads/${moduleId}/asset-groups/`;
 }
 
 const assetsService = {

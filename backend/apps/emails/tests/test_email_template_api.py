@@ -29,8 +29,8 @@ class EmailTemplateNameValidationTests(TestCase):
         )
         self.template = EmailTemplate.objects.create(
             workspace=self.workspace,
-            name="Event Registration",
-            category="event",
+            name="Lead Welcome",
+            category="lead",
             subject="Welcome",
             body_html="<p>Hello</p>",
             created_by=self.user,
@@ -43,8 +43,8 @@ class EmailTemplateNameValidationTests(TestCase):
         response = self.client.post(
             self.base_url,
             {
-                "name": "Event Registration",
-                "category": "event",
+                "name": "Lead Welcome",
+                "category": "lead",
                 "subject": "Duplicate",
                 "body_html": "<p>Duplicate</p>",
                 "is_active": True,

@@ -19,8 +19,3 @@ export function demoBookingDetailTabLabel(tab: DemoBookingDetailTabId): string {
 }
 
 /** Linked workspace Event name. Never fall back to session title (`event_name`). */
-export function demoBookingLinkedEventName(booking: {
-  workspace_event?: { name?: string | null } | null;
-} | null | undefined): string {
-  return booking?.workspace_event?.name?.trim() || "";
-}

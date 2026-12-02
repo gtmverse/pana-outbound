@@ -25,7 +25,7 @@ class SyncRunMode(models.TextChoices):
 
 
 class SyncRun(models.Model):
-    """One execution of a CRM contact sync for a connection + event."""
+    """One execution of a CRM contact sync for a connection."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     connection = models.ForeignKey(
@@ -37,13 +37,6 @@ class SyncRun(models.Model):
         Workspace,
         on_delete=models.CASCADE,
         related_name='integration_sync_runs',
-    )
-    event = models.ForeignKey(
-        'events.Event',
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name='crm_sync_runs',
     )
     triggered_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -92,7 +85,6 @@ class SyncRun(models.Model):
             'id': str(self.id),
             'connection_id': str(self.connection_id),
             'workspace_id': str(self.workspace_id),
-            'event_id': str(self.event_id) if self.event_id else None,
             'provider_key': self.provider_key,
             'mode': self.mode,
             'status': self.status,

@@ -205,40 +205,6 @@ def _apply_lead_notes_condition(queryset, operator, value):
     return queryset
 
 
-def _apply_lead_event_condition(queryset, operator, value, *, workspace_id=None):
-    """Filter leads by event association (current event FK or attendance history)."""
-    op = (operator or "").strip()
-    val = (value or "").strip()
-
-    if op == "empty":
-        return queryset.filter(event_id__isnull=True)
-    if op == "not_empty":
-        return queryset.filter(event_id__isnull=False)
-    if not val:
-        return queryset
-
-    from apps.leads.services.lead_event_scope import leads_associated_with_event_q
-
-    event_q = (
-        leads_associated_with_event_q(workspace_id, val)
-        if workspace_id
-        else Q(event_id=val)
-    )
-    if op in ("is", "eq"):
-        return queryset.filter(event_q)
-    if op in ("is_not", "neq"):
-        return queryset.exclude(event_q)
-    if op == "contains":
-        return queryset.filter(
-            Q(event_name__icontains=val) | Q(event__name__icontains=val)
-        )
-    if op == "not_contains":
-        return queryset.exclude(
-            Q(event_name__icontains=val) | Q(event__name__icontains=val)
-        )
-    return queryset
-
-
 DEMO_BOOKING_CONDITION_FIELD_MAP = {
     "lead_name": ("lead_name", "text"),
     "lead_email": ("lead_email", "text"),
@@ -246,30 +212,9 @@ DEMO_BOOKING_CONDITION_FIELD_MAP = {
     "status": ("status", "select"),
     "source": ("source", "select"),
     "mode": ("mode", "select"),
-    "event_name": ("workspace_event__name", "text"),
+    "event_name": ("event_name", "text"),
     "start_time": ("start_time", "date"),
 }
-
-EXPENSE_CONDITION_FIELD_MAP = {
-    "name": ("name", "text"),
-    "status": ("status", "select"),
-    "category": ("category__name", "text"),
-    "event": ("event__name", "text"),
-    "amount": ("amount", "number"),
-    "currency": ("currency", "text"),
-    "spent_from": ("spent_from", "date"),
-    "created_at": ("created_at", "date"),
-}
-
-BUDGET_CONDITION_FIELD_MAP = {
-    "title": ("title", "text"),
-    "event": ("event__name", "text"),
-    "total_budget": ("total_budget", "number"),
-    "total_spent": ("total_spent", "number"),
-    "currency": ("currency", "text"),
-    "created_at": ("created_at", "date"),
-}
-
 
 def apply_condition_filters(queryset, request, field_map: dict):
     """Apply `flt` conditions using a field key → (orm_field, type) map."""
@@ -291,12 +236,14 @@ def apply_lead_condition_filters(queryset, request, *, workspace_id=None):
     """Apply `flt` conditions for the leads list."""
     params = getattr(request, "query_params", None) or {}
     for field, operator, value in parse_flt_tokens(params):
-        if field in ("event", "event_id"):
-            if operator not in ("empty", "not_empty") and not str(value or "").strip():
-                continue
-            queryset = _apply_lead_event_condition(
-                queryset, operator, value, workspace_id=workspace_id
-            )
+        if field in ("account", "account_id"):
+            if operator in ("empty", "not_empty"):
+                queryset = queryset.filter(account_id__isnull=(operator == "empty"))
+            elif str(value or "").strip():
+                if operator in ("is", "eq"):
+                    queryset = queryset.filter(account_id=value)
+                elif operator in ("is_not", "neq"):
+                    queryset = queryset.exclude(account_id=value)
             continue
         if field == "has_linkedin":
             # "Has LinkedIn" / "No LinkedIn": value is true/false.
@@ -324,12 +271,6 @@ def apply_lead_condition_filters(queryset, request, *, workspace_id=None):
         orm_field, field_type = mapped
         if operator not in ("empty", "not_empty") and not str(value or "").strip():
             continue
-        if field == "source" and operator in ("is", "eq") and value == "scanned":
-            queryset = queryset.filter(source__in=["ocr", "qr", "business_card"])
-            continue
-        if field == "source" and operator in ("is_not", "neq") and value == "scanned":
-            queryset = queryset.exclude(source__in=["ocr", "qr", "business_card"])
-            continue
         queryset = apply_field_condition(
             queryset, orm_field, operator, value, field_type=field_type
         )
@@ -341,10 +282,3 @@ def apply_demo_booking_condition_filters(queryset, request):
         queryset, request, DEMO_BOOKING_CONDITION_FIELD_MAP
     )
 
-
-def apply_expense_condition_filters(queryset, request):
-    return apply_condition_filters(queryset, request, EXPENSE_CONDITION_FIELD_MAP)
-
-
-def apply_budget_condition_filters(queryset, request):
-    return apply_condition_filters(queryset, request, BUDGET_CONDITION_FIELD_MAP)

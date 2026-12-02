@@ -41,7 +41,6 @@ import {
   type LeadEnrichMergeFieldKey,
 } from "@/lib/mergeEnrichFields";
 import { hasLeadEnrichMatchKeys } from "@/lib/leadContactEnrich";
-import { suggestLeadEvent } from "@/lib/suggestLeadEvent";
 
 interface LeadBasicFormProps {
   formData: any;
@@ -51,7 +50,6 @@ interface LeadBasicFormProps {
   /** Lifecycle lives on WorkspaceContact; edit form + overview can set it. */
   showLifecycle?: boolean;
   /** Called once with the event running today (by date, then the user's timezone), if any. */
-  onSuggestEvent?: (eventId: string) => void;
 }
 
 export function LeadBasicForm({
@@ -60,11 +58,8 @@ export function LeadBasicForm({
   workspaceId,
   errors = {},
   showLifecycle = false,
-  onSuggestEvent,
 }: LeadBasicFormProps) {
   const [displayNameAuto, setDisplayNameAuto] = useState(true);
-  const [events, setEvents] = useState([]);
-  const [loadingEvents, setLoadingEvents] = useState(false);
   const [enriching, setEnriching] = useState(false);
   const [enrichConflictsOpen, setEnrichConflictsOpen] = useState(false);
   const [pendingEnriched, setPendingEnriched] = useState<Record<
@@ -123,32 +118,9 @@ export function LeadBasicForm({
 
   useEffect(() => {
     if (workspaceId) {
-      fetchEvents();
       fetchTeamMembers();
     }
   }, [workspaceId]);
-
-  async function fetchEvents() {
-    try {
-      setLoadingEvents(true);
-      const response = await apiClient.get(`/v1/${workspaceId}/events/`);
-      const data = response.results || response.data || response;
-
-      const list: any = Array.isArray(data)
-        ? data
-        : data && Array.isArray(data.results)
-          ? data.results
-          : [];
-      setEvents(list);
-      const suggested = onSuggestEvent ? suggestLeadEvent(list) : null;
-      if (suggested) onSuggestEvent?.(suggested.id);
-    } catch (error) {
-      console.error("Failed to fetch events", error);
-      setEvents([]);
-    } finally {
-      setLoadingEvents(false);
-    }
-  }
 
   async function fetchTeamMembers() {
     try {
@@ -453,44 +425,6 @@ export function LeadBasicForm({
             placeholder="https://example.com"
             className={leadFormInputClass()}
           />
-        </div>
-
-        <div>
-          <label className={LEAD_FORM_LABEL_CLASS}>Event</label>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                disabled={loadingEvents}
-                className={leadFormSelectButtonClass(loadingEvents)}
-              >
-                <span className="truncate text-sm">
-                  {loadingEvents
-                    ? "Loading events..."
-                    : formData.event
-                      ? events.find((e) => e.id === formData.event)?.name ||
-                        "Choose an event (optional)"
-                      : "Choose an event (optional)"}
-                </span>
-                <HiOutlineChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
-              <DropdownMenuRadioGroup
-                value={formData.event || ""}
-                onValueChange={(value) => updateFormData({ event: value })}
-              >
-                <DropdownMenuRadioItem value="">
-                  <span className="text-gray-500">None</span>
-                </DropdownMenuRadioItem>
-                {events.map((event) => (
-                  <DropdownMenuRadioItem key={event.id} value={event.id}>
-                    {event.name} ({event.start_date?.split("T")[0]})
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
 
         <div>

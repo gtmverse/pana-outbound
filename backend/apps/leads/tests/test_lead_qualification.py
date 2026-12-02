@@ -5,7 +5,6 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.leads.services.lead_qualification import (
     apply_decision_role_attrs,
@@ -64,11 +63,6 @@ class LeadQualificationApiTests(TestCase):
             role="admin",
             is_active=True,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name="Summit",
-            owner=self.user,
-        )
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
         self.url = f"/api/v1/{self.workspace.id}/leads/"
@@ -81,7 +75,6 @@ class LeadQualificationApiTests(TestCase):
                 "first_name": "Buyer",
                 "last_name": "Lead",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "event_interest_level": "hot",
                 "interested_in": ["product_demo", "pricing"],
                 "decision_role": "decision_maker",
@@ -133,7 +126,6 @@ class LeadQualificationApiTests(TestCase):
                 "first_name": "Mobile",
                 "last_name": "User",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "source": "manual",
                 "company_size": "",
                 "customer_type": "",
@@ -156,7 +148,6 @@ class LeadQualificationApiTests(TestCase):
                 "first_name": "Legacy",
                 "last_name": "Interest",
                 "company": "Acme",
-                "event": str(self.event.id),
                 "source": "manual",
                 "event_interest_level": "medium",
             },

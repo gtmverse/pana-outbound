@@ -217,14 +217,11 @@ def contact_properties_to_lead_data(contact: dict) -> dict:
     }
 
 
-def build_dynamics_lead_create_kwargs(raw, event, user, person, dynamics_id, email) -> dict:
+def build_dynamics_lead_create_kwargs(raw, workspace_id, user, person, dynamics_id, email) -> dict:
     return {
-        "workspace": event.workspace,
+        "workspace_id": workspace_id,
         "workspace_assignment_source": "explicit",
-        "event": event,
         "person": person,
-        "event_name": event.name,
-        "event_date": event.start_date,
         "event_channel": "microsoft-dynamics-365",
         "source": "crm",
         "captured_by": user,
@@ -254,7 +251,7 @@ def find_existing_dynamics_lead(workspace_id, dynamics_id, email=None):
     return None
 
 
-def apply_dynamics_contact_to_lead(lead, raw, event, user, dynamics_id):
+def apply_dynamics_contact_to_lead(lead, raw, user, dynamics_id):
     from apps.leads.services.lead_activity_log import log_contact_sync, snapshot_lead_fields
 
     before = snapshot_lead_fields(lead)
@@ -298,11 +295,10 @@ def apply_dynamics_contact_to_lead(lead, raw, event, user, dynamics_id):
         )
 
 
-def sync_contacts_to_leads(workspace_id, event_id, user, limit_param=None):
+def sync_contacts_to_leads(workspace_id, user, limit_param=None):
     """Fetch Microsoft Dynamics 365 contacts and sync them to local Leads."""
     from apps.integrations.services.credential_resolver import resolve_microsoft_dynamics_365_auth
-    from apps.events.models import Event
-    from apps.leads.models import Lead, Person
+    from apps.leads.models import Lead
     from apps.leads.services.person_merge import get_or_create_person_by_email
 
     result = {"created": 0, "updated": 0, "skipped": 0, "errors": []}
@@ -310,12 +306,6 @@ def sync_contacts_to_leads(workspace_id, event_id, user, limit_param=None):
     integration = resolve_microsoft_dynamics_365_auth(workspace_id)
     if integration is None:
         result["errors"].append("Microsoft Dynamics 365 is not connected for this workspace.")
-        return result
-
-    try:
-        event = Event.objects.get(id=event_id, workspace_id=workspace_id)
-    except Event.DoesNotExist:
-        result["errors"].append("Event not found.")
         return result
 
     access_token, err = get_valid_access_token(integration)
@@ -381,13 +371,13 @@ def sync_contacts_to_leads(workspace_id, event_id, user, limit_param=None):
             with crm_sync_guard():
                 existing = find_existing_dynamics_lead(workspace_id, dynamics_id, email=email)
                 if existing:
-                    apply_dynamics_contact_to_lead(existing, raw, event, user, dynamics_id)
+                    apply_dynamics_contact_to_lead(existing, raw, user, dynamics_id)
                     lead = existing
                     result["updated"] += 1
                 else:
                     lead = Lead.objects.create(
                         **build_dynamics_lead_create_kwargs(
-                            raw, event, user, person, dynamics_id, email
+                            raw, workspace_id, user, person, dynamics_id, email
                         )
                     )
                     result["created"] += 1

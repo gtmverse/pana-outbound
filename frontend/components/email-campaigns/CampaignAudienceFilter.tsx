@@ -306,27 +306,7 @@ export function CampaignAudienceFilter({
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label>Event</Label>
-          <Select
-            value={value.event_id || "all"}
-            onValueChange={(v) => updateCustom("event_id", v)}
-            disabled={disabled}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="All events" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All events</SelectItem>
-              {events.map((ev) => (
-                <SelectItem key={ev.id} value={ev.id}>
-                  {ev.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-2">
-          <Label>Lead status</Label>
+          <Label>Prospect status</Label>
           <Select
             value={value.status || "all"}
             onValueChange={(v) => updateCustom("status", v)}

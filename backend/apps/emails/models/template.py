@@ -8,7 +8,6 @@ class EmailTemplate(models.Model):
     """Email template model for workspace-specific email content."""
     
     CATEGORY_CHOICES = [
-        ('event', 'Event'),
         ('lead', 'Lead'),
         ('general', 'General'),
     ]
@@ -73,40 +72,6 @@ class EmailTemplate(models.Model):
         ]
         
         category_vars = {
-            'event': [
-                {'key': 'event_name', 'label': 'Event Name', 'description': 'Name of the event'},
-                {'key': 'event_date', 'label': 'Event Date', 'description': 'Date of the event'},
-                {'key': 'event_time', 'label': 'Event Time', 'description': 'Time of the event'},
-                {'key': 'event_location', 'label': 'Event Location', 'description': 'Location/venue of the event'},
-                {'key': 'event_description', 'label': 'Event Description', 'description': 'Description of the event'},
-                {'key': 'attendee_name', 'label': 'Attendee Name', 'description': 'Name of the attendee'},
-                {'key': 'attendee_email', 'label': 'Attendee Email', 'description': 'Email of the attendee'},
-                {
-                    'key': 'badge_url',
-                    'label': 'Check-in pass URL',
-                    'description': 'Link to the attendee pass page (use in buttons)',
-                },
-                {
-                    'key': 'badge_qr_url',
-                    'label': 'Check-in QR image URL',
-                    'description': 'Hosted PNG URL — use inside <img src="{badge_qr_url}">',
-                },
-                {
-                    'key': 'badge_qr_html',
-                    'label': 'Check-in QR image block',
-                    'description': 'Ready-to-use QR <img> HTML (best for rich-text templates)',
-                },
-                {
-                    'key': 'badge_link_html',
-                    'label': 'Check-in pass link block',
-                    'description': 'Button + text link to the pass (use when images may be blocked)',
-                },
-                {
-                    'key': 'badge_pass_html',
-                    'label': 'Check-in pass block',
-                    'description': 'QR image + pass link fallback (recommended for registration emails)',
-                },
-            ],
             'lead': [
                 {'key': 'lead_name', 'label': 'Lead Name', 'description': 'Name of the lead'},
                 {'key': 'lead_first_name', 'label': 'Lead First Name', 'description': 'First name of the lead'},
@@ -117,10 +82,9 @@ class EmailTemplate(models.Model):
                 {'key': 'assigned_to', 'label': 'Assigned To', 'description': 'Name of assigned sales rep'},
                 {'key': 'lead_status', 'label': 'Lead Status', 'description': 'Current status of the lead'},
                 {'key': 'lead_phone', 'label': 'Lead Phone', 'description': 'Phone number of the lead'},
-                {'key': 'event_name', 'label': 'Event Name', 'description': 'Event the lead was captured at (if any)'},
-                {'key': 'event_date', 'label': 'Event Date', 'description': 'Date of the lead’s event (if any)'},
-                {'key': 'event_time', 'label': 'Event Time', 'description': 'Time of the lead’s event (if any)'},
-                {'key': 'event_location', 'label': 'Event Location', 'description': 'Venue/location of the lead’s event (if any)'},
+                {'key': 'lead_title', 'label': 'Lead Job Title', 'description': 'Job title of the lead'},
+                {'key': 'account_name', 'label': 'Account Name', 'description': 'Company (account) the lead works at'},
+                {'key': 'personalized_line', 'label': 'Personalized Opener', 'description': 'AI-written opening line for this lead (autopilot)'},
                 {'key': 'team_member_name', 'label': 'Captured By (Name)', 'description': 'Team member who captured the lead (internal emails)'},
                 {'key': 'team_member_email', 'label': 'Captured By (Email)', 'description': 'Email of the team member who captured the lead (internal emails)'},
                 {'key': 'assigned_to_name', 'label': 'Assignee Name', 'description': 'Full name of the assigned team member (internal emails)'},

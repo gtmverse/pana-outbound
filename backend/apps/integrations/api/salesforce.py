@@ -2,7 +2,6 @@
 
 import logging
 
-from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -11,7 +10,6 @@ from rest_framework.response import Response
 
 from apps.integrations.services.credential_resolver import resolve_salesforce_auth
 from apps.integrations.services import connector_runtime, salesforce_service
-from apps.events.models import Event
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
 logger = logging.getLogger(__name__)
@@ -128,19 +126,13 @@ def salesforce_disconnect(request):
 @permission_classes([IsAuthenticated])
 def salesforce_sync(request):
     workspace_id = request.data.get('workspace_id')
-    event_id = request.data.get('event_id')
 
     workspace, err = _get_workspace(request, workspace_id)
     if err:
         return err
 
-    if not event_id:
-        return Response({'error': 'event_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-
-    event = get_object_or_404(Event, id=event_id, workspace=workspace)
-
     try:
-        result = salesforce_service.sync_contacts(workspace, event, request.user)
+        result = salesforce_service.sync_contacts(workspace, request.user)
     except Exception:
         logger.exception('Salesforce sync failed')
         return Response({'error': 'Sync failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

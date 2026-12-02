@@ -53,7 +53,7 @@ def _is_allowed(module_perms: dict | None, action: str) -> bool:
 
 
 def check_permission(user, workspace_id, module: str, action: str) -> bool:
-    """Global module permission (lead, expense, event, …)."""
+    """Global module permission (lead, demo, event, …)."""
     if getattr(user, 'is_superuser', False):
         return True
     membership = get_membership(user, workspace_id)
@@ -64,7 +64,7 @@ def check_permission(user, workspace_id, module: str, action: str) -> bool:
 
 
 def check_scoped_permission(user, workspace_id, scope_module: str, action: str) -> bool:
-    """Event-scoped permission (event_scoped.leads, event_scoped.expenses, …)."""
+    """Event-scoped permission (event_scoped.leads, event_scoped.tasks, …)."""
     if getattr(user, 'is_superuser', False):
         return True
     membership = get_membership(user, workspace_id)

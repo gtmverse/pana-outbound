@@ -20,13 +20,29 @@ _HOSTNAME_RE = re.compile(
     r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z]{2,63}$"
 )
 
-SERVICE_TYPE_TO_PATH = {
-    "share": None,
-    "forms": "/f/",
-    "events": "/e/",
-    "business_cards": "/bc/",
-}
 
+
+def origin_for_public_host(host: str) -> str:
+    """Build an origin from hostname[:port] or a full URL."""
+    raw = (host or "").strip().rstrip("/")
+    if not raw:
+        return ""
+    if raw.startswith(("http://", "https://")):
+        return raw
+    if raw.startswith("localhost") or raw.startswith("127.0.0.1"):
+        return f"http://{raw}"
+    return f"https://{raw}"
+
+
+def get_public_share_base_url() -> str:
+    """Global share origin from SHARE_DOMAIN / PUBLIC_BASE_DOMAIN, else the local share app."""
+    share = (getattr(settings, "SHARE_DOMAIN", None) or "").strip()
+    if share:
+        return origin_for_public_host(share)
+    public = (getattr(settings, "PUBLIC_BASE_DOMAIN", None) or "").strip()
+    if public:
+        return origin_for_public_host(public)
+    return "http://localhost:3001"
 
 def normalize_hostname(raw: str) -> str:
     value = (raw or "").strip().lower()
@@ -117,7 +133,7 @@ def get_active_public_host(
 
 def get_workspace_share_base_url(workspace: Workspace | None) -> str:
     """
-    Share app origin for workspace-aware links (badges, QR, etc.).
+    Share app origin for workspace-aware public links.
 
     Priority: active custom hostname → platform subdomain → global share domain.
     """
@@ -128,8 +144,6 @@ def get_workspace_share_base_url(workspace: Workspace | None) -> str:
         platform = build_platform_subdomain_url(workspace)
         if platform:
             return platform.rstrip("/")
-
-    from apps.qr.utils import get_public_share_base_url
 
     return get_public_share_base_url()
 
@@ -145,8 +159,6 @@ def get_workspace_public_origin(
     platform = build_platform_subdomain_url(workspace)
     if platform:
         return platform.rstrip("/")
-
-    from apps.qr.utils import get_public_share_base_url, origin_for_public_host
 
     # Only use the share stack when SHARE_DOMAIN / PUBLIC_BASE_DOMAIN is configured.
     # get_public_share_base_url() may otherwise fall through to API_BASE_URL.

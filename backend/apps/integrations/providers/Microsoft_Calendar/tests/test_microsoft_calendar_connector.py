@@ -45,10 +45,6 @@ class MicrosoftCalendarConnectorTests(TestCase):
 
     @patch(
         'apps.integrations.providers.Microsoft_Calendar.provider.'
-        'MicrosoftCalendarService.sync_event_to_microsoft_calendar'
-    )
-    @patch(
-        'apps.integrations.providers.Microsoft_Calendar.provider.'
         'MicrosoftCalendarService.get_user_profile'
     )
     @patch(
@@ -56,7 +52,7 @@ class MicrosoftCalendarConnectorTests(TestCase):
         'MicrosoftCalendarService.exchange_code_for_tokens'
     )
     def test_complete_connect_keys_connection_by_pana_user_id(
-        self, mock_exchange, mock_profile, mock_sync
+        self, mock_exchange, mock_profile
     ):
         mock_exchange.return_value = {
             'access_token': 'access-123',
@@ -89,17 +85,13 @@ class MicrosoftCalendarConnectorTests(TestCase):
 
     @patch(
         'apps.integrations.providers.Microsoft_Calendar.provider.'
-        'MicrosoftCalendarService.sync_event_to_microsoft_calendar'
-    )
-    @patch(
-        'apps.integrations.providers.Microsoft_Calendar.provider.'
         'MicrosoftCalendarService.get_user_profile'
     )
     @patch(
         'apps.integrations.providers.Microsoft_Calendar.provider.'
         'MicrosoftCalendarService.exchange_code_for_tokens'
     )
-    def test_two_users_can_each_connect(self, mock_exchange, mock_profile, mock_sync):
+    def test_two_users_can_each_connect(self, mock_exchange, mock_profile):
         mock_exchange.return_value = {
             'access_token': 'access-123',
             'refresh_token': 'refresh-456',
@@ -139,10 +131,6 @@ class MicrosoftCalendarConnectorTests(TestCase):
 
     @patch(
         'apps.integrations.providers.Microsoft_Calendar.provider.'
-        'MicrosoftCalendarService.sync_event_to_microsoft_calendar'
-    )
-    @patch(
-        'apps.integrations.providers.Microsoft_Calendar.provider.'
         'MicrosoftCalendarService.get_user_profile'
     )
     @patch(
@@ -150,7 +138,7 @@ class MicrosoftCalendarConnectorTests(TestCase):
         'MicrosoftCalendarService.exchange_code_for_tokens'
     )
     def test_reconnect_migrates_legacy_graph_account_id(
-        self, mock_exchange, mock_profile, mock_sync
+        self, mock_exchange, mock_profile
     ):
         legacy = Connection.objects.create(
             workspace=self.workspace,

@@ -52,8 +52,11 @@ def _reset_daily_counter_if_needed(connection: MailboxConnection) -> None:
 
 def check_send_limit(connection: MailboxConnection) -> str | None:
     _reset_daily_counter_if_needed(connection)
-    if connection.daily_send_count >= connection.daily_send_limit:
-        return f'Daily send limit ({connection.daily_send_limit}) reached for this mailbox'
+    if connection.paused_reason:
+        return f'Mailbox paused: {connection.paused_reason}'
+    limit = connection.effective_daily_limit
+    if connection.daily_send_count >= limit:
+        return f'Daily send limit ({limit}) reached for this mailbox'
     return None
 
 

@@ -38,25 +38,7 @@ _KPI_LABELS = {
     "qualified": "Qualified",
     "won": "Won",
     "win_rate_percent": "Win rate (%)",
-    "total_attendees": "Total attendees",
-    "new_attendees": "New attendees",
-    "returning_attendees": "Returning attendees",
-    "new_pct": "New (%)",
-    "returning_pct": "Returning (%)",
     "total_count": "Total count",
-    "total_spend": "Total spend",
-    "approved_spend": "Approved spend",
-    "pending_count": "Pending count",
-    "budget_count": "Budget count",
-    "total_budget": "Total budget",
-    "total_spent": "Total spent",
-    "total_remaining": "Remaining",
-    "total_committed": "Committed",
-    "utilization_percent": "Utilization (%)",
-    "total_events": "Total events",
-    "active_count": "Active events",
-    "completed_count": "Completed events",
-    "total_allocated_budget": "Total allocated budget",
     "total_leads": "Total leads",
     "total_demo_bookings": "Total demo bookings",
 }
@@ -64,11 +46,7 @@ _KPI_LABELS = {
 _BREAKDOWN_TITLES = {
     "by_status": "By status",
     "by_source": "By source",
-    "by_audience": "By audience",
     "by_mode": "By mode",
-    "by_category": "By category",
-    "by_health": "By health",
-    "by_event_type": "By event type",
 }
 
 
@@ -238,37 +216,6 @@ def _pie_chart(items: list[dict], *, width_pt: float = 260, height_pt: float = 1
     return drawing
 
 
-def _budget_vs_actual_chart(rows: list[dict], *, width_pt: float = 500, height_pt: float = 200):
-    if not rows:
-        return None
-
-    labels = [_truncate_label(str(row.get("label") or "—"), 12) for row in rows[:8]]
-    budget_values = [float(row.get("budget") or 0) for row in rows[:8]]
-    spent_values = [float(row.get("spent") or 0) for row in rows[:8]]
-    if not any(budget_values) and not any(spent_values):
-        return None
-
-    drawing = Drawing(width_pt, height_pt)
-    chart = VerticalBarChart()
-    chart.x = 40
-    chart.y = 35
-    chart.width = width_pt - 70
-    chart.height = height_pt - 65
-    chart.data = [budget_values, spent_values]
-    chart.categoryAxis.categoryNames = labels
-    chart.categoryAxis.labels.fontSize = 7
-    chart.categoryAxis.labels.angle = 30
-    chart.valueAxis.labels.fontSize = 8
-    chart.groupSpacing = 12
-    chart.barSpacing = 2
-    chart.bars.strokeWidth = 0
-    for idx in range(len(labels)):
-        chart.bars[(0, idx)].fillColor = colors.HexColor("#6b7280")
-        chart.bars[(1, idx)].fillColor = colors.HexColor(_CHART_COLORS[0])
-    drawing.add(chart)
-    return drawing
-
-
 def generate_module_report_pdf(
     title: str,
     payload: dict,
@@ -371,27 +318,6 @@ def generate_module_report_pdf(
         if breakdown_table:
             story.append(Spacer(1, 4))
             story.append(breakdown_table)
-
-    budget_rows = payload.get("budget_vs_actual") or []
-    if budget_rows:
-        story.append(Spacer(1, 8))
-        story.append(_p("Budget vs actual", section_style))
-        budget_chart = _budget_vs_actual_chart(budget_rows)
-        if budget_chart:
-            story.append(_drawing_flowable(budget_chart, 6.5 * inch, 2.4 * inch))
-        rows = [["Label", "Budget", "Spent"]]
-        for row in budget_rows:
-            rows.append(
-                [
-                    row.get("label") or "—",
-                    _format_kpi_value("total_budget", row.get("budget", 0), currency),
-                    _format_kpi_value("total_spent", row.get("spent", 0), currency),
-                ]
-            )
-        budget_table = _table(rows, [3.5 * inch, 1.75 * inch, 1.75 * inch])
-        if budget_table:
-            story.append(Spacer(1, 4))
-            story.append(budget_table)
 
     series = payload.get("series") or []
     if series:

@@ -19,17 +19,10 @@ def build_connection_metadata(connection: Connection, request) -> dict:
 
 
 def _hubspot_metadata(connection: Connection, request) -> dict:
-    payload: dict = {'connected': connection.status == 'connected'}
-    event_id = (connection.config or {}).get('default_sync_event_id')
-    event_name = (connection.config or {}).get('default_sync_event_name')
-
-    if event_id:
-        if not event_name:
-            from apps.events.models import Event
-
-            event = Event.objects.filter(id=event_id, workspace_id=connection.workspace_id).first()
-            event_name = event.name if event else None
-        payload['auto_sync_event'] = {'id': str(event_id), 'name': event_name or 'Event'}
+    payload: dict = {
+        'connected': connection.status == 'connected',
+        'auto_sync_enabled': bool((connection.config or {}).get('auto_sync_enabled')),
+    }
     payload['webhook_url'] = build_scoped_webhook_url(
         'hubspot',
         connection.workspace_id,
@@ -96,9 +89,7 @@ def _knowlarity_metadata(connection: Connection, request) -> dict:
         'last_event_at': last_event_at.isoformat() if last_event_at else None,
         'webhook_url': webhook_url,
         'webhook_secret_configured': bool(adapter.webhook_secret),
-        'form_id': str(adapter.form_id) if adapter.form_id else None,
         'call_status_custom_field': adapter.call_status_custom_field,
-        'default_event_id': str(adapter.default_event_id) if adapter.default_event_id else None,
     }
 
 
@@ -107,8 +98,6 @@ def _zohocrm_metadata(connection: Connection, request) -> dict:
 
     if not auth:
         return {"connected": False}
-
-    config = connection.config or {}
 
     payload = {
         "connected": True,
@@ -119,14 +108,8 @@ def _zohocrm_metadata(connection: Connection, request) -> dict:
         "data_center": auth.data_center,
         "expires_at": connection.expires_at.isoformat() if connection.expires_at else None,
         "auto_sync_configured": auth.auto_sync_configured,
+        "auto_sync_enabled": auth.auto_sync_enabled,
     }
-
-    event = auth.default_sync_event
-    if event:
-        payload["default_sync_event"] = {
-            "id": str(event.id),
-            "name": event.name,
-        }
 
     return payload
 

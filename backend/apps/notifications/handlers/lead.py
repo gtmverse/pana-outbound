@@ -60,7 +60,6 @@ def handle_lead_created(event):
         'Name': _lead_card_name(lead, fallback=p.get('display_name') or ''),
         'Email': lead.email or (lead.person.primary_email if lead.person else ''),
         'LinkedIn': lead.linkedin_url or (lead.person.linkedin_url if lead.person else ''),
-        'Event Name': lead.event_name or (lead.event.name if lead.event else ''),
         'Company Name': lead.company or (lead.person.current_company if lead.person else ''),
         'Interest Level': lead.get_event_interest_level_display() if lead.event_interest_level else '',
         'Source': lead.get_source_display() if lead.source else '',
@@ -79,7 +78,7 @@ def handle_lead_created(event):
         target_id=lead.id,
         target_url=p.get(
             'target_url',
-            f'/events/{event.workspace_id}/leads/{lead.slug or lead.id}',
+            f'/w/{event.workspace_id}/leads/{lead.slug or lead.id}',
         ),
         idempotency_key_template=f'lead.created:{lead.id}:{{recipient_id}}',
         source_event=event,
@@ -92,7 +91,7 @@ def _lead_for_event(lead_id):
     from apps.leads.models import Lead
 
     return (
-        Lead.objects.select_related('person', 'event', 'workspace', 'assigned_to')
+        Lead.objects.select_related('person', 'workspace', 'assigned_to')
         .filter(id=lead_id)
         .first()
     )
@@ -227,7 +226,7 @@ def handle_lead_status_changed(event):
         target_id=lead.id,
         target_url=p.get(
             'target_url',
-            f'/events/{event.workspace_id}/leads/{lead.slug or lead.id}',
+            f'/w/{event.workspace_id}/leads/{lead.slug or lead.id}',
         ),
         idempotency_key=f'lead.status:{lead.id}:{new_status}',
         group_key=f'lead.status:{lead.id}',
@@ -290,68 +289,6 @@ def handle_lead_follow_up_reminder(event):
     )
 
 
-def handle_lead_card_scan_batch_completed(event):
-    """
-    lead.card_scan_batch_completed — summary to the user who started the scan.
-
-    Rapid single-card batches (common on mobile) collapse into one in-app
-    notification within a 2-minute window via group_key + aggregated stats.
-    """
-    from apps.leads.models.card_scan import LeadCardScanBatch
-    from apps.leads.services.lead_card_scan_service import (
-        aggregate_recent_card_scan_summary,
-        card_scan_notification_group_key,
-    )
-    from apps.users.models import User
-
-    p = event.payload or {}
-    recipient_id = p.get('recipient_id')
-    batch_id = p.get('batch_id')
-    if not recipient_id or not batch_id:
-        return
-
-    recipient = User.objects.filter(id=recipient_id).first()
-    if not recipient:
-        return
-
-    batch = LeadCardScanBatch.objects.filter(id=batch_id).first()
-    summary = aggregate_recent_card_scan_summary(
-        workspace_id=event.workspace_id,
-        recipient_id=recipient_id,
-        fallback_batch=batch,
-        fallback_stats=p.get('stats') if isinstance(p.get('stats'), dict) else {},
-        fallback_title=p.get('title') or '',
-        fallback_description=p.get('description') or '',
-    )
-    title = summary['title']
-    description = summary['description']
-    target_id = summary.get('latest_batch_id') or batch_id
-    target_url = p.get('target_url') or (
-        f'/events/{event.workspace_id}/leads?cardScanBatch={target_id}'
-    )
-    group_key = card_scan_notification_group_key(
-        workspace_id=event.workspace_id,
-        recipient_id=recipient.id,
-    )
-
-    # actor=None: recipient is the scanner; create_notification skips actor==recipient.
-    create_notification(
-        workspace=event.workspace,
-        recipient=recipient,
-        actor=None,
-        category='lead',
-        verb='card_scan_batch_completed',
-        title=title,
-        description=description,
-        target_type='lead_card_scan_batch',
-        target_id=target_id,
-        target_url=target_url,
-        idempotency_key=f'lead.card_scan_batch:{batch_id}:{recipient.id}',
-        group_key=group_key,
-        source_event=event,
-    )
-
-
 def handle_lead_note_mentioned(event):
     """lead.note_mentioned — notify mentioned workspace members."""
     from apps.users.models import User
@@ -384,7 +321,7 @@ def handle_lead_note_mentioned(event):
         target_id=p.get('lead_id'),
         target_url=p.get(
             'target_url',
-            f"/events/{event.workspace_id}/leads/{p.get('lead_id')}",
+            f"/w/{event.workspace_id}/leads/{p.get('lead_id')}",
         ),
         idempotency_key_template=(
             f"lead.note_mentioned:{p.get('note_id')}:{{recipient_id}}"

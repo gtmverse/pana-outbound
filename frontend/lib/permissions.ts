@@ -23,10 +23,10 @@ export type ScopedPermissions = {
 
 /** Maps module list/report routes to Role.permissions module keys. */
 export const MODULE_REPORT_PERMISSION: Record<string, PermissionModule> = {
-  "/events/[workspaceId]/demo-bookings": "demo",
-  "/events/[workspaceId]/leads": "lead",
-  "/events/[workspaceId]/expenses": "expense",
-  "/events/[workspaceId]/expenses/budgets": "budget",
+  "/w/[workspaceId]/demo-bookings": "demo",
+  "/w/[workspaceId]/leads": "lead",
+  "/w/[workspaceId]/expenses": "expense",
+  "/w/[workspaceId]/expenses/budgets": "budget",
 };
 
 export function isWorkspaceOwner(userData: unknown): boolean {

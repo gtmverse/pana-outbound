@@ -23,7 +23,6 @@ from apps.integrations.services.chili_piper_client import (
     ChiliPiperPermissionError,
 )
 from apps.leads.models import Lead
-from apps.leads.services.demo_booking_create import DemoBookingCreateError, resolve_workspace_event
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +177,7 @@ def chili_piper_router_people(request, workspace_id, router_slug):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def chili_piper_book_confirm(request, workspace_id):
-    """POST .../chili-piper/book/confirm/ {route_id, start_time, event_name?, notes?, workspace_event_id?}
+    """POST .../chili-piper/book/confirm/ {route_id, start_time, event_name?, notes?}
     — books one offered slot; the optional fields go on the DemoBooking."""
     denied = permissions.require_workspace_member(request, workspace_id)
     if denied:
@@ -192,7 +191,7 @@ def chili_piper_book_confirm(request, workspace_id):
         return Response({'error': 'Routing session not found'}, status=404)
 
     routing = get_object_or_404(
-        ChiliPiperRouting.objects.select_related('workspace', 'lead', 'lead__person', 'lead__event'),
+        ChiliPiperRouting.objects.select_related('workspace', 'lead', 'lead__person'),
         route_id=route_id,
         workspace_id=workspace_id,
     )
@@ -202,18 +201,9 @@ def chili_piper_book_confirm(request, workspace_id):
             status=status.HTTP_409_CONFLICT,
         )
 
-    # Validate the Event before booking: a bad id must not leave a Chili Piper
-    # meeting with no DemoBooking behind it.
-    try:
-        workspace_event = resolve_workspace_event(
-            workspace=routing.workspace, payload=request.data, lead=routing.lead
-        )
-    except DemoBookingCreateError as exc:
-        return Response(exc.payload, status=exc.status_code)
     booking_fields = {
         'event_name': str(request.data.get('event_name') or ''),
         'notes': str(request.data.get('notes') or ''),
-        'workspace_event': workspace_event,
     }
 
     try:

@@ -13,12 +13,6 @@ def infer_lead_workspace(lead: Lead):
 
     Returns (workspace, assignment_source) or (None, None).
     """
-    if lead.event_id and lead.event:
-        return lead.event.workspace, 'inferred'
-
-    if lead.business_card_id and lead.business_card:
-        return lead.business_card.workspace, 'inferred'
-
     if lead.team_id and lead.team:
         return lead.team.workspace, 'inferred'
 

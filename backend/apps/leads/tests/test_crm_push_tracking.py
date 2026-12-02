@@ -3,7 +3,6 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.events.models import Event
 from apps.leads.models import Lead
 from apps.leads.models.activity import LeadActivity
 from apps.leads.services.crm_push_tracking import (
@@ -25,18 +24,12 @@ class CrmPushTrackingTests(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace, user=self.user, is_active=True, role="admin"
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            owner=self.user,
-            name="Event",
-        )
         person, _ = get_or_create_person_by_email(
             "track@test.com",
             defaults={"full_name": "Track"},
         )
         self.lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=person,
             email="track@test.com",
             source="manual",

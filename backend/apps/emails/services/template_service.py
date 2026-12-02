@@ -7,11 +7,6 @@ from django.conf import settings
 import resend
 
 from apps.emails.models import EmailTemplate
-from apps.leads.services.badge_qr import (
-    BADGE_QR_CONTENT_ID,
-    embed_badge_qr_in_html,
-    inline_badge_qr_attachment,
-)
 
 
 class EmailTemplateService:
@@ -43,10 +38,7 @@ class EmailTemplateService:
         
         return {
             'subject': replace_variables(template.subject, context),
-            'body_html': embed_badge_qr_in_html(
-                replace_variables(template.body_html, context),
-                context,
-            ),
+            'body_html': replace_variables(template.body_html, context),
             'body_text': replace_variables(template.body_text, context) if template.body_text else '',
         }
     
@@ -129,27 +121,10 @@ class EmailTemplateService:
         
         rendered = cls.render_template(template, context)
 
-        body_text = rendered["body_text"]
-        badge_url = (context.get("badge_url") or "").strip()
-        html = rendered["body_html"] or ""
-        if badge_url and (
-            "View your check-in pass" in html
-            or badge_url in html
-            or BADGE_QR_CONTENT_ID in html
-        ):
-            pass_line = f"\n\nYour check-in pass: {badge_url}"
-            body_text = f"{body_text}{pass_line}" if body_text else pass_line.strip()
-
-        attachments = None
-        if badge_url and BADGE_QR_CONTENT_ID in rendered["body_html"]:
-            qr_value = (context.get("badge_code") or "").strip() or badge_url
-            attachments = [inline_badge_qr_attachment(qr_value)]
-
         return cls.send_email(
             to_email=to_email,
             subject=rendered['subject'],
             body_html=rendered['body_html'],
-            body_text=body_text,
+            body_text=rendered["body_text"],
             from_email=from_email,
-            attachments=attachments,
         )

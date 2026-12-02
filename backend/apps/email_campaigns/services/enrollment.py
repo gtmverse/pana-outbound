@@ -53,18 +53,15 @@ NURTURE_SEQUENCE_TRIGGERS = frozenset(
         SequenceTriggerType.LEAD_CREATED,
         SequenceTriggerType.LEAD_STATUS_CHANGE,
         SequenceTriggerType.LEAD_ASSIGNED,
-        SequenceTriggerType.EVENT_FOLLOWUP,
     }
 )
-# Audience modes that react to an event — respect step waits, but do not drip
+# Audience modes that react to a lead change — respect step waits, but do not drip
 # across the day with capacity spacing (list/manual keep spacing).
 ACTION_TRIGGER_TYPES = frozenset(
     {
         SequenceTriggerType.LEAD_CREATED,
         SequenceTriggerType.LEAD_STATUS_CHANGE,
         SequenceTriggerType.LEAD_ASSIGNED,
-        SequenceTriggerType.EVENT_FOLLOWUP,
-        SequenceTriggerType.EVENT_REGISTRATION,
     }
 )
 
@@ -86,37 +83,18 @@ def _matches_trigger_conditions(lead: Lead, conditions: dict) -> bool:
     """
     Match lead against sequence trigger_conditions.
 
-    Supports CampaignAudienceFilter keys (event_id, status, source, …) plus:
-    - event_ids / events: list of event UUIDs
+    Supports CampaignAudienceFilter keys (status, source, team_id, …) plus:
     - sources: list of lead.source values
-    - form_ids: require source=form (submission FK not on Lead yet)
     """
     if not conditions:
         return True
-
-    event_ids = _as_id_set(
-        conditions.get('event_ids')
-        or conditions.get('events')
-        or conditions.get('event_id')
-    )
-    if event_ids:
-        if not lead.event_id or str(lead.event_id) not in event_ids:
-            return False
 
     sources = _as_id_set(conditions.get('sources') or conditions.get('source'))
     if sources:
         if str(getattr(lead, 'source', '') or '') not in sources:
             return False
 
-    form_ids = _as_id_set(conditions.get('form_ids') or conditions.get('form_id'))
-    if form_ids:
-        if str(getattr(lead, 'source', '') or '') != 'form':
-            return False
-
     params = audience_filter_to_params(conditions)
-    if params.get('event_id') and not event_ids:
-        if str(lead.event_id) != str(params['event_id']):
-            return False
     if params.get('status') and str(lead.status) != str(params['status']):
         return False
     if params.get('source') and not sources:
@@ -144,10 +122,6 @@ def active_sequences_matching_lead(
             continue
         if not _matches_trigger_conditions(lead, sequence.trigger_conditions or {}):
             continue
-        if trigger_type == SequenceTriggerType.EVENT_FOLLOWUP and not lead.event_id:
-            continue
-        if trigger_type == SequenceTriggerType.EVENT_REGISTRATION and not lead.event_id:
-            continue
         matched.append(sequence)
     return matched
 
@@ -161,77 +135,6 @@ def lead_has_nurture_sequence(
     if trigger_type not in NURTURE_SEQUENCE_TRIGGERS:
         return False
     return bool(active_sequences_matching_lead(workspace_id, lead, trigger_type))
-
-
-# Pre-registration nurture: exit these when the lead registers for the event,
-# unless trigger_conditions.exit_on_registration is explicitly false.
-_DEFAULT_EXIT_ON_REGISTRATION_TRIGGERS = frozenset(
-    {
-        SequenceTriggerType.LEAD_CREATED,
-        SequenceTriggerType.EVENT_FOLLOWUP,
-    }
-)
-
-
-def sequence_exits_on_registration(sequence: EmailSequence) -> bool:
-    conditions = sequence.trigger_conditions or {}
-    if 'exit_on_registration' in conditions:
-        return bool(conditions.get('exit_on_registration'))
-    return sequence.trigger_type in _DEFAULT_EXIT_ON_REGISTRATION_TRIGGERS
-
-
-def stop_enrollments_on_registration(lead: Lead) -> list[SequenceEnrollment]:
-    """
-    Stop active enrollments in invite/intent sequences when a lead registers.
-
-    Sets status to completed and clears next_send_at (journey transition, not unsubscribe).
-    """
-    if not lead.workspace_id:
-        return []
-    active = (
-        SequenceEnrollment.objects.filter(
-            lead=lead,
-            status=EnrollmentStatus.ACTIVE,
-            sequence__workspace_id=lead.workspace_id,
-        )
-        .select_related('sequence')
-    )
-    stopped = []
-    for enrollment in active:
-        if not sequence_exits_on_registration(enrollment.sequence):
-            continue
-        # Prefer stopping event-scoped nurture for the same event when set.
-        conditions = enrollment.sequence.trigger_conditions or {}
-        event_ids = _as_id_set(
-            conditions.get('event_ids')
-            or conditions.get('events')
-            or conditions.get('event_id')
-        )
-        if event_ids and lead.event_id and str(lead.event_id) not in event_ids:
-            continue
-        enrollment.status = EnrollmentStatus.COMPLETED
-        enrollment.next_send_at = None
-        enrollment.save(update_fields=['status', 'next_send_at'])
-        stopped.append(enrollment)
-    return stopped
-
-
-def handle_lead_event_registered(lead: Lead) -> dict:
-    """
-    Registration journey transition: leave invite sequences, enter registered journey.
-
-    Call after event registration is confirmed (new registrant or recapture).
-    Transactional confirmation remains on ``on_event_registration``.
-    """
-    if not lead or not lead.workspace_id or not lead.event_id:
-        return {'stopped': [], 'enrolled': []}
-    stopped = stop_enrollments_on_registration(lead)
-    enrolled = enroll_leads_for_trigger(
-        lead.workspace_id,
-        lead,
-        SequenceTriggerType.EVENT_REGISTRATION,
-    )
-    return {'stopped': stopped, 'enrolled': enrolled}
 
 
 def _first_enabled_step(sequence: EmailSequence) -> SequenceStep | None:

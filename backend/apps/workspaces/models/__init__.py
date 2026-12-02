@@ -1,4 +1,3 @@
-# event-management/backend/apps/workspaces/models/__init__.py
 from .workspace import Workspace
 from .membership import WorkspaceMembership
 from .icp_config import WorkspaceICPConfig

@@ -10,7 +10,6 @@ from rest_framework.test import APIClient
 
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.leads.models import DemoBooking
-from apps.events.models import Event
 
 User = get_user_model()
 
@@ -123,80 +122,3 @@ class MicrosoftCalendarSyncTests(TestCase):
         mock_delete.assert_called_once()
         url = mock_delete.call_args[0][0]
         self.assertIn('/me/events/ms-evt-999', url)
-
-    @patch('requests.request')
-    def test_event_update_syncs_to_microsoft(self, mock_request):
-        mock_response = MagicMock()
-        mock_response.ok = True
-        mock_response.status_code = 200
-        mock_response.content = b'{"id": "ms-evt-777", "webLink": "https://outlook.live.com/evt", "onlineMeeting": {"joinUrl": "https://teams.microsoft.com/j"}}'
-        mock_response.json.return_value = {
-            "id": "ms-evt-777",
-            "webLink": "https://outlook.live.com/evt",
-            "onlineMeeting": {"joinUrl": "https://teams.microsoft.com/j"}
-        }
-        mock_request.return_value = mock_response
-
-        # Create Event
-        event = Event.objects.create(
-            workspace=self.workspace,
-            owner=self.user,
-            name='Original Workshop Name',
-            start_date=(timezone.now() + timedelta(days=2)).date(),
-            start_time=timezone.now().time(),
-            end_date=(timezone.now() + timedelta(days=2)).date(),
-            end_time=(timezone.now() + timedelta(days=2, hours=2)).time(),
-            timezone='UTC',
-            microsoft_calendar_event_id='ms-evt-777',
-            calendar_sync_enabled=True,
-        )
-
-        # Update Event via API
-        response = self.client.patch(
-            f'/api/v1/{self.workspace.id}/events/{event.id}/',
-            {
-                'name': 'Updated Workshop Name',
-            },
-            format='json'
-        )
-        self.assertEqual(response.status_code, 200)
-
-        # Verify requests.request was called for PATCH
-        patch_call = [call for call in mock_request.call_args_list if call.kwargs.get('method') == 'PATCH' or call.args[0] == 'PATCH']
-        self.assertTrue(len(patch_call) > 0)
-        url = patch_call[0].kwargs.get('url') or patch_call[0].args[1]
-        self.assertIn('/me/events/ms-evt-777', url)
-        payload = patch_call[0].kwargs.get('json')
-        self.assertEqual(payload['subject'], 'Updated Workshop Name')
-
-    @patch('requests.delete')
-    def test_event_delete_syncs_to_microsoft(self, mock_delete):
-        mock_response = MagicMock()
-        mock_response.ok = True
-        mock_response.status_code = 204
-        mock_delete.return_value = mock_response
-
-        # Create Event
-        event = Event.objects.create(
-            workspace=self.workspace,
-            owner=self.user,
-            name='Delete Me Event',
-            start_date=(timezone.now() + timedelta(days=2)).date(),
-            start_time=timezone.now().time(),
-            end_date=(timezone.now() + timedelta(days=2)).date(),
-            end_time=(timezone.now() + timedelta(days=2, hours=2)).time(),
-            timezone='UTC',
-            microsoft_calendar_event_id='ms-evt-777',
-            calendar_sync_enabled=True,
-        )
-
-        # Delete Event via API
-        response = self.client.delete(
-            f'/api/v1/{self.workspace.id}/events/{event.id}/',
-        )
-        self.assertEqual(response.status_code, 204)
-
-        # Assert requests.delete was called
-        mock_delete.assert_called_once()
-        url = mock_delete.call_args[0][0]
-        self.assertIn('/me/events/ms-evt-777', url)

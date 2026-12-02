@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 import uuid
 
-from django.db import models
 from django.db.models import (
     Case,
     CharField,
@@ -36,7 +35,7 @@ from apps.leads.models.lead import Lead
 CUSTOM_FIELD_FILTER_PREFIX = 'cf_'
 _CUSTOM_FIELD_NAME_RE = re.compile(r'^[a-z0-9_]+$')
 
-# Sources written by CRM sync/import (not event capture / push-to-CRM).
+# Sources written by CRM sync/import (not capture / push-to-CRM).
 # Do NOT treat matched_crm_id alone as imported — push-to-CRM sets that too.
 CRM_IMPORTED_LEAD_SOURCES = frozenset(
     {
@@ -259,21 +258,11 @@ def _apply_custom_field_filters(queryset, request, workspace_id):
     return queryset
 
 
-def filter_workspace_leads_queryset(queryset, request, *, event_id=None, workspace_id=None):
+def filter_workspace_leads_queryset(queryset, request, *, workspace_id=None):
     """Apply list/export filters from query params."""
-    if event_id and event_id != 'all':
-        # Include leads whose current event_id matches OR who have attendance
-        # history for this event (one-lead multi-event model).
-        from apps.leads.services.lead_event_scope import leads_associated_with_event_q
-
-        ws = workspace_id
-        if not ws and hasattr(queryset, "query"):
-            # Fall back to filter workspace if present on queryset values
-            ws = request.query_params.get("workspace_id") if hasattr(request, "query_params") else None
-        if ws:
-            queryset = queryset.filter(leads_associated_with_event_q(ws, event_id))
-        else:
-            queryset = queryset.filter(event_id=event_id)
+    account_id = request.query_params.get('account_id')
+    if account_id and account_id != 'all':
+        queryset = queryset.filter(account_id=account_id)
 
     team_id = request.query_params.get('team_id')
     if team_id and team_id != 'all':
@@ -397,39 +386,7 @@ def filter_workspace_leads_queryset(queryset, request, *, event_id=None, workspa
     if workspace_id:
         queryset = _apply_custom_field_filters(queryset, request, workspace_id)
 
-    # ?checked_in=true: only leads whose registration for this event was checked in
-    # at the door (hosted events). Applied before de-duplication so the linked lead
-    # is the one kept.
-    checked_in = (request.query_params.get('checked_in') or '').strip().lower()
-    checked_in_event_id = event_id or request.query_params.get('event_id')
-    if checked_in in ('1', 'true', 'yes') and checked_in_event_id and checked_in_event_id != 'all':
-        from django.db.models import Exists, OuterRef
-
-        from apps.events.models.hosting import EventParticipant
-
-        queryset = queryset.filter(
-            Exists(
-                EventParticipant.objects.filter(
-                    lead_id=OuterRef('pk'),
-                    event_id=checked_in_event_id,
-                    status=EventParticipant.Status.CHECKED_IN,
-                )
-            )
-        )
-
     queryset = deduplicate_leads_for_display(queryset)
-
-    attendee_type = (request.query_params.get('attendee_type') or '').strip().lower()
-    resolved_event_id = event_id or request.query_params.get('event_id')
-    if attendee_type and attendee_type != 'all' and workspace_id and resolved_event_id:
-        from apps.leads.services.lead_audience_stats import apply_attendee_type_filter
-
-        queryset = apply_attendee_type_filter(
-            queryset,
-            workspace_id,
-            resolved_event_id,
-            attendee_type,
-        )
 
     ordering_raw = (request.query_params.get('ordering') or '-captured_at').strip()
     descending = ordering_raw.startswith('-')
@@ -483,7 +440,6 @@ def lead_ordering_expression(okey: str):
     column the leads tables show, including custom fields (``cf.<name>``) and
     UTM attribution (``attr.<key>``).
     """
-    from apps.events.models.activation import EventActivation
     from apps.leads.models.note import LeadNote
 
     if okey in _TEXT_ORDER_FIELDS:
@@ -491,8 +447,8 @@ def lead_ordering_expression(okey: str):
     if okey in _RAW_ORDER_FIELDS:
         return F(okey)
 
-    if okey == 'event_name':
-        return _text_sort(Coalesce(NullIf(F('event__name'), Value('')), F('event_name')))
+    if okey == 'account':
+        return _text_sort(Coalesce(NullIf(F('account__name'), Value('')), F('company')))
     if okey in ('assigned_to', 'captured_by'):
         return _text_sort(
             Coalesce(NullIf(F(f'{okey}__name'), Value('')), F(f'{okey}__email'))
@@ -508,17 +464,6 @@ def lead_ordering_expression(okey: str):
         )
         return _text_sort(
             Coalesce(NullIf(latest_note, Value('')), F('notes'), output_field=TextField())
-        )
-    if okey == 'activations_attended':
-        scanned = Subquery(
-            EventActivation.objects.filter(
-                qr_codes__scans__lead_id=OuterRef('pk'),
-            )
-            .order_by('name')
-            .values('name')[:1]
-        )
-        return _text_sort(
-            Coalesce(F('capture_activation__name'), scanned, output_field=CharField())
         )
     if okey == 'pana_lifecycle_stage':
         # Pipeline order (Contact → Customer), not alphabetical.
@@ -560,7 +505,7 @@ def lead_ordering_expression(okey: str):
     return None
 
 
-def resolve_leads_export_queryset(queryset, request, *, event_id=None, workspace_id=None):
+def resolve_leads_export_queryset(queryset, request, *, workspace_id=None):
     """
     Build export queryset. Selected IDs use a plain PK filter (no distinct())
     so cross-page selections export reliably.
@@ -585,5 +530,5 @@ def resolve_leads_export_queryset(queryset, request, *, event_id=None, workspace
         return Lead.objects.filter(pk__in=pk_list).order_by('-captured_at', 'id')
 
     return filter_workspace_leads_queryset(
-        queryset, request, event_id=event_id, workspace_id=workspace_id
+        queryset, request, workspace_id=workspace_id
     )

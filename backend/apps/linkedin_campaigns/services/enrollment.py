@@ -23,8 +23,6 @@ def _matches_trigger_conditions(lead: Lead, conditions: dict) -> bool:
     if not conditions:
         return True
     params = audience_filter_to_params(conditions)
-    if params.get('event_id') and str(lead.event_id) != str(params['event_id']):
-        return False
     if params.get('status') and str(lead.status) != str(params['status']):
         return False
     if params.get('source') and str(lead.source) != str(params['source']):

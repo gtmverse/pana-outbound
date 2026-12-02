@@ -13,7 +13,6 @@ import {
 import toast from "react-hot-toast";
 import { SectionLoader } from "@/components/ui/loader";
 import apiClient from "@/lib/apiClient";
-import { listEvents } from "@/lib/eventsService";
 import { LEAD_SOURCE_FILTER_OPTIONS } from "@/lib/leadSource";
 import { useLeadSources } from "@/hooks/useLeadSources";
 import { useLeadStatuses } from "@/hooks/useLeadStatuses";
@@ -44,7 +43,7 @@ import Link from "next/link";
 import type { ModuleReportBreakdownItem } from "@/components/reports/lib/module-report-types";
 import { getPresetRange } from "@/lib/dashboardDateRange";
 
-const FILTER_KEYS = ["status", "source", "event_id", "team_id"];
+const FILTER_KEYS = ["status", "source", "team_id"];
 
 export function LeadsReports({ workspaceId }: { workspaceId: string }) {
   const router = useRouter();
@@ -95,10 +94,6 @@ export function LeadsReports({ workspaceId }: { workspaceId: string }) {
   });
   const { sources: apiLeadSources } = useLeadSources();
 
-  const { data: eventsData } = useSWR(
-    workspaceId ? `leads-report-events-${workspaceId}` : null,
-    () => listEvents(workspaceId, { page_size: 500 }),
-  );
 
   const { data: teamsRaw } = useSWR(
     workspaceId ? `leads-report-teams-${workspaceId}` : null,
@@ -126,18 +121,6 @@ export function LeadsReports({ workspaceId }: { workspaceId: string }) {
     [apiLeadSources],
   );
 
-  const eventOptions = useMemo(() => {
-    const rows = Array.isArray(eventsData)
-      ? eventsData
-      : eventsData?.results || [];
-    return [
-      { value: "all", label: "All events" },
-      ...rows.map((ev: { id: string; name?: string }) => ({
-        value: String(ev.id),
-        label: ev.name || "Event",
-      })),
-    ];
-  }, [eventsData]);
 
   const teamOptions = useMemo(() => {
     const teams = Array.isArray(teamsRaw)
@@ -168,13 +151,6 @@ export function LeadsReports({ workspaceId }: { workspaceId: string }) {
       onChange: (v: string) => setModuleFilter("source", v),
     },
     {
-      key: "event_id",
-      label: "Event",
-      value: moduleFilters.event_id || "all",
-      options: eventOptions,
-      onChange: (v: string) => setModuleFilter("event_id", v),
-    },
-    {
       key: "team_id",
       label: "Team",
       value: moduleFilters.team_id || "all",
@@ -193,10 +169,7 @@ export function LeadsReports({ workspaceId }: { workspaceId: string }) {
       void router.push(drillHref(extra));
     };
 
-  const selectedEventId =
-    moduleFilters.event_id && moduleFilters.event_id !== "all"
-      ? moduleFilters.event_id
-      : null;
+  const selectedEventId: string | null = null;
 
   const goAudienceLeads = (attendeeType?: "new" | "returning") => {
     if (!selectedEventId) return;
@@ -269,7 +242,6 @@ export function LeadsReports({ workspaceId }: { workspaceId: string }) {
                 end: endStr,
                 status: "all",
                 source: "all",
-                event_id: "all",
                 team_id: "all",
               });
               void setActiveView("default");

@@ -1,4 +1,3 @@
-# event-management/backend/apps/tags/api/serializers.py
 from rest_framework import serializers
 from apps.tags.models import Tag
 from django.db.models import Q

@@ -33,7 +33,7 @@ class CsvImportIdentityTests(TestCase):
 
     def run_import(self, rows, **kwargs):
         return run_bulk_lead_import(
-            rows, MAPPING, event=None, user=self.user,
+            rows, MAPPING, user=self.user,
             workspace_id=self.workspace.id, **kwargs,
         )
 
@@ -73,8 +73,7 @@ class CsvImportIdentityTests(TestCase):
     def test_full_name_supplies_the_first_name(self):
         result = run_bulk_lead_import(
             [{"Name": "John Smith", "Company": "ABC Technologies"}],
-            {"Name": "display_name", "Company": "company"},
-            event=None, user=self.user, workspace_id=self.workspace.id,
+            {"Name": "display_name", "Company": "company"}, user=self.user, workspace_id=self.workspace.id,
         )
         self.assertEqual(result["created_count"], 1)
         self.assertEqual(self.leads().get().first_name, "John")
@@ -163,8 +162,7 @@ class CsvImportIdentityTests(TestCase):
         )
         result = run_bulk_lead_import(
             [{**row("David", "XYZ Technologies", "john@gmail.com"), "Phone": "+15550001111"}],
-            {**MAPPING, "Phone": "phone"},
-            event=None, user=self.user, workspace_id=self.workspace.id,
+            {**MAPPING, "Phone": "phone"}, user=self.user, workspace_id=self.workspace.id,
         )
         self.assertEqual((result["created_count"], result["recaptured_count"]), (0, 0))
         self.assertEqual(

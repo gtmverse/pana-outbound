@@ -3,23 +3,18 @@
 Steps are dispatched with .delay() and the enrolment advances in the same tick,
 before the send has been attempted. Nothing downstream then knew a send had
 failed: the sequence walked to the end and reported 'completed' — for a person
-who received nothing at all. That is the number an organiser reads to decide the
-campaign worked.
+who received nothing at all.
 
-Counted, not halted. One failed reminder should not cancel a thank-you that
-would still have reached them; the invitation stays the exception, because there
-the person is left waiting on an RSVP to a message that never arrived.
+Counted, not halted: one failed step should not cancel later steps that would
+still have reached them.
 """
 
-from datetime import timedelta
 from unittest.mock import patch
 
 import requests
-from django.test import TestCase
-from django.utils import timezone
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.events.models.event import Event
 from apps.leads.models import Person
 from apps.leads.models.lead import Lead
 from apps.users.models.user import User
@@ -47,23 +42,17 @@ class FailedSendAccountingTest(TestCase):
         WorkspaceMembership.objects.create(
             user=self.user, workspace=self.workspace, role='admin', is_active=True,
         )
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Acct Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='C',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='C',
+            trigger_type='manual_enrollment', status='active',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=self.campaign, step_order=1,
-            template_type='registration_confirmation',
+            template_name='registration_confirmation',
         )
         self.lead = Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name='A', primary_phone=PHONE),
-            first_name='A', phone=PHONE, source='form',
+            workspace=self.workspace, person=Person.objects.create(full_name='A', primary_phone=PHONE),
+            first_name='A', phone=PHONE, source='manual',
         )
         self.enrollment = WhatsAppCampaignEnrollment.objects.create(
             campaign=self.campaign, lead=self.lead, status='active',
@@ -71,7 +60,6 @@ class FailedSendAccountingTest(TestCase):
 
     def _log(self, template='pre_event_reminder', phone=PHONE, campaign=True):
         return WhatsAppMessageLog.objects.create(
-            event=self.event,
             campaign=self.campaign if campaign else None,
             recipient_phone=phone, template_name=template, status='failed',
         )
@@ -111,7 +99,7 @@ class FailedSendAccountingTest(TestCase):
         self.assertTrue(record_failed_send_on_enrollment(self._log()))
 
     def test_a_send_outside_any_campaign_counts_nothing(self):
-        # The event-level sweeps have no enrolment to charge it to.
+        # A send with no campaign has no enrolment to charge it to.
         self.assertFalse(record_failed_send_on_enrollment(self._log(campaign=False)))
 
     def test_an_unknown_number_counts_nothing(self):
@@ -133,26 +121,20 @@ class CompletedHonestyTest(TestCase):
             user=self.user, workspace=self.workspace, role='admin', is_active=True,
         )
         self.client.force_authenticate(user=self.user)
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Honest Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='C',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='C',
+            trigger_type='manual_enrollment', status='active',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=self.campaign, step_order=1,
-            template_type='registration_confirmation',
+            template_name='registration_confirmation',
         )
 
     def _completed(self, tag, failures):
         phone = f'91900000{tag:04d}'
         lead = Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name=str(tag), primary_phone=phone),
-            first_name=str(tag), phone=phone, source='form',
+            workspace=self.workspace, person=Person.objects.create(full_name=str(tag), primary_phone=phone),
+            first_name=str(tag), phone=phone, source='manual',
         )
         return WhatsAppCampaignEnrollment.objects.create(
             campaign=self.campaign, lead=lead,
@@ -194,6 +176,7 @@ class CompletedHonestyTest(TestCase):
         self.assertEqual(self._pipeline()['completed'], 2)
 
 
+@override_settings(META_WHATSAPP_ACCESS_TOKEN='test-token', META_WHATSAPP_PHONE_NUMBER_ID='test-phone')
 class SendPathAccountingTest(TestCase):
     """Meta rejecting a send outright never reaches the status webhook."""
 
@@ -202,19 +185,13 @@ class SendPathAccountingTest(TestCase):
             email='sendacct@example.com', password='password',
         )
         self.workspace = Workspace.objects.create(name='SendAcct WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='SA Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='C',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='C',
+            trigger_type='manual_enrollment', status='active',
         )
         self.lead = Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name='S', primary_phone=PHONE),
-            first_name='S', phone=PHONE, source='form',
+            workspace=self.workspace, person=Person.objects.create(full_name='S', primary_phone=PHONE),
+            first_name='S', phone=PHONE, source='manual',
         )
         self.enrollment = WhatsAppCampaignEnrollment.objects.create(
             campaign=self.campaign, lead=self.lead, status='active',
@@ -224,7 +201,7 @@ class SendPathAccountingTest(TestCase):
         from apps.whatsapp.services.meta_api import send_whatsapp_message
 
         log = WhatsAppMessageLog.objects.create(
-            event=self.event, campaign=self.campaign, recipient_phone=PHONE,
+            campaign=self.campaign, recipient_phone=PHONE,
             template_name='pre_event_reminder', status='queued',
         )
         response = requests.Response()
@@ -238,7 +215,6 @@ class SendPathAccountingTest(TestCase):
                 send_whatsapp_message(
                     template_name='pre_event_reminder',
                     recipient_phone=PHONE,
-                    event_id=self.event.id,
                     log_entry=log,
                 )
 
@@ -249,7 +225,7 @@ class SendPathAccountingTest(TestCase):
         from apps.whatsapp.services.meta_api import send_whatsapp_message
 
         log = WhatsAppMessageLog.objects.create(
-            event=self.event, campaign=self.campaign, recipient_phone=PHONE,
+            campaign=self.campaign, recipient_phone=PHONE,
             template_name='pre_event_reminder', status='queued',
         )
         with patch('apps.whatsapp.services.meta_api.requests.post') as post:
@@ -258,7 +234,6 @@ class SendPathAccountingTest(TestCase):
             send_whatsapp_message(
                 template_name='pre_event_reminder',
                 recipient_phone=PHONE,
-                event_id=self.event.id,
                 log_entry=log,
             )
 
@@ -274,25 +249,19 @@ class WebhookAccountingTest(TestCase):
             email='whacct@example.com', password='password',
         )
         self.workspace = Workspace.objects.create(name='WhAcct WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='WA Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='C',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='C',
+            trigger_type='manual_enrollment', status='active',
         )
         self.lead = Lead.objects.create(
-            workspace=self.workspace, event=self.event,
-            person=Person.objects.create(full_name='W', primary_phone=PHONE),
-            first_name='W', phone=PHONE, source='form',
+            workspace=self.workspace, person=Person.objects.create(full_name='W', primary_phone=PHONE),
+            first_name='W', phone=PHONE, source='manual',
         )
         self.enrollment = WhatsAppCampaignEnrollment.objects.create(
             campaign=self.campaign, lead=self.lead, status='active',
         )
         WhatsAppMessageLog.objects.create(
-            event=self.event, campaign=self.campaign, recipient_phone=PHONE,
+            campaign=self.campaign, recipient_phone=PHONE,
             template_name='pre_event_reminder',
             message_id='wamid.ACCT', status='sent',
         )

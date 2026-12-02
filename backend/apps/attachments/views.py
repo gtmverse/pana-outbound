@@ -266,7 +266,7 @@ class AttachmentViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
     serializer_class = AttachmentSerializer
     parser_classes = [parsers.MultiPartParser, parsers.FormParser, parsers.JSONParser]
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ['module', 'module_id', 'type', 'extension_type', 'asset_group', 'lead_asset_group']
+    filterset_fields = ['module', 'module_id', 'type', 'extension_type', 'lead_asset_group']
 
     def perform_create(self, serializer):
         serializer.save(workspace_id=self.kwargs.get('workspace_id'))
@@ -280,7 +280,7 @@ class AttachmentViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
 
         module = data.get('module')
         module_id = data.get('module_id')
-        group_id = data.get('asset_group') or data.get('lead_asset_group') or 'general'
+        group_id = data.get('lead_asset_group') or 'general'
         file_obj = request.FILES.get('file')
 
         if not module or not module_id:
@@ -303,9 +303,7 @@ class AttachmentViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
             try:
                 ext = os.path.splitext(file_obj.name)[1]
                 unique_name = f"{uuid.uuid4()}{ext}"
-                if module == 'event':
-                    storage_path = f"event/{module_id}"
-                elif module == 'lead':
+                if module == 'lead':
                     storage_path = f"lead/{module_id}"
                 else:
                     storage_path = "workspace"
@@ -350,7 +348,6 @@ class AttachmentViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
         workspace_id = url_workspace_id
-        event_id = request.data.get('eventId')
         lead_id = request.data.get('leadId')
         group_id = request.data.get('groupId', 'general')
 
@@ -373,9 +370,7 @@ class AttachmentViewSet(WorkspaceModulePermissionMixin, viewsets.ModelViewSet):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
-        if event_id:
-            storage_path = f"event/{event_id}"
-        elif lead_id:
+        if lead_id:
             storage_path = f"lead/{lead_id}"
         else:
             storage_path = "workspace"

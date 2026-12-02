@@ -4,7 +4,6 @@ from apps.workspaces.models import Workspace
 
 class CustomField(models.Model):
     CATEGORY_CHOICES = [
-        ('event', 'Event'),
         ('lead', 'Lead'),
     ]
 

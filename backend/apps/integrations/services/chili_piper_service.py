@@ -481,7 +481,7 @@ def route_lead(
 def schedule_routing(
     *, connection: Connection, routing: ChiliPiperRouting, start_time: str, user, booking_fields: dict | None = None
 ):
-    """Books one offered slot. booking_fields (event_name, notes, workspace_event) go on the DemoBooking."""
+    """Books one offered slot. booking_fields (event_name, notes) go on the DemoBooking."""
     requested = parse_datetime(start_time or '')
     if requested is None:
         raise ChiliPiperBookingError('start_time must be an ISO-8601 datetime.')
@@ -568,7 +568,6 @@ def _create_demo_booking(routing: ChiliPiperRouting, start, user, fields: dict):
         return None
     booked_line = _booked_note(routing)
     user_notes = (fields.get('notes') or '').strip()
-    workspace_event = fields.get('workspace_event')
     payload = {
         'start_time': start.isoformat(),
         'end_time': (start + parse_duration(routing.duration)).isoformat(),
@@ -580,8 +579,6 @@ def _create_demo_booking(routing: ChiliPiperRouting, start, user, fields: dict):
         'event_name': (fields.get('event_name') or '').strip()[:255],
         'notes': f'{user_notes}\n\n{booked_line}' if user_notes else booked_line,
     }
-    if workspace_event is not None:
-        payload['workspace_event_id'] = str(workspace_event.id)
     return create_demo_booking_for_lead(
         workspace=routing.workspace,
         lead=lead,

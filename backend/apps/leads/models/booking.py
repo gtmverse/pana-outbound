@@ -67,16 +67,8 @@ class DemoBooking(models.Model):
     lead_email = models.EmailField()
     company = models.CharField(max_length=255, blank=True)
     
-    # Event information
-    event_name = models.CharField(max_length=255, blank=True)  # Event/company name from Calendly
-    # Workspace Event linked via UTM (e.g. utm_content=<Event UUID>) on Calendly scheduling URL / QR
-    workspace_event = models.ForeignKey(
-        "events.Event",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="demo_bookings",
-    )
+    # Meeting title (Calendly event name / session title)
+    event_name = models.CharField(max_length=255, blank=True)
     
     # Time information
     start_time = models.DateTimeField()

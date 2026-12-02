@@ -29,8 +29,8 @@ class LeadSourceListApiTests(TestCase):
         self.assertIn("google_meet", values)
         self.assertIn("Manual Entry", labels)
         self.assertIn("manual", values)
-        self.assertIn("Form", labels)
-        self.assertIn("form", values)
+        self.assertIn("Apollo", labels)
+        self.assertIn("apollo", values)
 
     def test_global_alias_lead_sources(self):
         url = "/api/v1/lead-sources/"

@@ -45,8 +45,8 @@ class WorkspaceModulePermissionMixin(WorkspaceMemberMixin):
     """
     Enforce Role.permissions after workspace membership check.
 
-    Set permission_module ('lead', 'expense', …) for global modules, or
-    permission_scope_module ('leads', 'expenses', …) for event_scoped.* keys.
+    Set permission_module ('lead', 'demo', …) for global modules, or
+    permission_scope_module ('leads', 'tasks', …) for event_scoped.* keys.
     Override get_required_permission_action() for non-standard HTTP/action maps.
     """
 
@@ -118,7 +118,7 @@ class WorkspaceModulePermissionMixin(WorkspaceMemberMixin):
 
 
 class EventContentPermissionMixin(WorkspaceModulePermissionMixin):
-    """Forms, landing pages, and similar event marketing content."""
+    """Shared workspace content (email templates, tags)."""
 
     permission_module = 'event'
 

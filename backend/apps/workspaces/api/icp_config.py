@@ -80,12 +80,5 @@ def workspace_icp_config_view(request, workspace_id):
     if ser.is_valid():
         config = ser.save()
         sync_default_profile_from_legacy(config)
-        # Preferred regions and the default ICP feed every event's ICP scores.
-        from apps.pre_event_signals.services.icp_rescore import (
-            event_ids_in_workspace,
-            queue_icp_rescore,
-        )
-
-        queue_icp_rescore(event_ids_in_workspace(workspace_id))
         return Response(ser.data)
     return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)

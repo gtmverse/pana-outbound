@@ -7,7 +7,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services import attio_attributes
 from apps.integrations.services.attio_service import sync_contacts_to_leads
@@ -73,13 +72,6 @@ class AttioSyncTests(TestCase):
             created_by=self.user,
         )
 
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Summit A1',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
 
         self.person = Person.objects.create(
             primary_email='pat.lee@example.com',
@@ -97,7 +89,7 @@ class AttioSyncTests(TestCase):
         mock_response.json.return_value = {"data": [ATTIO_RECORD]}
         mock_post.return_value = mock_response
 
-        result = sync_contacts_to_leads(self.workspace.id, self.event.id, self.user)
+        result = sync_contacts_to_leads(self.workspace.id, self.user)
         self.assertEqual(result['created'], 1)
         self.assertEqual(result['updated'], 0)
 
@@ -135,7 +127,7 @@ class AttioSyncTests(TestCase):
         }
         mock_get.return_value = company_response
 
-        sync_contacts_to_leads(self.workspace.id, self.event.id, self.user)
+        sync_contacts_to_leads(self.workspace.id, self.user)
 
         lead = Lead.objects.get(workspace=self.workspace, email='pat.lee@example.com')
         self.assertEqual(lead.company, 'Acme Corp')
@@ -169,7 +161,7 @@ class AttioSyncTests(TestCase):
         }
         mock_get.return_value = company_response
 
-        sync_contacts_to_leads(self.workspace.id, self.event.id, self.user)
+        sync_contacts_to_leads(self.workspace.id, self.user)
 
         lead = Lead.objects.get(workspace=self.workspace, email='pat.lee@example.com')
         self.assertEqual(lead.company, 'mathiverse.ai')
@@ -195,7 +187,7 @@ class AttioSyncTests(TestCase):
         query_response.json.return_value = {"data": [record]}
         mock_post.return_value = query_response
 
-        sync_contacts_to_leads(self.workspace.id, self.event.id, self.user)
+        sync_contacts_to_leads(self.workspace.id, self.user)
 
         lead = Lead.objects.get(workspace=self.workspace, email='pat.lee@example.com')
         self.assertEqual(lead.company, 'Acme Text')
@@ -510,13 +502,8 @@ class AttioSyncTests(TestCase):
 
     def _multi_crm_lead(self):
         """A lead captured in Pana, pushed to HubSpot first and then to Attio."""
-        other_event = Event.objects.create(
-            workspace=self.workspace, name='Captured Here', owner=self.user,
-            start_date='2026-05-01', end_date='2026-05-02',
-        )
         return Lead.objects.create(
-            workspace=self.workspace, person=self.person, event=other_event,
-            source='manual', email='pat.lee@example.com',
+            workspace=self.workspace, person=self.person, source='manual', email='pat.lee@example.com',
             first_name='Pat', last_name='Lee', company='Old Co',
             event_channel='hubspot', matched_crm_id='556377884370',
             raw_payload={'crm_links': {
@@ -525,7 +512,7 @@ class AttioSyncTests(TestCase):
             }},
         )
 
-    def _assert_one_lead_still_linked_to_both(self, lead, other_event_id):
+    def _assert_one_lead_still_linked_to_both(self, lead):
         self.assertEqual(Lead.objects.filter(workspace=self.workspace).count(), 1)
         lead.refresh_from_db()
         self.assertEqual(lead.company, 'Acme Text')
@@ -533,7 +520,6 @@ class AttioSyncTests(TestCase):
         self.assertEqual(lead.matched_crm_id, '556377884370')
         self.assertEqual(lead.raw_payload['crm_links']['hubspot']['id'], '556377884370')
         self.assertEqual(lead.raw_payload['crm_links']['attio']['id'], 'attio-contact-123')
-        self.assertEqual(lead.event_id, other_event_id)
 
     @patch('apps.integrations.services.attio_service.get_valid_access_token')
     @patch('apps.integrations.services.attio_service.requests.post')
@@ -549,10 +535,10 @@ class AttioSyncTests(TestCase):
         query_response.json.return_value = {"data": [record]}
         mock_post.return_value = query_response
 
-        result = sync_contacts_to_leads(self.workspace.id, self.event.id, self.user)
+        result = sync_contacts_to_leads(self.workspace.id, self.user)
 
         self.assertEqual((result['created'], result['updated']), (0, 1))
-        self._assert_one_lead_still_linked_to_both(lead, lead.event_id)
+        self._assert_one_lead_still_linked_to_both(lead)
 
     @patch('apps.integrations.services.attio_service.get_valid_access_token')
     @patch('apps.integrations.services.attio_service.requests.get')
@@ -576,7 +562,7 @@ class AttioSyncTests(TestCase):
         }])
 
         self.assertEqual((result['created'], result['updated']), (0, 1))
-        self._assert_one_lead_still_linked_to_both(lead, lead.event_id)
+        self._assert_one_lead_still_linked_to_both(lead)
 
     @patch('apps.integrations.services.attio_service.get_valid_access_token')
     @patch('apps.integrations.services.attio_service.requests.get')

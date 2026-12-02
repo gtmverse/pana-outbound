@@ -22,7 +22,6 @@ import {
 } from "react-icons/hi2";
 
 import apiClient from "@/lib/apiClient";
-import { listEvents } from "@/lib/eventsService";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -96,7 +95,6 @@ const QUERY_KEYS = {
   bucket: "bucket",
   priority: "priority",
   status: "task_status",
-  eventId: "event_id",
   q: "q",
 } as const;
 
@@ -207,7 +205,6 @@ export default function LeadsMyTasks({
   const bucket = parseBucket(readQuery(router.query, QUERY_KEYS.bucket));
   const priority = readQuery(router.query, QUERY_KEYS.priority) || "all";
   const status = readQuery(router.query, QUERY_KEYS.status) || "all";
-  const eventId = readQuery(router.query, QUERY_KEYS.eventId) || "all";
   const q = readQuery(router.query, QUERY_KEYS.q);
 
   const [searchDraft, setSearchDraft] = useState(q);
@@ -256,7 +253,7 @@ export default function LeadsMyTasks({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchDraft]);
 
-  const filterKey = [bucket, priority, status, eventId, q].join("|");
+  const filterKey = [bucket, priority, status, q].join("|");
   useEffect(() => {
     setPage(1);
   }, [filterKey]);
@@ -275,29 +272,12 @@ export default function LeadsMyTasks({
         pageSize,
         priority,
         status,
-        eventId,
         q,
       }),
     { revalidateOnFocus: true, keepPreviousData: true },
   );
 
-  const { data: eventsData } = useSWR(
-    workspaceId ? `leads-my-tasks-events-${workspaceId}` : null,
-    () => listEvents(workspaceId as string, { page_size: 500 }),
-  );
 
-  const eventOptions = useMemo(() => {
-    const rows = Array.isArray(eventsData)
-      ? eventsData
-      : (eventsData as { results?: unknown[] } | undefined)?.results || [];
-    return [
-      { value: "all", label: "All events" },
-      ...(rows as { id: string; name?: string }[]).map((ev) => ({
-        value: String(ev.id),
-        label: ev.name || "Event",
-      })),
-    ];
-  }, [eventsData]);
 
   const filterSelects: ModuleReportFilterSelect[] = [
     {
@@ -321,24 +301,16 @@ export default function LeadsMyTasks({
       options: STATUS_OPTIONS,
       onChange: (v) => setQueryParams({ [QUERY_KEYS.status]: v }),
     },
-    {
-      key: "event_id",
-      label: "Event",
-      value: eventId,
-      options: eventOptions,
-      onChange: (v) => setQueryParams({ [QUERY_KEYS.eventId]: v }),
-    },
   ];
 
   const hasActiveFilters =
     bucket !== DEFAULT_BUCKET ||
     priority !== "all" ||
     status !== "all" ||
-    eventId !== "all" ||
     Boolean(q);
   // Filters other than timing: these change what the summary cards count.
   const hasNarrowingFilters =
-    priority !== "all" || status !== "all" || eventId !== "all" || Boolean(q);
+    priority !== "all" || status !== "all" || Boolean(q);
 
   const clearFilters = () => {
     setSearchDraft("");
@@ -346,7 +318,6 @@ export default function LeadsMyTasks({
       [QUERY_KEYS.bucket]: undefined,
       [QUERY_KEYS.priority]: undefined,
       [QUERY_KEYS.status]: undefined,
-      [QUERY_KEYS.eventId]: undefined,
       [QUERY_KEYS.q]: undefined,
     });
   };

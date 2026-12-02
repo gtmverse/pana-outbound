@@ -19,7 +19,9 @@ def _lead(*, assignee_name='Alex Assignee'):
         company='Acme',
         assigned_to=SimpleNamespace(name=assignee_name, email='alex@example.com'),
         captured_by=None,
-        event=None,
+        job_title='',
+        account_id=None,
+        raw_payload={},
         id=None,
         workspace_id=None,
     )

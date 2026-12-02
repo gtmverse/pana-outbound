@@ -56,21 +56,13 @@ def _parse_max_records(payload: dict) -> int | None:
 def create_sync_run(
     connection: Connection,
     *,
-    event_id: str | None = None,
     user,
     mode: str = SyncRunMode.FULL,
     config: dict | None = None,
 ) -> SyncRun:
-    from apps.events.models import Event
-
-    event = Event.objects.filter(id=event_id, workspace_id=connection.workspace_id).first() if event_id else None
-    if event_id and not event:
-        raise ValueError('Event not found')
-
     return SyncRun.objects.create(
         connection=connection,
         workspace=connection.workspace,
-        event=event,
         triggered_by=user,
         provider_key=connection.provider_key,
         mode=mode,
@@ -82,7 +74,7 @@ def create_sync_run(
 def run_sync_run(sync_run_id: str) -> SyncRunResult:
     """Execute a queued sync run to completion (or until failure)."""
     sync_run = (
-        SyncRun.objects.select_related('connection', 'workspace', 'event', 'triggered_by')
+        SyncRun.objects.select_related('connection', 'workspace', 'triggered_by')
         .filter(id=sync_run_id)
         .first()
     )
@@ -114,7 +106,6 @@ def run_sync_run(sync_run_id: str) -> SyncRunResult:
     sync_run.save(update_fields=['status', 'started_at', 'updated_at'])
 
     user = sync_run.triggered_by
-    event = sync_run.event
     cursor = (sync_run.cursor or '').strip() or None
     since: datetime | None = None
     if sync_run.mode == SyncRunMode.INCREMENTAL:
@@ -168,7 +159,6 @@ def run_sync_run(sync_run_id: str) -> SyncRunResult:
                         batch_result = upsert_contacts_batch(
                             workspace_id=connection.workspace_id,
                             provider_key=connection.provider_key,
-                            event=event,
                             user=user,
                             contacts=records,
                             require_email=require_email,
@@ -285,9 +275,6 @@ def start_crm_contact_sync(
         raise ValueError(f'CRM contact sync not supported for {connection.provider_key}')
 
     payload = dict(body or {})
-    event_id = (payload.get('event_id') or '').strip()
-    if not event_id and connection.provider_key != 'hubspot':
-        raise ValueError('event_id is required')
 
     sync_mode = payload.get('sync_mode') or payload.get('mode') or ('incremental' if payload.get('incremental') else 'full')
     only_unsynced = bool(payload.get('only_unsynced') or payload.get('skip_existing') or sync_mode == 'only_unsynced')
@@ -325,19 +312,15 @@ def start_crm_contact_sync(
 
     sync_run = create_sync_run(
         connection,
-        event_id=event_id,
         user=user,
         mode=mode,
         config=config,
     )
 
     if connection.provider_key == 'hubspot' and config.get('use_for_auto_sync'):
-        from apps.events.models import Event
-        from apps.integrations.services.credential_resolver import set_hubspot_default_sync_event
+        from apps.integrations.services.credential_resolver import enable_hubspot_auto_sync
 
-        event = Event.objects.filter(id=event_id, workspace_id=connection.workspace_id).first()
-        if event:
-            set_hubspot_default_sync_event(connection, event)
+        enable_hubspot_auto_sync(connection)
 
     if queue:
         dispatched = dispatch_sync_run_if_idle(str(sync_run.id))

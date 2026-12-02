@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus, SyncRun, SyncRunStatus
 from apps.integrations.services.crm_sync.engine import run_sync_run, start_crm_contact_sync
 from apps.integrations.services.crm_sync.registry import supports_crm_contact_sync
@@ -40,11 +39,6 @@ class CrmSyncEngineTests(TestCase):
             credentials={'access_token': 'x'},
             created_by=self.user,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Sync Event',
-            owner=self.user,
-        )
 
     def test_supports_sync_includes_crm(self):
         self.assertTrue(supports_sync('hubspot'))
@@ -73,7 +67,6 @@ class CrmSyncEngineTests(TestCase):
         sync_run = SyncRun.objects.create(
             connection=self.connection,
             workspace=self.workspace,
-            event=self.event,
             triggered_by=self.user,
             provider_key='hubspot',
             status=SyncRunStatus.QUEUED,
@@ -98,7 +91,7 @@ class CrmSyncEngineTests(TestCase):
         result = start_crm_contact_sync(
             self.connection,
             self.user,
-            {'event_id': str(self.event.id)},
+            {},
             queue=True,
         )
         sync_run_id = result['id']
@@ -110,7 +103,6 @@ class CrmSyncEngineTests(TestCase):
         sync_run = SyncRun.objects.create(
             connection=self.connection,
             workspace=self.workspace,
-            event=self.event,
             triggered_by=self.user,
             provider_key='hubspot',
             status=SyncRunStatus.QUEUED,
@@ -134,13 +126,13 @@ class CrmSyncEngineTests(TestCase):
             result = sync_connection(
                 self.connection,
                 self.user,
-                {'event_id': str(self.event.id)},
+                {},
             )
         self.assertEqual(result.get('created'), 2)
         self.assertEqual(result.get('updated'), 1)
 
     @patch('apps.integrations.services.crm_sync.engine.get_crm_sync_adapter')
-    def test_hubspot_sync_without_event(self, mock_get_adapter):
+    def test_hubspot_sync_creates_workspace_lead(self, mock_get_adapter):
         adapter = MagicMock()
         adapter.default_page_size.return_value = 100
         adapter.fetch_contacts_page.side_effect = [
@@ -162,7 +154,6 @@ class CrmSyncEngineTests(TestCase):
         sync_run = SyncRun.objects.create(
             connection=self.connection,
             workspace=self.workspace,
-            event=None,
             triggered_by=self.user,
             provider_key='hubspot',
             status=SyncRunStatus.QUEUED,
@@ -176,18 +167,3 @@ class CrmSyncEngineTests(TestCase):
 
         lead = Lead.objects.get(workspace=self.workspace, email='bob@example.com')
         self.assertEqual(lead.source, 'hubspot')
-        self.assertIsNone(lead.event)
-
-    def test_start_crm_contact_sync_requires_event_for_other_providers(self):
-        pipedrive_conn = Connection.objects.create(
-            workspace=self.workspace,
-            provider_key='pipedrive',
-            auth_type=AuthType.OAUTH2,
-            external_account_id='',
-            status=ConnectionStatus.CONNECTED,
-            credentials={'access_token': 'x'},
-            created_by=self.user,
-        )
-        with self.assertRaises(ValueError):
-            start_crm_contact_sync(pipedrive_conn, self.user, {})
-

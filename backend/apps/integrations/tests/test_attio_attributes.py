@@ -7,7 +7,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from apps.events.models import Event
 from apps.integrations.models import AuthType, Connection, ConnectionStatus
 from apps.integrations.services import attio_attributes, attio_service
 from apps.leads.models import Lead, LeadNote, Person
@@ -358,13 +357,6 @@ class AttioAttributeValueTests(TestCase):
             expires_at=timezone.now() + timedelta(hours=1),
             created_by=self.user,
         )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Pana Summit 2026',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
         self.person = Person.objects.create(
             primary_email='sharath@mathiverse.com', full_name='Sharath'
         )
@@ -373,8 +365,7 @@ class AttioAttributeValueTests(TestCase):
         defaults = dict(
             workspace=self.workspace,
             person=self.person,
-            event=self.event,
-            event_name=self.event.name,
+            event_name='Pana Summit 2026',
             email='sharath@mathiverse.com',
             first_name='Sharath',
             display_name='Sharath',
@@ -458,7 +449,7 @@ class AttioAttributeValueTests(TestCase):
 
         self.assertEqual(
             values['pana_lead_url'],
-            [{'value': f"https://app.pana.test/events/{self.workspace.id}/leads/{lead.slug or lead.id}"}],
+            [{'value': f"https://app.pana.test/w/{self.workspace.id}/leads/{lead.slug or lead.id}"}],
         )
 
     @override_settings(FRONTEND_URL="", APP_DOMAIN="")
@@ -558,7 +549,7 @@ class AttioAttributeValueTests(TestCase):
         ) as mock_post:
             mock_post.return_value = _json_response({"data": [record]})
             result = attio_service.sync_contacts_to_leads(
-                self.workspace.id, self.event.id, self.user
+                self.workspace.id, self.user
             )
 
         self.assertEqual(result['created'], 1)
@@ -817,14 +808,13 @@ class AttioAttributeValueTests(TestCase):
         # The rest of the lead still goes through.
         self.assertEqual(values['event_lead_interest_level'], [{'option': 'Hot'}])
 
-    def test_follow_up_is_anchored_to_the_event_timezone(self):
+    def test_follow_up_is_anchored_to_the_lead_timezone(self):
         """Pana stores "9:00 AM" pinned to UTC and renders it back in UTC, but
         Attio renders in the reader's zone - so the clock face has to be
         anchored to a real zone or 9:00 AM reads as 2:30 PM in IST."""
-        self.event.timezone = 'Asia/Kolkata'
-        self.event.save(update_fields=['timezone'])
         lead = self._lead(
-            next_follow_up_date=timezone.make_aware(datetime(2026, 9, 24, 9, 0))
+            next_follow_up_date=timezone.make_aware(datetime(2026, 9, 24, 9, 0)),
+            follow_up_timezone='Asia/Kolkata',
         )
 
         values = self._push(lead)
@@ -838,8 +828,8 @@ class AttioAttributeValueTests(TestCase):
         lead = self._lead(
             next_follow_up_date=timezone.make_aware(datetime(2026, 9, 24, 9, 0))
         )
-        # The event is on the model default "UTC", i.e. never configured.
-        self.assertEqual(self.event.timezone, 'UTC')
+        # The lead has no follow-up timezone of its own.
+        self.assertEqual(lead.follow_up_timezone, '')
 
         with self.settings(PANA_DEFAULT_TIMEZONE='Asia/Kolkata'):
             values = self._push(lead)
@@ -861,10 +851,8 @@ class AttioAttributeValueTests(TestCase):
 
     def test_follow_up_survives_a_round_trip_unchanged(self):
         """Pushing then syncing back must not drift the time."""
-        self.event.timezone = 'Asia/Kolkata'
-        self.event.save(update_fields=['timezone'])
         stored = timezone.make_aware(datetime(2026, 9, 24, 9, 0))
-        lead = self._lead(next_follow_up_date=stored)
+        lead = self._lead(next_follow_up_date=stored, follow_up_timezone='Asia/Kolkata')
 
         pushed = self._push(lead)['next_follow_up_at'][0]['value']
         changed = attio_attributes.apply_custom_values_to_lead(
@@ -875,10 +863,9 @@ class AttioAttributeValueTests(TestCase):
         self.assertEqual(lead.next_follow_up_date, stored)
 
     def test_unknown_timezone_falls_back_to_utc(self):
-        self.event.timezone = 'Not/AZone'
-        self.event.save(update_fields=['timezone'])
         lead = self._lead(
-            next_follow_up_date=timezone.make_aware(datetime(2026, 9, 24, 9, 0))
+            next_follow_up_date=timezone.make_aware(datetime(2026, 9, 24, 9, 0)),
+            follow_up_timezone='Not/AZone',
         )
 
         values = self._push(lead)

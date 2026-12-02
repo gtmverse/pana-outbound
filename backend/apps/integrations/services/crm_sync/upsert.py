@@ -9,25 +9,13 @@ from apps.integrations.services.crm_sync.types import CanonicalContact, UpsertBa
 
 logger = logging.getLogger(__name__)
 
-# Maps integration provider_key to Lead.source / event_channel values.
+# Maps integration provider_key to Lead.source / event_channel values
+# (event_channel records which CRM a lead is linked to).
 PROVIDER_LEAD_SOURCE: dict[str, str] = {
     'hubspot': 'hubspot',
     'pipedrive': 'pipedrive',
     'salesforce': 'salesforce',
 }
-
-# Leads created by a CRM sync follow that sync's target event.
-# A form, Calendly, or other capture keeps its own event.
-_SYNC_OWNED_SOURCES = frozenset({
-    'crm',
-    'hubspot',
-    'pipedrive',
-    'salesforce',
-    'zoho-crm',
-    'attio',
-    'microsoft-dynamics-365',
-})
-
 
 def prefer_incoming_text(incoming, existing, *, default='', ignore=()):
     """Use the incoming text when it is a real value. Otherwise keep what is stored."""
@@ -39,15 +27,6 @@ def prefer_incoming_text(incoming, existing, *, default='', ignore=()):
     if existing_text:
         return existing_text
     return default
-
-
-def lead_follows_sync_event(lead, provider_key: str) -> bool:
-    """True when this sync may move the lead onto its target event."""
-    if not getattr(lead, 'event_id', None):
-        return True
-    source = (getattr(lead, 'source', None) or '').strip().lower()
-    provider_source = PROVIDER_LEAD_SOURCE.get(provider_key, provider_key)
-    return source in _SYNC_OWNED_SOURCES or source in {provider_key, provider_source}
 
 
 def claim_provider_on_lead(lead, provider_key: str, crm_id: str | None) -> None:
@@ -143,7 +122,6 @@ def _sync_source_label(provider_key: str) -> str:
 def _apply_contact_to_lead(
     lead,
     contact: CanonicalContact,
-    event,
     user,
     provider_key: str,
     workspace_id=None,
@@ -153,12 +131,7 @@ def _apply_contact_to_lead(
     before = snapshot_lead_fields(lead)
     channel_before = (lead.event_channel or '').strip()
     crm_before = (lead.matched_crm_id or '').strip()
-    if event and lead_follows_sync_event(lead, provider_key):
-        lead.workspace = event.workspace
-        lead.event = event
-        lead.event_name = event.name
-        lead.event_date = event.start_date
-    elif workspace_id and not lead.workspace_id:
+    if workspace_id and not lead.workspace_id:
         from apps.workspaces.models import Workspace
         lead.workspace = Workspace.objects.get(id=workspace_id)
 
@@ -211,7 +184,6 @@ def _apply_contact_to_lead(
 
 def _build_lead_create_kwargs(
     contact: CanonicalContact,
-    event,
     user,
     person,
     provider_key: str,
@@ -222,17 +194,14 @@ def _build_lead_create_kwargs(
 
     source = PROVIDER_LEAD_SOURCE.get(provider_key, 'crm')
     email = contact.normalized_email
-    ws_id = event.workspace_id if event else workspace_id
-    workspace = event.workspace if event else Workspace.objects.get(id=ws_id)
+    ws_id = workspace_id
+    workspace = Workspace.objects.get(id=ws_id)
     # Use workspace default (usually "new"), not Lead model default "qualified".
     lead_status = get_default_status_slug(ws_id)
     return {
         'workspace': workspace,
         'workspace_assignment_source': 'explicit',
-        'event': event,
         'person': person,
-        'event_name': event.name if event else '',
-        'event_date': event.start_date if event else None,
         'event_channel': provider_key,
         'source': source,
         'status': lead_status,
@@ -261,7 +230,6 @@ def upsert_contacts_batch(
     *,
     workspace_id,
     provider_key: str,
-    event,
     user,
     contacts: list[CanonicalContact],
     require_email: bool = True,
@@ -321,14 +289,14 @@ def upsert_contacts_batch(
                     result.skipped += 1
                     continue
                 _apply_contact_to_lead(
-                    existing, contact, event, user, provider_key, workspace_id=workspace_id
+                    existing, contact, user, provider_key, workspace_id=workspace_id
                 )
                 upserted.append((existing, contact))
                 result.updated += 1
             else:
                 lead = Lead.objects.create(
                     **_build_lead_create_kwargs(
-                        contact, event, user, person, provider_key, workspace_id=workspace_id
+                        contact, user, person, provider_key, workspace_id=workspace_id
                     ),
                 )
                 from apps.leads.services.lead_activity_log import log_lead_created

@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { FormShellBackButton } from "@/components/forms/form-shell-back-button";
+import { FormShellBackButton } from "@/components/shared/form-shell-back-button";
 import {
   HiOutlineBriefcase,
   HiOutlineBuildingOffice2,
   HiOutlineChartBar,
-  HiOutlineSignal,
   HiOutlineUser,
 } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
@@ -22,25 +21,15 @@ export const LEAD_FORM_STEP_IDS = {
   company: 1,
   qualification: 2,
   followUp: 3,
-  preEventSignals: 4,
 } as const;
 
-export const PRE_EVENT_SIGNALS_FORM_STEP: LeadFormStep = {
-  id: LEAD_FORM_STEP_IDS.preEventSignals,
-  label: "Pre-event signals",
-  icon: HiOutlineSignal,
-};
-
-export function buildLeadFormSteps(options?: {
-  includePreEventSignals?: boolean;
-}): LeadFormStep[] {
+export function buildLeadFormSteps(): LeadFormStep[] {
   return [
     {
       id: LEAD_FORM_STEP_IDS.contact,
       label: "Contact & Social",
       icon: HiOutlineUser,
     },
-    ...(options?.includePreEventSignals ? [PRE_EVENT_SIGNALS_FORM_STEP] : []),
     {
       id: LEAD_FORM_STEP_IDS.company,
       label: "Company Details",

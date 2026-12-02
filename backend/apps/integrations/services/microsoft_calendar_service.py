@@ -148,15 +148,6 @@ def _raise_graph_error(response: requests.Response, context: str = "") -> None:
     raise MicrosoftGraphError(full_msg, response.status_code, code)
 
 
-def _update_sync_errors(event, provider_key: str, message: str) -> None:
-    """Write a sync error for provider_key into event.calendar_sync_errors."""
-    errors = dict(event.calendar_sync_errors or {})
-    errors[provider_key] = message
-    errors["timestamp"] = timezone.now().isoformat()
-    event.calendar_sync_errors = errors
-    event.save(update_fields=["calendar_sync_errors"])
-
-
 # ---------------------------------------------------------------------------
 # MicrosoftCalendarService
 # ---------------------------------------------------------------------------
@@ -231,39 +222,6 @@ class MicrosoftCalendarService:
         if timezone.is_aware(dt):
             return dt.isoformat()
         return dt.strftime("%Y-%m-%dT%H:%M:%S")
-
-    @staticmethod
-    def resolve_event_time_range(event):
-        """
-        Returns (start_iso, end_iso, tz_name) for Graph dateTime + timeZone fields.
-        Mirrors CalendarService.resolve_event_time_range_for_google().
-        """
-        tz_name = (event.timezone or "UTC").strip() or "UTC"
-
-        if event.start_date and event.end_date:
-            s = event.start_time.strftime("%H:%M:%S") if event.start_time else "00:00:00"
-            e = event.end_time.strftime("%H:%M:%S") if event.end_time else "00:00:00"
-            return (
-                f"{event.start_date.isoformat()}T{s}",
-                f"{event.end_date.isoformat()}T{e}",
-                tz_name,
-            )
-
-        if event.start_date:
-            s = event.start_time.strftime("%H:%M:%S") if event.start_time else "00:00:00"
-            e = event.end_time.strftime("%H:%M:%S") if event.end_time else "23:59:59"
-            d = event.start_date.isoformat()
-            return f"{d}T{s}", f"{d}T{e}", tz_name
-
-        if event.start_datetime:
-            end_dt = event.end_datetime or (event.start_datetime + timedelta(hours=1))
-            return (
-                MicrosoftCalendarService._dt_to_microsoft_datetime(event.start_datetime),
-                MicrosoftCalendarService._dt_to_microsoft_datetime(end_dt),
-                tz_name,
-            )
-
-        return None, None, None
 
     # ------------------------------------------------------------------ #
     # Token exchange / refresh                                             #
@@ -635,126 +593,6 @@ class MicrosoftCalendarService:
     # ------------------------------------------------------------------ #
     # High-level sync                                                      #
     # ------------------------------------------------------------------ #
-
-    @staticmethod
-    def sync_event_to_microsoft_calendar(event, user, workspace):
-        """
-        High-level method to sync an Event model instance to Microsoft Calendar.
-        Mirrors CalendarService.sync_event_to_google_calendar().
-
-        Handles creation and updates; stores the remote event ID in
-        event.microsoft_calendar_event_id.
-        """
-        logger.info(
-            "Microsoft Calendar sync: starting for event=%s (%s)",
-            event.name,
-            event.id,
-        )
-
-        try:
-            if not getattr(event, "calendar_sync_enabled", True):
-                logger.debug("Sync skipped: calendar_sync_enabled=False for event %s", event.id)
-                return None
-
-            oauth_token = MicrosoftCalendarService.get_workspace_microsoft_token(workspace, user)
-            if not oauth_token:
-                msg = (
-                    f"No Microsoft OAuth token for workspace {workspace.id}. "
-                    "Connect Microsoft Calendar in Settings → Integrations."
-                )
-                logger.warning(msg)
-                _update_sync_errors(event, "microsoft", msg)
-                return None
-
-            logger.debug("Microsoft Calendar sync: using account %s", getattr(oauth_token, "user", None))
-
-            access_token = MicrosoftCalendarService.ensure_valid_token(oauth_token)
-
-            start_iso, end_iso, tz_name = MicrosoftCalendarService.resolve_event_time_range(event)
-            if not start_iso or not end_iso:
-                msg = "Event has no start/end schedule — add dates before syncing to Microsoft Calendar."
-                logger.warning("Microsoft Calendar sync skipped for event %s: %s", event.id, msg)
-                _update_sync_errors(event, "microsoft", msg)
-                return None
-
-            all_emails: set[str] = set()
-            if isinstance(event.organizer, list):
-                all_emails.update(e for e in event.organizer if isinstance(e, str) and "@" in e)
-            if isinstance(event.invited_users, list):
-                all_emails.update(e for e in event.invited_users if isinstance(e, str) and "@" in e)
-
-            event_data = {
-                "name": event.name,
-                "description": event.description,
-                "start_date": start_iso,
-                "end_date": end_iso,
-                "venue_name": getattr(event, "venue_name", ""),
-                "address": getattr(event, "address", ""),
-                "city": getattr(event, "city", ""),
-                "country": getattr(event, "country", ""),
-                "invited_users": list(all_emails),
-                "timezone": tz_name,
-                "online_meeting_enabled": getattr(event, "online_meeting_enabled", False),
-            }
-
-            ms_event_id = getattr(event, "microsoft_calendar_event_id", None)
-
-            def _do_sync(token: str):
-                if ms_event_id:
-                    logger.debug("Microsoft Calendar sync: updating event %s", ms_event_id)
-                    return MicrosoftCalendarService.update_calendar_event(token, ms_event_id, event_data)
-                logger.debug("Microsoft Calendar sync: creating new event")
-                return MicrosoftCalendarService.create_calendar_event(token, event_data)
-
-            try:
-                result = _do_sync(access_token)
-            except MicrosoftTokenExpiredError:
-                logger.info("Microsoft Calendar: 401 — refreshing token and retrying")
-                access_token = MicrosoftCalendarService.ensure_valid_token(oauth_token, force_refresh=True)
-                result = _do_sync(access_token)
-
-            if not ms_event_id:
-                event.microsoft_calendar_event_id = result.get("id", "")
-                logger.info(
-                    "Microsoft Calendar event created: id=%s", event.microsoft_calendar_event_id
-                )
-
-            # Extract meeting link and web link
-            online_meeting = result.get("onlineMeeting") or {}
-            event.calendar_join_url = online_meeting.get("joinUrl", "") or event.calendar_join_url
-            event.calendar_web_link = result.get("webLink", "") or event.calendar_web_link
-            event.calendar_provider = 'microsoft'
-            event.calendar_sync_status = 'success'
-            event.calendar_last_synced_at = timezone.now()
-
-            errors = dict(event.calendar_sync_errors or {})
-            errors.pop("microsoft", None)
-            event.calendar_sync_errors = errors
-            event.save(update_fields=[
-                "microsoft_calendar_event_id",
-                "calendar_sync_errors",
-                "calendar_join_url",
-                "calendar_web_link",
-                "calendar_provider",
-                "calendar_sync_status",
-                "calendar_last_synced_at",
-            ])
-
-            logger.info("Microsoft Calendar sync: completed for event %s", event.id)
-            return result
-
-        except Exception as exc:
-            error_msg = str(exc)
-            logger.error(
-                "Microsoft Calendar sync FAILED for event %s: %s",
-                event.id,
-                error_msg,
-                exc_info=True,
-            )
-            event.calendar_sync_status = 'failed'
-            _update_sync_errors(event, "microsoft", error_msg)
-            event.save(update_fields=["calendar_sync_status"])
-            raise
 
     # ------------------------------------------------------------------ #
     # Token resolution                                                     #

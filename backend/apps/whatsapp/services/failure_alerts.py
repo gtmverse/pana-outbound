@@ -4,7 +4,7 @@ Every failure mode in this app was silent. A rejected template fails 100% of a
 campaign's sends with a generic error nobody reads; an expired access token does
 the same across every workspace. The message log recorded it faithfully and the
 analytics tab would have shown it — but only to someone who already suspected
-something was wrong and went looking. In practice the organiser found out when an
+something was wrong and went looking. In practice the sender found out when an
 attendee asked why they never got the reminder.
 
 Only failures that mean *nothing is getting through* raise an alert. A single
@@ -47,7 +47,7 @@ CONFIG_ERROR_CODES = frozenset({
 })
 
 #: One alert per campaign per reason per window. A 10,000-person campaign hitting
-#: a paused template produces 10,000 failures; the organiser needs to be told
+#: a paused template produces 10,000 failures; the sender needs to be told
 #: once. Notification-level idempotency dedups the rest, but short-circuiting
 #: here also avoids queueing 10,000 events and 10,000 outbound webhooks.
 ALERT_COOLDOWN_SECONDS = 6 * 60 * 60
@@ -107,9 +107,6 @@ def _workspace_id_for(log_entry):
     campaign = getattr(log_entry, 'campaign', None)
     if campaign is not None and campaign.workspace_id:
         return campaign.workspace_id
-    event = getattr(log_entry, 'event', None)
-    if event is not None:
-        return event.workspace_id
     return None
 
 
@@ -148,7 +145,6 @@ def alert_on_send_failure(log_entry, *, meta_code=None, error_message: str = '')
             event_type=event_type,
             payload={
                 'campaign_id': str(campaign_id) if campaign_id else '',
-                'event_id': str(log_entry.event_id) if log_entry.event_id else '',
                 'template_name': log_entry.template_name or '',
                 'meta_code': meta_code,
                 'error_message': (error_message or '')[:500],

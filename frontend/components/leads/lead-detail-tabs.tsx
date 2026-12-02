@@ -3,7 +3,6 @@ import { IoIosCheckboxOutline } from "react-icons/io";
 import { FiActivity } from "react-icons/fi";
 import {
   HiOutlineFolder,
-  HiOutlineIdentification,
   HiOutlineSquares2X2,
   HiOutlineVideoCamera,
 } from "react-icons/hi2";
@@ -17,7 +16,7 @@ import {
   recordDetailTabIconClass,
 } from "@/lib/record-detail-ui";
 
-export type LeadDetailTabId = "overview" | "pass" | "tasks" | "demo" | "assets" | "activity";
+export type LeadDetailTabId = "overview" | "tasks" | "demo" | "assets" | "activity";
 
 interface TabConfig {
   id: LeadDetailTabId;
@@ -28,7 +27,6 @@ interface TabConfig {
 
 const TABS: TabConfig[] = [
   { id: "overview", label: "Overview", icon: HiOutlineSquares2X2 },
-  { id: "pass", label: "Pass", icon: HiOutlineIdentification },
   { id: "tasks", label: "Tasks", icon: IoIosCheckboxOutline, showCount: true },
   { id: "demo", label: "Demo", icon: HiOutlineVideoCamera, showCount: true },
   { id: "assets", label: "Assets", icon: HiOutlineFolder, showCount: true },
@@ -40,7 +38,6 @@ interface LeadDetailTabsProps {
   onChange: (tab: LeadDetailTabId) => void;
   leadId: string;
   workspaceId: string;
-  hasAttendeePass?: boolean;
   individualPlan?: boolean;
 }
 
@@ -58,7 +55,6 @@ export default function LeadDetailTabs({
   onChange,
   leadId,
   workspaceId,
-  hasAttendeePass = false,
   individualPlan = false,
 }: LeadDetailTabsProps) {
   const { data: tasksData } = useSWR(
@@ -99,8 +95,7 @@ export default function LeadDetailTabs({
   return (
     <div className={RECORD_DETAIL_TAB_BAR}>
       <div className="flex min-h-10 items-end gap-2">
-      {TABS.filter((tab) => tab.id !== "pass" || hasAttendeePass)
-        .filter((tab) => !(individualPlan && tab.id === "tasks"))
+      {TABS.filter((tab) => !(individualPlan && tab.id === "tasks"))
         .map((tab) =>
           individualPlan && tab.id === "demo" ? { ...tab, label: "Meetings" } : tab,
         )

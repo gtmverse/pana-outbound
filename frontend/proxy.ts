@@ -92,15 +92,15 @@ function legacyWorkspacePrefixRedirect(
 ): NextResponse | null {
   const parts = pathname.split("/").filter(Boolean);
   if (parts.length === 0) return null;
-  if (parts[0] === "events") return null;
+  if (parts[0] === "events" || parts[0] === "w") return null;
   if (!WS_ID_RE.test(parts[0])) return null;
   const ws = parts[0];
   const rest = parts.slice(1);
   const url = request.nextUrl.clone();
   if (rest.length === 0) {
-    url.pathname = `/events/${ws}/dashboard`;
+    url.pathname = `/w/${ws}/home`;
   } else {
-    url.pathname = `/events/${ws}/${rest.join("/")}`;
+    url.pathname = `/w/${ws}/${rest.join("/")}`;
   }
   return NextResponse.redirect(url);
 }

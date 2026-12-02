@@ -159,7 +159,7 @@ export default function SettingsLayout({
     return false;
   };
 
-  const dashboardHref = workspacePath(hrefWs, "/dashboard");
+  const dashboardHref = workspacePath(hrefWs, "/home");
 
   const NavItem = ({
     item,

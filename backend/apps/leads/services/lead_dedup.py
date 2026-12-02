@@ -94,13 +94,12 @@ def find_lead_by_identity(
     name,
     company,
     *,
-    event_id=None,
     exclude_lead_id=None,
 ) -> Optional[Lead]:
     """
     Existing lead with the same name + Company in the workspace.
 
-    A lead at the same event wins; otherwise the most recently captured one.
+    The most recently captured one wins.
     Candidates come from the display name (or, for leads without one, the first
     name); the full name and company are then compared in Python so legacy rows
     with stray inner spaces still match.
@@ -132,7 +131,7 @@ def find_lead_by_identity(
     if exclude_lead_id:
         qs = qs.exclude(id=exclude_lead_id)
 
-    rows = qs.values("id", "display_name", "first_name", "last_name", "company", "event_id")
+    rows = qs.values("id", "display_name", "first_name", "last_name", "company")
     matches = [
         row
         for row in rows
@@ -143,13 +142,7 @@ def find_lead_by_identity(
     ]
     if not matches:
         return None
-    chosen = matches[0]
-    if event_id:
-        chosen = next(
-            (row for row in matches if str(row["event_id"]) == str(event_id)),
-            chosen,
-        )
-    return Lead.objects.select_related("event", "person").get(id=chosen["id"])
+    return Lead.objects.select_related("account", "person").get(id=matches[0]["id"])
 
 
 def lead_email_match_q(normalized_email: str) -> Q:
@@ -159,58 +152,18 @@ def lead_email_match_q(normalized_email: str) -> Q:
     )
 
 
-def find_existing_lead_for_person_and_event(
-    workspace_id,
-    person_id,
-    event_id=None,
-) -> Optional[Lead]:
-    """
-    Return an existing lead for the same person at the same event (or no event).
-
-    Matches QR / pre-event signal dedup: one lead per person per event per workspace.
-    """
+def find_existing_lead_for_person(workspace_id, person_id) -> Optional[Lead]:
+    """Return the most recent lead for this person in the workspace."""
     if not workspace_id or not person_id:
         return None
-
-    qs = Lead.objects.filter(
-        workspace_id=workspace_id,
-        person_id=person_id,
+    return (
+        Lead.objects.filter(workspace_id=workspace_id, person_id=person_id)
+        .order_by("-captured_at")
+        .first()
     )
-    if event_id:
-        qs = qs.filter(event_id=event_id)
-    else:
-        qs = qs.filter(event__isnull=True)
-
-    return qs.order_by("-captured_at").first()
 
 
-def find_existing_lead_for_email_and_event(
-    workspace_id,
-    email: str,
-    event_id=None,
-) -> Optional[Lead]:
-    """Match by email (lead or person) + event bucket."""
-    normalized = normalize_lead_email(email)
-    if not workspace_id or not normalized:
-        return None
-
-    qs = Lead.objects.filter(workspace_id=workspace_id).filter(
-        lead_email_match_q(normalized)
-    )
-    if event_id:
-        qs = qs.filter(event_id=event_id)
-    else:
-        qs = qs.filter(event__isnull=True)
-
-    return qs.order_by("-captured_at").first()
-
-
-def find_existing_lead_for_email_in_workspace(
-    workspace_id,
-    email: str,
-    *,
-    prefer_no_event: bool = True,
-) -> Optional[Lead]:
+def find_existing_lead_for_email_in_workspace(workspace_id, email: str) -> Optional[Lead]:
     """Match any lead in the workspace with the same email identity."""
     normalized = normalize_lead_email(email)
     if not workspace_id or not normalized:
@@ -219,10 +172,6 @@ def find_existing_lead_for_email_in_workspace(
     qs = Lead.objects.filter(workspace_id=workspace_id).filter(
         lead_email_match_q(normalized)
     )
-    if prefer_no_event:
-        no_event = qs.filter(event__isnull=True).order_by("-captured_at").first()
-        if no_event:
-            return no_event
     return qs.order_by("-captured_at").first()
 
 
@@ -233,7 +182,6 @@ def find_duplicate_lead(
     company=None,
     person_id=None,
     email: str | None = None,
-    event_id=None,
 ) -> Optional[Lead]:
     """
     Find the existing lead a capture belongs to.
@@ -243,42 +191,17 @@ def find_duplicate_lead(
     lead whatever its email, and a different name or company is another lead
     even when the email matches. Only a capture without that identity falls
     back to email, then to the linked person.
-
-    A lead at the same event is preferred; a lead at another event is still the
-    same lead (recapture moves it and records the event history).
     """
     if lead_identity_key(name, company):
-        return find_lead_by_identity(
-            workspace_id,
-            name,
-            company,
-            event_id=event_id,
-        )
+        return find_lead_by_identity(workspace_id, name, company)
 
     normalized = normalize_lead_email(email)
     if normalized:
-        if event_id:
-            existing = find_existing_lead_for_email_and_event(
-                workspace_id,
-                normalized,
-                event_id=event_id,
-            )
-            if existing:
-                return existing
-
-        existing = find_existing_lead_for_email_in_workspace(
-            workspace_id,
-            normalized,
-            prefer_no_event=not event_id,
-        )
+        existing = find_existing_lead_for_email_in_workspace(workspace_id, normalized)
         if existing:
             return existing
 
-    return find_existing_lead_for_person_and_event(
-        workspace_id,
-        person_id,
-        event_id=event_id,
-    )
+    return find_existing_lead_for_person(workspace_id, person_id)
 
 
 def find_lead_sharing_email(
@@ -287,7 +210,6 @@ def find_lead_sharing_email(
     name,
     company,
     email,
-    event_id=None,
 ) -> Optional[Lead]:
     """
     Second duplicate layer for manual create: a lead that already has this
@@ -299,12 +221,10 @@ def find_lead_sharing_email(
     if not workspace_id or not normalized:
         return None
     if lead_identity_key(name, company) and find_lead_by_identity(
-        workspace_id, name, company, event_id=event_id
+        workspace_id, name, company
     ):
         return None
-    return find_existing_lead_for_email_in_workspace(
-        workspace_id, normalized, prefer_no_event=False
-    )
+    return find_existing_lead_for_email_in_workspace(workspace_id, normalized)
 
 
 def email_duplicate_payload(existing: Lead) -> dict:
@@ -325,22 +245,10 @@ def email_duplicate_payload(existing: Lead) -> dict:
 
 
 def duplicate_lead_error_payload(existing: Lead) -> dict:
-    event_name = ""
-    if existing.event_id and existing.event:
-        event_name = existing.event.name or existing.event_name or ""
-    elif existing.event_name:
-        event_name = existing.event_name
-
-    if event_name:
-        message = (
-            f"A lead with this name and company already exists for "
-            f"{event_name}. Open the existing lead instead of creating a duplicate."
-        )
-    else:
-        message = (
-            "A lead with this name and company already exists in this "
-            "workspace. Open the existing lead instead of creating a duplicate."
-        )
+    message = (
+        "A lead with this name and company already exists in this "
+        "workspace. Open the existing lead instead of creating a duplicate."
+    )
 
     return {
         "error": message,

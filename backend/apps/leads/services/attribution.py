@@ -22,23 +22,6 @@ def map_capture_method(lead_source: str | None) -> str:
     return LEAD_SOURCE_TO_CAPTURE_METHOD.get(key, "other")
 
 
-def compute_event_phase(event, at=None) -> str:
-    """Return pre_event | during_event | post_event from event dates."""
-    if not event:
-        return ""
-    now = at or timezone.now()
-    today = now.date() if hasattr(now, "date") else now
-    start = getattr(event, "start_date", None)
-    end = getattr(event, "end_date", None) or start
-    if not start:
-        return ""
-    if today < start:
-        return "pre_event"
-    if end and today > end:
-        return "post_event"
-    return "during_event"
-
-
 def _set_if_empty(lead: Lead, field: str, value) -> bool:
     if value in (None, ""):
         return False
@@ -69,9 +52,8 @@ def apply_first_touch_on_create(
 
     event_source = map_event_lead_source(lead.source)
     capture_method = map_capture_method(lead.source)
-    phase = compute_event_phase(getattr(lead, "event", None), at=now)
-    if not source_channel and lead.event_id:
-        source_channel = "event"
+    if not source_channel and (lead.source or "") in {"apollo", "autopilot"}:
+        source_channel = "outbound"
     if not source_channel and (lead.source or "") in {
         "crm",
         "hubspot",
@@ -88,7 +70,6 @@ def apply_first_touch_on_create(
         ("first_source_medium", source_medium or capture_method),
         ("first_source_platform", source_platform),
         ("first_campaign", campaign or (lead.event_name or "")),
-        ("first_event_phase", phase),
         ("first_touch_at", now),
     ):
         if _set_if_empty(lead, field, value):
@@ -118,7 +99,6 @@ def apply_first_touch_on_create(
             source_medium=source_medium or capture_method,
             source_platform=source_platform,
             campaign=campaign or (lead.event_name or ""),
-            event_phase=phase,
             touched_at=now,
         )
         changed.extend(latest_changed)
@@ -156,8 +136,7 @@ def apply_latest_touch(
         "latest_source_medium": source_medium,
         "latest_source_platform": source_platform,
         "latest_campaign": campaign,
-        "latest_event_phase": event_phase
-        or compute_event_phase(getattr(lead, "event", None), at=now),
+        "latest_event_phase": event_phase,
         "latest_touch_at": now,
     }
     changed: list[str] = []

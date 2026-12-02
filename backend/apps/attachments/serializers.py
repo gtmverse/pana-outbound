@@ -28,7 +28,6 @@ class AttachmentSerializer(serializers.ModelSerializer):
             'file_size',
             'preview_url',
             's3_key',
-            'asset_group',
             'lead_asset_group',
             'created_by',
             'created_by_name',

@@ -49,7 +49,6 @@ class _FilterRequest:
 
 
 _AUDIENCE_SCALAR_KEYS = (
-    'event_id',
     'team_id',
     'captured_by',
     'assigned_to',
@@ -127,12 +126,10 @@ def build_audience_queryset(
 
     qs = workspace_leads_queryset(workspace_id)
     params = audience_filter_to_params(audience_filter)
-    event_id = params.pop('event_id', None)
     request = _FilterRequest(params, user=user)
     qs = filter_workspace_leads_queryset(
         qs,
         request,
-        event_id=event_id,
         workspace_id=workspace_id,
     )
     if require_consent:

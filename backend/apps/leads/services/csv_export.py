@@ -37,7 +37,7 @@ META_COLUMNS = [
     ('status', 'Status'),
     ('source', 'Source'),
     ('lead_score', 'Lead Score'),
-    ('event_name', 'Event'),
+    ('account', 'Account'),
     ('captured_at', 'Captured At'),
 ]
 
@@ -45,7 +45,6 @@ META_COLUMNS = [
 TABLE_EXTRA_COLUMNS = [
     ('notes', 'Notes'),
     ('tags', 'Tags'),
-    ('activations_attended', 'Activities'),
     ('pana_lifecycle_stage', 'Lifecycle'),
     ('event_interest_level', 'Lead Type'),
     ('next_follow_up_date', 'Next Follow Up'),
@@ -87,13 +86,12 @@ SOURCE_LABELS = {
     'google_meet': 'Google Meet',
     'csv': 'CSV Import',
     'business_card': 'Business Card',
-    'form': 'Form',
+    'apollo': 'Apollo',
+    'autopilot': 'Autopilot Campaign',
     'hubspot': 'HubSpot',
     'pipedrive': 'Pipedrive',
     'salesforce': 'Salesforce',
     'zoho-crm': 'Zoho CRM',
-    'pre_event_signal': 'Pre-Event Signal',
-    'nearby_icp': 'Nearby ICP',
 }
 
 LIFECYCLE_LABELS = dict(PANA_LIFECYCLE_STAGE_CHOICES)
@@ -153,15 +151,6 @@ def _status_label_map(workspace_id) -> dict[str, str]:
     return {row.slug: row.name for row in rows}
 
 
-def _lead_event_name(lead: Lead) -> str:
-    if lead.event_name:
-        return lead.event_name
-    event = getattr(lead, 'event', None)
-    if event and getattr(event, 'name', None):
-        return event.name
-    return ''
-
-
 def _lead_attribution(lead: Lead) -> dict:
     payload = lead.raw_payload or {}
     attribution = payload.get('attribution')
@@ -216,16 +205,7 @@ def _tags_text(lead: Lead) -> str:
     return '; '.join(title for title in titles if title)
 
 
-def _activities_text(lead: Lead, activations_by_lead: dict) -> str:
-    rows = activations_by_lead.get(str(lead.id)) or []
-    names = [str(row.get('name') or '').strip() for row in rows]
-    return '; '.join(name for name in names if name)
-
-
 def _load_export_lookups(leads: list[Lead], *, workspace_id) -> dict:
-    from apps.events.services.activation_attendance import (
-        build_activations_attended_by_lead,
-    )
     from apps.leads.models.note import LeadNote
     from apps.leads.models.workspace_contact import WorkspaceContact
 
@@ -255,7 +235,6 @@ def _load_export_lookups(leads: list[Lead], *, workspace_id) -> dict:
 
     return {
         'notes_by_lead': notes_by_lead,
-        'activations_by_lead': build_activations_attended_by_lead(lead_ids),
         'lifecycle_by_person': lifecycle_by_person,
     }
 
@@ -271,7 +250,6 @@ def build_leads_csv_rows(
     leads = list(leads)
     lookups = lookups or _load_export_lookups(leads, workspace_id=workspace_id)
     notes_by_lead = lookups.get('notes_by_lead') or {}
-    activations_by_lead = lookups.get('activations_by_lead') or {}
     lifecycle_by_person = lookups.get('lifecycle_by_person') or {}
 
     headers = [label for _, label in STANDARD_COLUMNS]
@@ -296,8 +274,8 @@ def build_leads_csv_rows(
                 row.append(_lead_source_label(lead))
             elif attr == 'lead_score':
                 row.append(str(lead.lead_score if lead.lead_score is not None else ''))
-            elif attr == 'event_name':
-                row.append(_lead_event_name(lead))
+            elif attr == 'account':
+                row.append(lead.account.name if lead.account_id and lead.account else '')
             elif attr == 'captured_at':
                 row.append(_format_datetime(lead.captured_at))
             else:
@@ -308,8 +286,6 @@ def build_leads_csv_rows(
                 row.append(_notes_text(lead, notes_by_lead))
             elif attr == 'tags':
                 row.append(_tags_text(lead))
-            elif attr == 'activations_attended':
-                row.append(_activities_text(lead, activations_by_lead))
             elif attr == 'pana_lifecycle_stage':
                 stage = lifecycle_by_person.get(lead.person_id)
                 row.append(_lifecycle_label(stage))
@@ -354,7 +330,7 @@ def build_leads_csv_response(queryset, *, workspace_id) -> HttpResponse:
     status_labels = _status_label_map(workspace_id)
 
     leads = list(
-        queryset.select_related('event', 'assigned_to', 'captured_by')
+        queryset.select_related('account', 'assigned_to', 'captured_by')
     )
     lookups = _load_export_lookups(leads, workspace_id=workspace_id)
     headers, rows = build_leads_csv_rows(

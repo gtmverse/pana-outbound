@@ -81,7 +81,6 @@ export type EditableDemoBooking = {
   meeting_link?: string;
   notes?: string;
   status?: string;
-  workspace_event?: { id: string; name?: string | null } | null;
 };
 
 type CalendlyEventType = {
@@ -477,7 +476,6 @@ export default function ScheduleDemoModal({
   const [hubspotDurations, setHubspotDurations] = useState<HubSpotDuration[]>([]);
   const [hubspotDurationMs, setHubspotDurationMs] = useState<number | null>(null);
   const [hubspotSlotsOffline, setHubspotSlotsOffline] = useState(false);
-  const [selectedWorkspaceEventId, setSelectedWorkspaceEventId] = useState("");
   const calendlyProbeRef = useRef(false);
 
   const isEdit = Boolean(editingBooking?.id);
@@ -485,34 +483,7 @@ export default function ScheduleDemoModal({
   const effectiveLead = hasLinkedLead ? lead : selectedLead;
   const hasEffectiveLead = Boolean(effectiveLead?.id);
 
-  const attributionEvent = useMemo(() => {
-    if (attributionEventProp?.id) return attributionEventProp;
-    const ev = lead?.event;
-    if (ev?.id) {
-      return {
-        id: String(ev.id),
-        name: ev.name || lead?.event_name || null,
-      };
-    }
-    return null;
-  }, [attributionEventProp, lead?.event, lead?.event_name]);
-
-  type WorkspaceEventRow = { id: string; name?: string | null };
-
-  const { data: workspaceEventsRaw, isLoading: workspaceEventsLoading } = useSWR(
-    isOpen && workspaceId ? ["schedule-demo-workspace-events", workspaceId] : null,
-    () =>
-      apiClient.get(`/v1/${workspaceId}/events/`, {
-        params: { page_size: 500 },
-      }),
-  );
-
-  const workspaceEvents = useMemo((): WorkspaceEventRow[] => {
-    const raw = Array.isArray(workspaceEventsRaw)
-      ? workspaceEventsRaw
-      : workspaceEventsRaw?.results || workspaceEventsRaw?.data || [];
-    return Array.isArray(raw) ? raw : [];
-  }, [workspaceEventsRaw]);
+  const attributionEvent = attributionEventProp?.id ? attributionEventProp : null;
 
   const calendlyLinkWithUtm = (schedulingUrl: string, utmMedium = "demo_manual") =>
     buildCalendlySchedulingUrlWithUtm(schedulingUrl, attributionEvent, {
@@ -1022,13 +993,6 @@ export default function ScheduleDemoModal({
         meeting_link: editingBooking.meeting_link || "",
         status: editingBooking.status || "scheduled",
       });
-      setSelectedWorkspaceEventId(
-        editingBooking.workspace_event?.id
-          ? String(editingBooking.workspace_event.id)
-          : attributionEvent?.id
-            ? String(attributionEvent.id)
-            : "",
-      );
     } else {
       const defaultMode = isIndividualPlan
         ? "google_meet"
@@ -1067,9 +1031,6 @@ export default function ScheduleDemoModal({
       resetChiliPiperPerson();
       setCpMissingFields([]);
       setCpOverrides({});
-      setSelectedWorkspaceEventId(
-        attributionEvent?.id ? String(attributionEvent.id) : "",
-      );
     }
   }, [
     isOpen,
@@ -1094,7 +1055,6 @@ export default function ScheduleDemoModal({
     editingBooking?.notes,
     editingBooking?.meeting_link,
     editingBooking?.status,
-    editingBooking?.workspace_event?.id,
     attributionEvent?.id,
   ]);
 
@@ -1263,7 +1223,6 @@ export default function ScheduleDemoModal({
         start_time: cpSelectedSlot,
         event_name: formData.event_name,
         notes: formData.notes,
-        workspace_event_id: selectedWorkspaceEventId || undefined,
       });
       toast.success(
         `Demo booked with ${cpPerson?.name || "Chili Piper"} for ${formatSlotLabel(cpSelectedSlot)}`,
@@ -1356,15 +1315,6 @@ export default function ScheduleDemoModal({
     const leadEmail = hasEffectiveLead
       ? effectiveLead.email || ""
       : formData.lead_email.trim();
-
-    if (!isEdit && !selectedWorkspaceEventId) {
-      toast.error(
-        workspaceEvents.length === 0
-          ? "Create an event first, then schedule the demo"
-          : "Please select an event",
-      );
-      return;
-    }
 
     if (!isEdit && (!leadName || !leadEmail)) {
       toast.error("Lead name and email are required");
@@ -1547,7 +1497,6 @@ export default function ScheduleDemoModal({
         const updateRes = await apiClient.put(`/v1/demo-bookings/${editingBooking.id}/update/`, {
           workspace_id: workspaceId,
           event_name: formData.event_name,
-          workspace_event_id: selectedWorkspaceEventId || null,
           start_time,
           end_time,
           mode: formData.mode,
@@ -1569,7 +1518,6 @@ export default function ScheduleDemoModal({
         const payload: Record<string, unknown> = {
           workspace_id: workspaceId,
           event_name: formData.event_name,
-          workspace_event_id: selectedWorkspaceEventId,
           start_time,
           end_time,
           mode: formData.mode,
@@ -1785,41 +1733,6 @@ export default function ScheduleDemoModal({
                 placeholder="Product overview"
                 className="h-10 border-gray-200"
               />
-            </div>
-
-            <div className="space-y-2">
-              <FieldLabel htmlFor="demo-workspace-event">Event</FieldLabel>
-              <Select
-                value={
-                  selectedWorkspaceEventId || (isEdit ? "__none" : undefined)
-                }
-                onValueChange={(value) =>
-                  setSelectedWorkspaceEventId(value === "__none" ? "" : value)
-                }
-                disabled={workspaceEventsLoading}
-              >
-                <SelectTrigger id="demo-workspace-event" className="h-10 border-gray-200">
-                  <SelectValue
-                    placeholder={
-                      workspaceEventsLoading
-                        ? "Loading events…"
-                        : workspaceEvents.length === 0
-                          ? "No events in this workspace"
-                          : "Select event"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent position="popper" className="z-[100]">
-                  {isEdit ? (
-                    <SelectItem value="__none">No event</SelectItem>
-                  ) : null}
-                  {workspaceEvents.map((ev) => (
-                    <SelectItem key={ev.id} value={String(ev.id)}>
-                      {ev.name || "Untitled event"}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
 
             <div className="space-y-2">

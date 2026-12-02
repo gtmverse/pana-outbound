@@ -25,7 +25,7 @@ export const DEMO_BOOKING_TABLE_COLUMNS: DemoBookingTableColumnDef[] = [
   },
   {
     id: "event",
-    label: "Event",
+    label: "Meeting",
     defaultVisible: true,
     sortField: "event_name",
     headClassName: "min-w-[14rem] max-w-[20rem]",

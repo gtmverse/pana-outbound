@@ -39,16 +39,15 @@ def dashboard_bootstrap_view(request, workspace_id):
         request.GET.get("start"),
         request.GET.get("end"),
     )
-    event_id_param = request.GET.get("event_id", "all")
 
     version = dashboard_cache_version(workspace_id)
     cache_key = (
-        f"dashboard:bootstrap:{workspace_id}:v{version}:{start}:{end}:{event_id_param}"
+        f"dashboard:bootstrap:{workspace_id}:v{version}:{start}:{end}"
     )
     payload = get_or_set(
         cache_key,
         DASHBOARD_BOOTSTRAP_CACHE_TTL,
-        lambda: build_bootstrap_payload(workspace_id, start, end, event_id_param),
+        lambda: build_bootstrap_payload(workspace_id, start, end),
     )
 
     return Response(payload, status=status.HTTP_200_OK)

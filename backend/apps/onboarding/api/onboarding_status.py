@@ -1,4 +1,3 @@
-# event-management/backend/apps/onboarding/api/onboarding_status.py
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -132,39 +131,6 @@ def get_onboarding_data(request):
                     profile_data['role'] or profile_data['job_title']
                 ):
                     OnboardingService.update_personal_profile(user, profile_data)
-
-            # Save business card data (optional)
-            if data.get('business_card'):
-                business_card_data = {
-                    'full_name': data['business_card'].get('full_name', ''),
-                    'designation': data['business_card'].get('designation', ''),
-                    'company_name': data['business_card'].get('company_name', ''),
-                    'phone_country_code': data['business_card'].get(
-                        'phone_country_code', '+1'
-                    ),
-                    'phone_number': data['business_card'].get('phone_number', ''),
-                    'work_email': data['business_card'].get('work_email', ''),
-                    'social_links': data['business_card'].get('social_links', []),
-                    'website': data['business_card'].get('website', '') or '',
-                    'location': data['business_card'].get('location', '') or '',
-                    'bio': data['business_card'].get('bio', '') or '',
-                    'layout_id': data['business_card'].get('layout_id', '') or '',
-                    'colors': data['business_card'].get('colors') or {},
-                    'card_avatar_url': data['business_card'].get('card_avatar_url', '')
-                    or '',
-                    'company_logo': data['business_card'].get('company_logo', '') or '',
-                    'banner_image_url': data['business_card'].get('banner_image_url', '') or '',
-                }
-                if business_card_data['full_name'] and business_card_data['work_email']:
-                    try:
-                        OnboardingService.create_business_card(user, business_card_data)
-                    except Exception:
-                        import logging
-
-                        logging.getLogger(__name__).exception(
-                            "Failed to save business card during onboarding for %s",
-                            user.email,
-                        )
 
             if data.get('calendar'):
                 calendar_data = {

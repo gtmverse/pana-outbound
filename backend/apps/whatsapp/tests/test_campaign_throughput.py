@@ -15,7 +15,6 @@ from django.test.utils import CaptureQueriesContext
 from django.db import connection
 from django.utils import timezone
 
-from apps.events.models.event import Event
 from apps.leads.models import Person
 from apps.leads.models.lead import Lead
 from apps.users.models.user import User
@@ -40,25 +39,17 @@ class TickThroughputTest(TestCase):
             user=self.user, workspace=self.workspace, role='owner',
         )
         now = timezone.now()
-        # start_datetime/end_datetime are derived from these on save.
-        starts_at = now + timedelta(days=2)
-        ends_at = now + timedelta(days=2, hours=3)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Big Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-            end_date=ends_at.date(), end_time=ends_at.time(),
-        )
         self.campaign = WhatsAppCampaign.objects.create(
-            workspace=self.workspace, event=self.event, name='Big',
-            trigger_type='form_submitted', status='active',
+            workspace=self.workspace, name='Big',
+            trigger_type='manual_enrollment', status='active',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=self.campaign, step_order=1,
-            template_type='registration_confirmation',
+            template_name='registration_confirmation',
         )
         WhatsAppCampaignStep.objects.create(
             campaign=self.campaign, step_order=2,
-            template_type='pre_event_reminder', delay_days=1,
+            template_name='pre_event_reminder', delay_days=1,
         )
 
     def _enroll(self, count, *, due_since=1):
@@ -67,8 +58,7 @@ class TickThroughputTest(TestCase):
         made = []
         for i in range(count):
             lead = Lead.objects.create(
-                workspace=self.workspace, event=self.event,
-                person=Person.objects.create(
+                workspace=self.workspace, person=Person.objects.create(
                     full_name=f'P{i}', primary_phone=f'91900{i:07d}',
                 ),
                 first_name=f'P{i}', phone=f'91900{i:07d}',
@@ -85,7 +75,7 @@ class TickThroughputTest(TestCase):
         from apps.whatsapp.tasks import process_whatsapp_campaign_enrollments
 
         with patch(
-            'apps.whatsapp.tasks.send_registration_confirmation_task.delay',
+            'apps.whatsapp.tasks.send_campaign_step_task.delay',
         ) as send:
             result = process_whatsapp_campaign_enrollments()
         return result, send
@@ -121,17 +111,16 @@ class TickThroughputTest(TestCase):
         # Without an order the slice is whatever the database feels like, so the
         # same unlucky people could be deferred tick after tick.
         made = self._enroll(6)
-        oldest = [e.lead.phone for e in made[:2]]
+        oldest = [str(e.id) for e in made[:2]]
 
         with patch('apps.whatsapp.tasks.MAX_SENDS_PER_TICK', 2):
             _, send = self._run()
 
-        dispatched = [call.args[1] for call in send.call_args_list]
-        for phone in oldest:
-            self.assertTrue(
-                any(phone in str(d) for d in dispatched),
-                f'{phone} waited longest and should have gone first, got {dispatched}',
-            )
+        dispatched = [call.args[0] for call in send.call_args_list]
+        self.assertEqual(
+            sorted(dispatched), sorted(oldest),
+            f'the longest-waiting enrolments should have gone first, got {dispatched}',
+        )
 
     def test_it_does_not_read_the_steps_once_per_person(self):
         # Two step lookups per enrolment is 20,000 queries at 10,000 due, all
@@ -160,62 +149,3 @@ class TickThroughputTest(TestCase):
         _, send = self._run()
         self.assertEqual(send.call_count, 0)
 
-
-class SweepFanOutTest(TestCase):
-    """The event-level sweeps queue one task per attendee with no ceiling.
-
-    Streaming them is not a cap — everyone still gets queued — it only stops the
-    whole attendee list being built in memory before the first send.
-    """
-
-    def setUp(self):
-        self.user = User.objects.create_user(
-            email='sweep@example.com', password='password',
-        )
-        self.workspace = Workspace.objects.create(name='Sweep WS')
-        WorkspaceMembership.objects.create(
-            user=self.user, workspace=self.workspace, role='owner',
-        )
-        now = timezone.now()
-        starts_at = now + timedelta(minutes=30)
-        ends_at = now + timedelta(hours=2)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Swept',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-            end_date=ends_at.date(), end_time=ends_at.time(),
-            status='active',
-            whatsapp_reminder_enabled=True,
-            whatsapp_reminder_offset=timedelta(minutes=30),
-        )
-        for i in range(7):
-            Lead.objects.create(
-                workspace=self.workspace, event=self.event,
-                person=Person.objects.create(
-                    full_name=f'A{i}', primary_phone=f'91800{i:07d}',
-                ),
-                first_name=f'A{i}', phone=f'91800{i:07d}',
-                whatsapp_phone=f'91800{i:07d}',
-                status='qualified', source='manual',
-            )
-
-    def test_every_eligible_attendee_is_queued(self):
-        from apps.whatsapp.tasks import check_and_dispatch_pre_event_reminders
-
-        with patch(
-            'apps.whatsapp.tasks.send_pre_event_reminder_task.delay',
-        ) as send:
-            check_and_dispatch_pre_event_reminders()
-
-        self.assertEqual(send.call_count, 7)
-
-    def test_someone_who_opted_out_is_left_alone(self):
-        from apps.whatsapp.tasks import check_and_dispatch_pre_event_reminders
-
-        Lead.objects.filter(first_name='A0').update(whatsapp_opt_out=True)
-
-        with patch(
-            'apps.whatsapp.tasks.send_pre_event_reminder_task.delay',
-        ) as send:
-            check_and_dispatch_pre_event_reminders()
-
-        self.assertEqual(send.call_count, 6)

@@ -8,7 +8,6 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.custom_fields.models import CustomField
-from apps.events.models import Event
 from apps.leads.models import Lead, Person, WorkspaceContact
 from apps.leads.models.note import LeadNote
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -28,22 +27,13 @@ class LeadCsvExportTests(TestCase):
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
             user=self.user,
-            is_active=True,
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace,
-            name='Summit 2026',
-            owner=self.user,
-            start_date='2026-06-01',
-            end_date='2026-06-02',
-        )
+            is_active=True, role="admin")
         self.person = Person.objects.create(
             primary_email='alice@example.com',
             full_name='Alice Example',
         )
         self.lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=self.person,
             source='form',
             first_name='Alice',
@@ -90,7 +80,7 @@ class LeadCsvExportTests(TestCase):
         self.assertIn('Email', header)
         self.assertIn('Company', header)
         self.assertIn('Notes', header)
-        self.assertIn('Activities', header)
+        self.assertIn('Account', header)
         self.assertIn('Lifecycle', header)
         self.assertIn('Lead Type', header)
         self.assertIn('Next Follow Up', header)
@@ -151,7 +141,6 @@ class LeadCsvExportTests(TestCase):
         )
         Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=other_person,
             source='manual',
             first_name='Bob',
@@ -173,7 +162,6 @@ class LeadCsvExportTests(TestCase):
         )
         other_lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=other_person,
             source='manual',
             first_name='Bob',
@@ -198,7 +186,6 @@ class LeadCsvExportTests(TestCase):
         )
         other_lead = Lead.objects.create(
             workspace=self.workspace,
-            event=self.event,
             person=other_person,
             source='manual',
             first_name='Bob',

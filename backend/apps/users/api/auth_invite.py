@@ -181,21 +181,6 @@ def accept_invite(request):
                 joined_workspace=invitation.workspace,
             )
 
-            # Link business card if it exists for this email
-            from apps.users.models import BusinessCard
-            BusinessCard.objects.filter(
-                invited_email=request.user.email,
-                workspace=invitation.workspace,
-                user__isnull=True
-            ).update(user=request.user, invited_email=None)
-
-            from apps.users.services.default_business_card import (
-                ensure_default_business_card_for_new_member,
-            )
-
-            ensure_default_business_card_for_new_member(
-                request.user, invitation.workspace
-            )
 
             invitation.workspace.refresh_from_db()
             
@@ -305,19 +290,6 @@ def signup_with_invite(request):
                     joined_workspace=invitation.workspace,
                 )
 
-                # Link business card if it exists for this email
-                from apps.users.models import BusinessCard
-                BusinessCard.objects.filter(
-                    invited_email=user.email,
-                    workspace=invitation.workspace,
-                    user__isnull=True
-                ).update(user=user, invited_email=None)
-
-                from apps.users.services.default_business_card import (
-                    ensure_default_business_card_for_new_member,
-                )
-
-                ensure_default_business_card_for_new_member(user, invitation.workspace)
 
             user.refresh_from_db()
             

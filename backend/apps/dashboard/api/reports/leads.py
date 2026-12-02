@@ -22,10 +22,6 @@ from apps.dashboard.api.insights._shared import (
     require_membership,
 )
 from apps.dashboard.api.insights.breakdowns import SOURCE_LABELS, STATUS_LABELS
-from apps.leads.services.lead_audience_stats import (
-    compute_all_events_audience_stats,
-    compute_lead_audience_stats,
-)
 from apps.leads.services.lead_list_queryset import (
     CRM_IMPORTED_LEAD_SOURCES,
     exclude_crm_imported_leads,
@@ -80,12 +76,6 @@ def _filtered_leads_queryset(workspace_id, params):
     source_filter = (params.get("source") or "").strip()
     if source_filter and source_filter.lower() != "all":
         qs = qs.filter(source=source_filter)
-
-    event_id = (params.get("event_id") or "").strip()
-    if event_id and event_id.lower() != "all":
-        from apps.leads.services.lead_event_scope import leads_associated_with_event_q
-
-        qs = qs.filter(leads_associated_with_event_q(workspace_id, event_id))
 
     team_id = (params.get("team_id") or "").strip()
     if team_id and team_id.lower() != "all":
@@ -159,37 +149,6 @@ def get_leads_report_data(workspace_id, params) -> dict:
         for row in crm_month_rows
     ]
 
-    # Audience breakdown:
-    # - specific event_id: per-event new/returning stats.
-    # - missing or "all" event_id: aggregate across leads in the date window.
-    event_id = (params.get("event_id") or "all").strip()
-    audience_stats = None
-    by_audience: list[dict] = []
-
-    if event_id.lower() != "all":
-        audience_stats = compute_lead_audience_stats(workspace_id, event_id)
-    else:
-        start_dt, end_dt = range_window(start, end)
-        audience_stats = compute_all_events_audience_stats(
-            workspace_id,
-            start_dt,
-            end_dt,
-        )
-
-    if audience_stats is not None:
-        by_audience = [
-            {
-                "key": "new",
-                "label": "New attendees",
-                "count": audience_stats.get("new_attendees", 0),
-            },
-            {
-                "key": "returning",
-                "label": "Returning attendees",
-                "count": audience_stats.get("returning_attendees", 0),
-            },
-        ]
-
     kpis = {
         "total": total,
         "qualified": qualified,
@@ -197,23 +156,11 @@ def get_leads_report_data(workspace_id, params) -> dict:
         "win_rate_percent": win_rate,
         "crm_imported": crm_total,
     }
-    if audience_stats:
-        kpis.update(
-            {
-                "total_attendees": audience_stats["total_attendees"],
-                "new_attendees": audience_stats["new_attendees"],
-                "returning_attendees": audience_stats["returning_attendees"],
-                "new_pct": audience_stats["new_pct"],
-                "returning_pct": audience_stats["returning_pct"],
-            }
-        )
-
     return {
         "kpis": kpis,
         "breakdowns": {
             "by_status": _labeled_breakdown(status_counter, STATUS_LABELS),
             "by_source": _labeled_breakdown(source_counter, SOURCE_LABELS),
-            "by_audience": by_audience,
             "crm_by_source": _labeled_breakdown(crm_source_counter, SOURCE_LABELS),
         },
         "series": series[-12:],
@@ -223,7 +170,6 @@ def get_leads_report_data(workspace_id, params) -> dict:
             "end": end.isoformat(),
             "status": (params.get("status") or "all"),
             "source": (params.get("source") or "all"),
-            "event_id": (params.get("event_id") or "all"),
             "team_id": (params.get("team_id") or "all"),
         },
     }

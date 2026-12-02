@@ -1,4 +1,3 @@
-# event-management/backend/apps/onboarding/serializers/onboarding_serializers.py
 from rest_framework import serializers
 from apps.onboarding.models import OnboardingSession
 

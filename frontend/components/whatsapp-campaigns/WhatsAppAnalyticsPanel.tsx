@@ -17,14 +17,6 @@ import {
 import { FaWhatsapp } from "react-icons/fa6";
 import { cn } from "@/lib/utils";
 
-// Map internal template names to display names
-const TEMPLATE_DISPLAY = {
-  registration_confirmation: "Registration Confirmation",
-  event_invitation: "Event Invitation & RSVP",
-  pre_event_reminder: "Pre-Event Reminder",
-  post_event_thank_you: "Post-Event Thank You",
-};
-
 export function WhatsAppAnalyticsPanel({
   campaign,
   workspaceId,
@@ -58,72 +50,17 @@ export function WhatsAppAnalyticsPanel({
   }
 
   const { pipeline, overall_metrics, steps_metrics, outcomes } = analytics;
-  const isRsvp = campaign?.trigger_type === "rsvp_accepted";
-
-  const optedOut = {
-    outcome: "opted_out",
-    title: "Opted out",
-    value: outcomes?.opted_out ?? 0,
-    hint: "Replied STOP",
-  };
+  const pct = (key: string) =>
+    outcomes?.[`${key}_pct`] != null ? `${outcomes[`${key}_pct`]}% of everyone enrolled` : undefined;
 
   const tiles = !outcomes
     ? []
-    : isRsvp
-      ? [
-          {
-            outcome: "registered",
-            title: "Registered after messaging",
-            value: outcomes.registered_after_message ?? 0,
-            hint:
-              outcomes.conversion_pct != null
-                ? `${outcomes.conversion_pct}% of everyone enrolled`
-                : undefined,
-          },
-          {
-            outcome: "rsvp_accepted",
-            title: "RSVP accepted",
-            value: outcomes.rsvp?.accepted ?? 0,
-            hint: outcomes.rsvp
-              ? `${outcomes.rsvp.declined ?? 0} declined · ${outcomes.rsvp.no_response ?? 0} no reply`
-              : undefined,
-          },
-          optedOut,
-          {
-            outcome: "rsvp_no_response",
-            title: "Reached but no reply",
-            value: outcomes.rsvp?.no_response ?? 0,
-            hint: "Invitation sent, no answer yet",
-          },
-        ]
-      : [
-          ...(outcomes.checkin_recorded
-            ? [
-                {
-                  outcome: "attended",
-                  title: "Attended",
-                  value: outcomes.attended ?? 0,
-                  hint:
-                    outcomes.attendance_pct != null
-                      ? `${outcomes.attendance_pct}% of everyone enrolled`
-                      : undefined,
-                },
-              ]
-            : []),
-          {
-            outcome: "pass_delivered",
-            title: "Pass delivered",
-            value: outcomes.pass_delivered ?? 0,
-            hint: "Confirmation reached the handset",
-          },
-          {
-            outcome: "reminder_missed",
-            title: "Reminder missed",
-            value: outcomes.reminder_missed ?? 0,
-            hint: "Its moment had already passed",
-          },
-          optedOut,
-        ];
+    : [
+        { outcome: "delivered", title: "Delivered", value: outcomes.delivered ?? 0, hint: pct("delivered") },
+        { outcome: "read", title: "Read", value: outcomes.read ?? 0, hint: pct("read") },
+        { outcome: "failed", title: "Failed", value: outcomes.failed ?? 0, hint: pct("failed") },
+        { outcome: "opted_out", title: "Opted out", value: outcomes.opted_out ?? 0, hint: pct("opted_out") ?? "Replied STOP" },
+      ];
 
   return (
     <div className="space-y-8">
@@ -134,7 +71,7 @@ export function WhatsAppAnalyticsPanel({
             <div>
               <h2 className="text-base font-bold text-foreground">Results & Conversion</h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Key campaign impact and attendee response metrics.
+                How far your messages got with everyone enrolled.
               </p>
             </div>
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
@@ -159,23 +96,6 @@ export function WhatsAppAnalyticsPanel({
             ))}
           </div>
 
-          <p className="text-[11px] text-muted-foreground leading-relaxed pt-1">
-            {isRsvp ? (
-              <>
-                &ldquo;Registered after messaging&rdquo; counts people who
-                registered once this campaign had them enrolled. They may also
-                have seen an email or an ad, so treat it as a strong signal
-                rather than proof.
-              </>
-            ) : (
-              <>
-                &ldquo;Attended&rdquo; counts enrolled people checked in at this
-                event. &ldquo;Reminder missed&rdquo; is the ones whose reminder
-                was dropped because its moment had gone by the time the sequence
-                reached them — shorten the wait so it lands inside the window.
-              </>
-            )}
-          </p>
         </section>
       ) : null}
 
@@ -205,18 +125,12 @@ export function WhatsAppAnalyticsPanel({
         <div
           className={cn(
             "grid grid-cols-2 md:grid-cols-4 gap-3",
-            isRsvp ? "lg:grid-cols-7" : "lg:grid-cols-6",
+            "lg:grid-cols-6",
           )}
         >
           <MetricCard title="Enrolled" value={pipeline.total_enrolled} />
           <MetricCard title="Active" value={pipeline.active} />
           <MetricCard title="Paused" value={pipeline.paused} />
-          {isRsvp && (
-            <MetricCard
-              title="Waiting (RSVP)"
-              value={pipeline.waiting || 0}
-            />
-          )}
           <MetricCard title="Completed" value={pipeline.completed} />
           <MetricCard title="Expired" value={pipeline.expired || 0} />
           <MetricCard title="Failed" value={pipeline.failed} />
@@ -272,7 +186,7 @@ export function WhatsAppAnalyticsPanel({
                       {step.step_order}
                     </div>
                     <h3 className="text-xs font-bold text-foreground">
-                      Step {step.step_order}: {TEMPLATE_DISPLAY[step.template_type as keyof typeof TEMPLATE_DISPLAY] || step.template_type}
+                      Step {step.step_order}: {step.template_name || "Untitled template"}
                     </h3>
                   </div>
                   <span className="text-[10px] font-semibold text-muted-foreground uppercase">
@@ -319,10 +233,9 @@ export function WhatsAppAnalyticsPanel({
 }
 
 const OUTCOME_TITLES: Record<string, string> = {
-  registered: "Registered after messaging",
-  rsvp_accepted: "Accepted the invitation",
-  rsvp_declined: "Declined the invitation",
-  rsvp_no_response: "Invited, no answer yet",
+  delivered: "Message delivered",
+  read: "Message read",
+  failed: "Message failed",
   opted_out: "Opted out",
 };
 

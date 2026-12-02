@@ -9,7 +9,6 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from apps.events.models import Event
 from apps.leads.models import Lead
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -54,7 +53,6 @@ def workspace_deletion_summary(workspace: Workspace) -> dict:
     return {
         'member_count': member_count,
         'pending_invite_count': pending_invites,
-        'event_count': Event.objects.filter(workspace=workspace).count(),
         'lead_count': Lead.objects.filter(workspace=workspace).count(),
         'subscription_status': (workspace.subscription_status or '').strip(),
         'already_scheduled': workspace.deletion_scheduled_at is not None,
@@ -93,7 +91,7 @@ def build_workspace_deletion_eligibility(workspace: Workspace, *, user) -> dict:
             'type': 'active_subscription',
             'message': 'Cancel your subscription before deleting the workspace.',
             'action': 'manage_billing',
-            'action_url': f'/events/{workspace.id}/settings/billing',
+            'action_url': f'/w/{workspace.id}/settings/billing',
         })
 
     summary = workspace_deletion_summary(workspace)
@@ -102,14 +100,13 @@ def build_workspace_deletion_eligibility(workspace: Workspace, *, user) -> dict:
         'eligible': len(blockers) == 0,
         'blockers': blockers,
         'warnings': [
-            'All events, leads, expenses, forms, and landing pages will be permanently deleted after the grace period.',
+            'All leads, campaigns, and sequences will be permanently deleted after the grace period.',
             'All team members will lose access to this workspace immediately.',
             'An active subscription will be cancelled if one exists.',
         ],
         'summary': {
             'member_count': summary['member_count'],
             'pending_invite_count': summary['pending_invite_count'],
-            'event_count': summary['event_count'],
             'lead_count': summary['lead_count'],
         },
         'already_scheduled': summary['already_scheduled'],
@@ -129,24 +126,6 @@ def _cancel_stripe(workspace: Workspace) -> bool:
             workspace.id,
         )
         return False
-
-
-def _delete_workspace_s3_assets(workspace: Workspace) -> None:
-    try:
-        from apps.users.models import BusinessCard
-        from apps.users.services.business_card_image_service import business_card_image_service
-
-        for card in BusinessCard.objects.filter(workspace=workspace):
-            try:
-                business_card_image_service.delete_all_card_images(
-                    str(card.id),
-                    str(workspace.id),
-                    image_url=card.image_url,
-                )
-            except Exception:
-                logger.exception('Failed to delete business card images for card %s', card.id)
-    except Exception:
-        logger.exception('Failed S3 cleanup for workspace %s', workspace.id)
 
 
 def _remaining_workspace_ids_for_user(user, *, exclude_workspace_id) -> list[str]:
@@ -262,7 +241,6 @@ def _execute_workspace_delete(
 
     with transaction.atomic():
         _cancel_stripe(workspace)
-        _delete_workspace_s3_assets(workspace)
 
         from apps.integrations.models import Connection, ConnectionStatus
 

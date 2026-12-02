@@ -1,4 +1,3 @@
-# event-management/backend/apps/workspaces/services/email_service.py
 """
 Email service for workspace invitations using React Email + Resend.
 """

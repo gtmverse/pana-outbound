@@ -1,6 +1,5 @@
 import { getWorkspacePublicOriginFromHosts } from "../publicHosts";
 import { getPublicShareUrl } from "../publicShareUrl";
-import { getFormEmbedScriptUrl } from "../formEmbedScript";
 
 describe("public share origin resolution", () => {
   const prevEnv = process.env;
@@ -106,14 +105,6 @@ describe("public share origin resolution", () => {
 
     expect(url).toBe(
       "https://share.mathiverse.gridapps.in/f/abc123?embed=1",
-    );
-  });
-
-  it("uses share env for embed.js script URL", () => {
-    process.env.NEXT_PUBLIC_SHARE_DOMAIN = "share.mathiverse.gridapps.in";
-
-    expect(getFormEmbedScriptUrl()).toBe(
-      "https://share.mathiverse.gridapps.in/embed.js",
     );
   });
 

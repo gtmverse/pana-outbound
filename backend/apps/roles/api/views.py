@@ -14,9 +14,9 @@ from common.mixins import WorkspaceMemberMixin
 
 class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
     DEFAULT_ROLE_NAMES = ['admin', 'event_manager', 'sales_rep', 'finance', 'viewer']
-    SIMPLE_MODULES = ['event', 'lead', 'demo', 'expense', 'budget']
+    SIMPLE_MODULES = ['event', 'lead', 'demo']
     SIMPLE_ACTIONS = ['read', 'create', 'edit', 'delete']
-    EVENT_SCOPED_SUBMODULES = ['leads', 'expenses', 'tasks', 'assets']
+    EVENT_SCOPED_SUBMODULES = ['leads', 'tasks', 'assets']
 
     serializer_class = RoleSerializer
     permission_classes = [permissions.IsAuthenticated]

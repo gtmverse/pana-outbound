@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 META_GRAPH_API_VERSION = "v19.0"
 META_GRAPH_API_URL = f"https://graph.facebook.com/{META_GRAPH_API_VERSION}"
 
-def send_whatsapp_message(template_name, recipient_phone, variables=None, media_url=None, media_type=None, language_code="en_US", event_id=None, log_entry=None, header_text_variables=None, button_variables=None):
+def send_whatsapp_message(template_name, recipient_phone, variables=None, media_url=None, media_type=None, language_code="en_US", workspace_id=None, log_entry=None, header_text_variables=None, button_variables=None):
     """
     Sends a template WhatsApp message via the Meta Cloud API.
 
@@ -20,34 +20,31 @@ def send_whatsapp_message(template_name, recipient_phone, variables=None, media_
     :param media_url: URL for header media (if the template requires a media header).
     :param media_type: Type of media ('image', 'document', 'video').
     :param language_code: Language code of the template.
-    :param event_id: Optional ID of the event this message relates to.
+    :param workspace_id: Optional workspace sending it; used to honour the workspace WhatsApp toggle.
     :param log_entry: Optional existing WhatsAppMessageLog instance to use (for idempotency).
     :param header_text_variables: List of strings for text-based header variables.
     :param button_variables: Dict mapping button index (int) to variable string. e.g. {0: "uuid1", 1: "uuid2"}
     :return: dict response from Meta API
     """
     # Check if WhatsApp is enabled for the workspace
-    if event_id:
-        from apps.events.models.event import Event
-        try:
-            event = Event.objects.select_related('workspace').get(id=event_id)
-            if event.workspace and not event.workspace.is_whatsapp_enabled:
-                logger.info(
-                    f"WhatsApp messaging is disabled for workspace "
-                    f"{event.workspace.id}. Skipping message to "
-                    f"{mask_phone(recipient_phone)}."
-                )
-                if log_entry:
-                    log_entry.status = WhatsAppMessageLog.MessageStatus.FAILED
-                    log_entry.error_message = "WhatsApp is disabled for this workspace."
-                    log_entry.save(update_fields=['status', 'error_message'])
-                return {"skipped": True, "reason": "whatsapp_disabled_for_workspace"}
-        except Event.DoesNotExist:
-            logger.warning(f"Event {event_id} not found when checking workspace WhatsApp status.")
+    if workspace_id:
+        from apps.workspaces.models import Workspace
+
+        workspace = Workspace.objects.filter(id=workspace_id).only('id', 'is_whatsapp_enabled').first()
+        if workspace is not None and not workspace.is_whatsapp_enabled:
+            logger.info(
+                f"WhatsApp messaging is disabled for workspace {workspace_id}. "
+                f"Skipping message to {mask_phone(recipient_phone)}."
+            )
+            if log_entry:
+                log_entry.status = WhatsAppMessageLog.MessageStatus.FAILED
+                log_entry.error_message = "WhatsApp is disabled for this workspace."
+                log_entry.save(update_fields=['status', 'error_message'])
+            return {"skipped": True, "reason": "whatsapp_disabled_for_workspace"}
 
     # Last line of defence for "stop messaging me". The per-lead opt_out flag is
     # set on every lead row holding the number, but a lead created *after* the
-    # suppression — a later CSV import, a new form submission in another
+    # suppression — a later CSV import or a sync in another
     # workspace — starts with the flag clear and would be messaged anyway. The
     # suppression list is keyed on the number itself, which is the only thing
     # that survives being a different lead row.
@@ -69,7 +66,7 @@ def send_whatsapp_message(template_name, recipient_phone, variables=None, media_
 
     if log_entry is None:
         log_entry, _ = WhatsAppMessageLog.objects.get_or_create(
-            event_id=event_id,
+            campaign=None,
             recipient_phone=str(recipient_phone).replace('+', ''),
             template_name=template_name,
             defaults={'status': WhatsAppMessageLog.MessageStatus.QUEUED}

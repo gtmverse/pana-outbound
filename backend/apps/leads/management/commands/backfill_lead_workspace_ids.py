@@ -27,8 +27,6 @@ class Command(BaseCommand):
         fixed = skipped = 0
 
         qs = Lead.objects.filter(workspace_id__isnull=True).select_related(
-            'event__workspace',
-            'business_card__workspace',
             'team__workspace',
             'captured_by',
         )

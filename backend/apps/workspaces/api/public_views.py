@@ -5,9 +5,6 @@ from rest_framework import permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.events.models.event import Event
-from apps.forms.models import Form
-from apps.users.services.public_card_resolve import resolve_public_business_card
 from apps.workspaces.models import Workspace, WorkspaceSlugHistory
 from apps.workspaces.services.embed_origins import (
     build_frame_ancestors_directive,
@@ -110,31 +107,9 @@ class PublicWorkspaceResolveHostView(APIView):
         )
 
 
-def _workspace_for_embed_origins(
-    *,
-    workspace_id: str | None = None,
-    form_id: str | None = None,
-    event_id: str | None = None,
-    business_card_id: str | None = None,
-) -> Workspace | None:
+def _workspace_for_embed_origins(*, workspace_id: str | None = None) -> Workspace | None:
     if workspace_id:
         return Workspace.objects.filter(id=workspace_id).first()
-
-    if form_id:
-        form = Form.objects.filter(id=form_id, status="published").first()
-        return form.workspace if form else None
-
-    if event_id:
-        event = Event.objects.filter(id=event_id).first()
-        return event.workspace if event else None
-
-    if business_card_id:
-        try:
-            card = resolve_public_business_card(business_card_id)
-        except Http404:
-            return None
-        return card.workspace if card else None
-
     return None
 
 
@@ -142,33 +117,17 @@ class PublicEmbedOriginsView(APIView):
     """
     Allowed parent origins for iframe embedding (used by share middleware).
 
-    Query params (one required): workspace_id, form_id, event_id, business_card_id
+    Query params: workspace_id (required)
     """
 
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
         workspace_id = (request.query_params.get("workspace_id") or "").strip() or None
-        form_id = (request.query_params.get("form_id") or "").strip() or None
-        event_id = (request.query_params.get("event_id") or "").strip() or None
-        business_card_id = (
-            request.query_params.get("business_card_id") or ""
-        ).strip() or None
+        if not workspace_id:
+            return Response({"error": "Provide workspace_id"}, status=400)
 
-        if not any([workspace_id, form_id, event_id, business_card_id]):
-            return Response(
-                {
-                    "error": "Provide workspace_id, form_id, event_id, or business_card_id",
-                },
-                status=400,
-            )
-
-        workspace = _workspace_for_embed_origins(
-            workspace_id=workspace_id,
-            form_id=form_id,
-            event_id=event_id,
-            business_card_id=business_card_id,
-        )
+        workspace = _workspace_for_embed_origins(workspace_id=workspace_id)
         if not workspace:
             return Response({"found": False}, status=404)
 

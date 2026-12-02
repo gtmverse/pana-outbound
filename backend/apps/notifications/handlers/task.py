@@ -22,7 +22,7 @@ def handle_task_assigned(event):
         description=p.get('description', ''),
         target_type='task',
         target_id=task.id,
-        target_url=p.get('target_url', f'/events/{task.workspace_id}/tasks?taskId={task.id}'),
+        target_url=p.get('target_url', f'/w/{task.workspace_id}/tasks?taskId={task.id}'),
         idempotency_key=f'task.assigned:{task.id}:{assignee.id}',
         source_event=event,
     )
@@ -56,7 +56,7 @@ def handle_task_status_changed(event):
         description=p.get('description', ''),
         target_type='task',
         target_id=task.id,
-        target_url=p.get('target_url', f'/events/{task.workspace_id}/tasks?taskId={task.id}'),
+        target_url=p.get('target_url', f'/w/{task.workspace_id}/tasks?taskId={task.id}'),
         idempotency_key_template=f'task.status:{task.id}:{new_status}:{{recipient_id}}',
         group_key=f'task.status:{task.id}',
         source_event=event,

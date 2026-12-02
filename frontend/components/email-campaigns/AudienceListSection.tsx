@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { CalendarDays, ListFilter, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ListFilter, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -46,8 +46,7 @@ const ENROLL_CHUNK_SIZE = 500;
 /* ------------------------------------------------------------------ */
 
 const SOURCES = [
-  { id: "event", label: "Event", icon: CalendarDays, hint: "Everyone captured at an event" },
-  { id: "view", label: "Contacts view", icon: ListFilter, hint: "A saved Contacts list" },
+  { id: "view", label: "Prospects view", icon: ListFilter, hint: "A saved Prospects list" },
   { id: "custom", label: "Custom filters", icon: SlidersHorizontal, hint: "Status, source, lifecycle…" },
 ];
 
@@ -63,7 +62,7 @@ function behaviourKeys(conditions = {}) {
 }
 
 export function audienceSourceOf(conditions = {}) {
-  if (["event", "view", "custom"].includes(conditions.audience_source)) {
+  if (["view", "custom"].includes(conditions.audience_source)) {
     return conditions.audience_source;
   }
   // Campaigns saved before the source picker existed.
@@ -92,34 +91,9 @@ export function AudienceSourcePicker({
     setSource(savedSource);
   }, [savedSource]);
 
-  const sortedEvents = useMemo(
-    () =>
-      [...events].sort((a, b) =>
-        String(b.start_date || "").localeCompare(String(a.start_date || "")),
-      ),
-    [events],
-  );
-
-  const pickEvent = (eventId) => {
-    const ev = events.find((e) => String(e.id) === String(eventId));
-    onChange({
-      ...behaviourKeys(conditions),
-      // Picking an event means "everyone from it": keep adding new leads
-      // captured there while Active. The switch below can turn this off.
-      audience_sync: true,
-      audience_source: "event",
-      event_id: String(eventId),
-      view_title: ev?.name ? `Event: ${ev.name}` : "Event",
-    });
-  };
-
   const switchSource = (next) => {
     if (disabled || next === source) return;
     setSource(next);
-    if (next === "event") {
-      // Saved once an event is chosen; nothing to filter on until then.
-      return;
-    }
     const base = behaviourKeys(conditions);
     if (next === "view") {
       // CampaignAudienceFilter (viewsOnly) fills in the default view.
@@ -132,7 +106,7 @@ export function AudienceSourcePicker({
   return (
     <div className="space-y-3">
       <div
-        className="grid gap-2 sm:grid-cols-3"
+        className="grid gap-2 sm:grid-cols-2"
         role="radiogroup"
         aria-label="Who matches"
       >
@@ -169,35 +143,6 @@ export function AudienceSourcePicker({
           );
         })}
       </div>
-
-      {source === "event" ? (
-        <div className="max-w-md space-y-1.5">
-          <Label htmlFor="audience-event">Event</Label>
-          <Select
-            value={conditions.audience_source === "event" ? String(conditions.event_id || "") : ""}
-            onValueChange={pickEvent}
-            disabled={disabled}
-          >
-            <SelectTrigger id="audience-event">
-              <SelectValue placeholder="Select an event" />
-            </SelectTrigger>
-            <SelectContent className="max-h-72">
-              {sortedEvents.length === 0 ? (
-                <div className="px-3 py-2 text-sm text-muted-foreground">No events yet</div>
-              ) : (
-                sortedEvents.map((ev) => (
-                  <SelectItem key={ev.id} value={String(ev.id)}>
-                    {ev.name || "Untitled event"}
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">
-            Every lead captured at this event, including ones linked to it later.
-          </p>
-        </div>
-      ) : null}
 
       {source === "view" ? (
         <CampaignAudienceFilter

@@ -74,6 +74,6 @@ def list_active_sync_runs_for_workspace(workspace_id) -> list[SyncRun]:
             workspace_id=workspace_id,
             status__in=ACTIVE_STATUSES,
         )
-        .select_related('connection', 'event')
+        .select_related('connection')
         .order_by('created_at')
     )

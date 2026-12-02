@@ -4,7 +4,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.events.models import Event
 from apps.leads.models import Lead, Person
 from apps.leads.models.note import LeadNote
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -20,9 +19,6 @@ class LeadNotesFilterTests(TestCase):
         self.workspace = Workspace.objects.create(name="Notes WS")
         WorkspaceMembership.objects.create(
             workspace=self.workspace, user=self.user, role="admin", is_active=True
-        )
-        self.event = Event.objects.create(
-            workspace=self.workspace, name="Notes Summit", owner=self.user, start_date="2026-06-01",
         )
         self.client.force_authenticate(user=self.user)
         self.url = f"/api/v1/{self.workspace.id}/leads/"
@@ -40,11 +36,10 @@ class LeadNotesFilterTests(TestCase):
         # Whitespace only, in legacy text and in a thread note.
         self._lead("spaces@example.com", notes="   \n\t  ", thread=["  \n "])
 
-    def _lead(self, email, *, thread=(), workspace=None, event=None, **extra):
+    def _lead(self, email, *, thread=(), workspace=None, **extra):
         person = Person.objects.create(primary_email=email, full_name=email.split("@")[0])
         lead = Lead.objects.create(
             workspace=workspace or self.workspace,
-            event=event or self.event,
             person=person,
             first_name=email.split("@")[0],
             email=email,
@@ -146,15 +141,11 @@ class LeadNotesFilterTests(TestCase):
 
     def test_other_workspaces_leads_never_match(self):
         other_ws = Workspace.objects.create(name="Other WS")
-        other_event = Event.objects.create(
-            workspace=other_ws, name="Elsewhere", owner=self.user, start_date="2026-06-01",
-        )
         self._lead(
             "outsider@example.com",
             notes="pricing",
             thread=["pricing"],
             workspace=other_ws,
-            event=other_event,
         )
         self.assertNotIn("outsider@example.com", self._emails("notes|contains|pricing"))
         self.assertNotIn("outsider@example.com", self._emails("notes|not_empty|1"))

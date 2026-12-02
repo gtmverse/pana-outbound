@@ -1,0 +1,526 @@
+"""The autopilot engine: one tick of one campaign.
+
+Each tick (Celery beat, every 15 minutes):
+  1. Stop/pause checks: end date, budget, credits, mailboxes, bounce rate.
+  2. Work out how many new prospects this tick may take (the capacity formula).
+  3. Page through Apollo search (free), skip known/excluded people, unlock the
+     rest (paid, reserved first), write a personalized opener (paid), and
+     enroll them in the campaign's email sequence.
+  4. Sync campaign-lead stages from sequence enrollments (replied, bounced...).
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from decimal import Decimal
+
+from django.conf import settings
+from django.db.models import Count, Sum
+from django.utils import timezone
+
+from apps.email_campaigns.models import (
+    EmailReply,
+    EmailSendLog,
+    EnrollmentStatus,
+    SendLogStatus,
+    SequenceEnrollment,
+    SequenceStatus,
+)
+from apps.outbound.models import AutopilotCampaign, CampaignLead, CompanyProfile
+from apps.outbound.services import ai, apollo_sourcing, credits
+from apps.outbound.services.campaign_builder import profile_payload
+
+logger = logging.getLogger(__name__)
+
+Stage = CampaignLead.Stage
+MAX_PAGES_PER_TICK = 4
+SEARCH_PAGE_SIZE = 25
+BOUNCE_PAUSE_RATE = 0.05
+BOUNCE_MIN_SENDS = 20
+
+PAUSE_OUT_OF_CREDITS = "Out of credits — top up to resume."
+PAUSE_BUDGET = "Campaign budget reached."
+PAUSE_NO_MAILBOX = "No healthy mailbox to send from."
+PAUSE_BOUNCES = "Bounce rate too high — check your list and mailbox health."
+PAUSE_APOLLO = "Prospect search is temporarily unavailable."
+
+
+@dataclass
+class TickResult:
+    processed: int = 0
+    enrolled: int = 0
+    skipped: int = 0
+    stopped: str = ""
+
+
+# ------------------------------------------------------------------ helpers
+
+
+def _today_start():
+    now = timezone.now()
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def healthy_mailboxes(campaign: AutopilotCampaign):
+    return [m for m in campaign.mailboxes.all() if m.can_send]
+
+
+def step_count(campaign: AutopilotCampaign) -> int:
+    seq = campaign.email_sequence
+    if not seq:
+        return 1
+    return max(1, seq.steps.filter(is_enabled=True).count())
+
+
+def daily_new_lead_capacity(campaign: AutopilotCampaign) -> int:
+    """New prospects per day the mailboxes can carry, leaving room for follow-ups."""
+    total_limit = sum(m.effective_daily_limit for m in healthy_mailboxes(campaign))
+    return total_limit // step_count(campaign)
+
+
+def credits_spent_since(campaign: AutopilotCampaign, since) -> Decimal:
+    spent = campaign.credit_reservations.filter(
+        status="confirmed", settled_at__gte=since
+    ).aggregate(total=Sum("amount"))["total"]
+    return Decimal(spent or 0)
+
+
+def remaining_quota(campaign: AutopilotCampaign) -> tuple[int, str]:
+    """How many new prospects this tick may take, and why it is zero if so."""
+    cpl = credits.cost_per_lead() or Decimal("1")
+    today = _today_start()
+    enrolled_today = campaign.campaign_leads.filter(created_at__gte=today).exclude(
+        stage=Stage.SKIPPED
+    ).count()
+
+    limits = [int(getattr(settings, "OUTBOUND_MAX_LEADS_PER_TICK", 25))]
+    reason = ""
+
+    capacity = daily_new_lead_capacity(campaign) - enrolled_today
+    limits.append(capacity)
+    if capacity <= 0:
+        reason = "Daily sending capacity used."
+
+    if campaign.max_leads_per_day:
+        left = campaign.max_leads_per_day - enrolled_today
+        limits.append(left)
+        if left <= 0:
+            reason = "Daily lead limit reached."
+
+    if campaign.max_daily_credits is not None:
+        left = int((campaign.max_daily_credits - credits_spent_since(campaign, today)) // cpl)
+        limits.append(left)
+        if left <= 0:
+            reason = "Daily credit budget used."
+
+    if campaign.max_total_credits is not None:
+        left = int((campaign.max_total_credits - campaign.credits_spent) // cpl)
+        limits.append(left)
+        if left <= 0:
+            reason = PAUSE_BUDGET
+
+    available = credits.available_credits(campaign.workspace_id)
+    if available != Decimal("Infinity"):
+        left = int(available // cpl)
+        limits.append(left)
+        if left <= 0:
+            reason = PAUSE_OUT_OF_CREDITS
+
+    return max(0, min(limits)), reason
+
+
+def bounce_rate(campaign: AutopilotCampaign) -> tuple[float, int]:
+    seq = campaign.email_sequence
+    if not seq:
+        return 0.0, 0
+    sent = EmailSendLog.objects.filter(
+        sequence_enrollment__sequence=seq, status=SendLogStatus.SENT
+    ).count()
+    if not sent:
+        return 0.0, 0
+    bounced = SequenceEnrollment.objects.filter(
+        sequence=seq, status=EnrollmentStatus.BOUNCED
+    ).count()
+    return bounced / sent, sent
+
+
+def pause(campaign: AutopilotCampaign, reason: str) -> None:
+    campaign.status = AutopilotCampaign.Status.PAUSED
+    campaign.pause_reason = reason[:255]
+    campaign.save(update_fields=["status", "pause_reason", "updated_at"])
+    if campaign.email_sequence_id and campaign.email_sequence.status == SequenceStatus.ACTIVE:
+        # Already-enrolled prospects keep receiving their sequence unless the
+        # problem is deliverability, where every send should stop.
+        if reason in (PAUSE_BOUNCES, PAUSE_NO_MAILBOX):
+            campaign.email_sequence.status = SequenceStatus.PAUSED
+            campaign.email_sequence.save(update_fields=["status", "updated_at"])
+    _notify(campaign, "autopilot.paused", reason)
+
+
+def complete(campaign: AutopilotCampaign, reason: str) -> None:
+    campaign.status = AutopilotCampaign.Status.COMPLETED
+    campaign.pause_reason = reason[:255]
+    campaign.save(update_fields=["status", "pause_reason", "updated_at"])
+    _notify(campaign, "autopilot.completed", reason)
+
+
+def _notify(campaign: AutopilotCampaign, event_type: str, reason: str) -> None:
+    logger.info("Autopilot %s %s: %s", campaign.id, event_type, reason)
+    try:
+        from apps.notifications.emitters import emit_notification_event
+
+        emit_notification_event(
+            workspace_id=campaign.workspace_id,
+            event_type=event_type,
+            payload={
+                "campaign_id": str(campaign.id),
+                "display_name": campaign.name,
+                "reason": reason,
+                "target_url": f"/w/{campaign.workspace_id}/autopilot/{campaign.id}",
+            },
+            idempotency_key=f"{event_type}:{campaign.id}:{reason}:{timezone.now().date()}",
+        )
+    except Exception:
+        logger.exception("Failed to emit autopilot notification")
+
+
+def ensure_sequence_active(campaign: AutopilotCampaign) -> None:
+    seq = campaign.email_sequence
+    if seq and seq.status != SequenceStatus.ACTIVE:
+        seq.status = SequenceStatus.ACTIVE
+        seq.save(update_fields=["status", "updated_at"])
+
+
+def review_gate_closed(campaign: AutopilotCampaign) -> bool:
+    """review_first campaigns hold drafted leads until the user approves."""
+    return campaign.mode == AutopilotCampaign.Mode.REVIEW_FIRST and not campaign.review_approved
+
+
+def _add_spend(campaign: AutopilotCampaign, cl: CampaignLead, amount: Decimal) -> None:
+    if not amount:
+        return
+    AutopilotCampaign.objects.filter(pk=campaign.pk).update(
+        credits_spent=campaign.credits_spent + amount
+    )
+    campaign.credits_spent += amount
+    cl.credits_spent += amount
+
+
+# ------------------------------------------------------------- per prospect
+
+
+def enroll(campaign: AutopilotCampaign, cl: CampaignLead, *, queue_index: int = 0) -> bool:
+    from apps.email_campaigns.services.enrollment import enroll_lead_in_sequence
+
+    ensure_sequence_active(campaign)
+    enrollment = enroll_lead_in_sequence(
+        campaign.email_sequence, cl.lead, force=True, queue_index=queue_index
+    )
+    if not enrollment:
+        cl.stage = Stage.SKIPPED
+        cl.error = "Could not enroll (unsubscribed or missing email)."
+        cl.save(update_fields=["stage", "error", "updated_at"])
+        return False
+    cl.stage = Stage.ENROLLED
+    cl.enrolled_at = timezone.now()
+    cl.save(update_fields=["stage", "enrolled_at", "updated_at"])
+    return True
+
+
+def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> CampaignLead | None:
+    """Unlock, verify, personalize one search result. Raises InsufficientCredits."""
+    apollo_id = str(person.get("id") or "")
+    if not apollo_id:
+        return None
+    cl, created = CampaignLead.objects.get_or_create(
+        campaign=campaign,
+        apollo_person_id=apollo_id,
+        defaults={"preview": {
+            "first_name": person.get("first_name") or "",
+            "title": person.get("title") or "",
+            "company": (person.get("organization") or {}).get("name") or "",
+        }},
+    )
+    if not created:
+        return None
+
+    if apollo_sourcing.is_excluded(campaign.icp, person):
+        cl.stage, cl.error = Stage.SKIPPED, "Excluded by ICP."
+        cl.save(update_fields=["stage", "error", "updated_at"])
+        return cl
+    if apollo_sourcing.already_known(campaign.workspace_id, apollo_id):
+        cl.stage, cl.error = Stage.SKIPPED, "Already a prospect in this workspace."
+        cl.save(update_fields=["stage", "error", "updated_at"])
+        return cl
+
+    # Unlock (paid).
+    try:
+        reservation = credits.reserve(
+            campaign.workspace_id, credits.ACTION_PROSPECT_UNLOCK, campaign=campaign, reference=apollo_id
+        )
+    except credits.InsufficientCredits:
+        cl.delete()  # not processed; may be picked up after a top-up
+        raise
+    try:
+        full = apollo_sourcing.unlock_person(apollo_id, workspace_id=campaign.workspace_id)
+    except Exception:
+        credits.release(reservation)
+        cl.delete()
+        raise
+    if not full:
+        credits.release(reservation)
+        cl.stage, cl.error = Stage.FAILED, "Apollo returned no record."
+        cl.save(update_fields=["stage", "error", "updated_at"])
+        return cl
+    _add_spend(campaign, cl, credits.confirm(reservation))
+
+    if apollo_sourcing.email_status(full) != "valid":
+        cl.stage, cl.error = Stage.SKIPPED, "No verified email."
+        cl.save(update_fields=["stage", "error", "credits_spent", "updated_at"])
+        return cl
+
+    account = apollo_sourcing.upsert_account(campaign.workspace_id, full.get("organization") or {})
+    lead = apollo_sourcing.upsert_lead(
+        campaign.workspace_id, full, account=account, user=campaign.created_by
+    )
+    cl.lead = lead
+    cl.stage = Stage.VERIFIED
+    cl.save(update_fields=["lead", "stage", "credits_spent", "updated_at"])
+
+    # Personalized opener (paid). A failure here still sends the sequence,
+    # just without the custom first line.
+    opener = ""
+    try:
+        res = credits.reserve(
+            campaign.workspace_id, credits.ACTION_AI_PERSONALIZE, campaign=campaign, reference=str(lead.id)
+        )
+    except credits.InsufficientCredits:
+        res = None
+    if res:
+        try:
+            org = full.get("organization") or {}
+            opener = ai.write_opener(profile=profile, prospect={
+                "name": full.get("name"),
+                "title": full.get("title"),
+                "headline": full.get("headline"),
+                "company": org.get("name"),
+                "company_industry": org.get("industry"),
+                "company_size": org.get("estimated_num_employees"),
+                "company_description": (org.get("short_description") or "")[:800],
+                "company_keywords": (org.get("keywords") or [])[:15],
+                "location": ", ".join(p for p in (full.get("city"), full.get("country")) if p),
+            })
+            _add_spend(campaign, cl, credits.confirm(res))
+        except Exception:
+            credits.release(res)
+            logger.exception("Opener generation failed for lead %s", lead.id)
+    payload = dict(lead.raw_payload or {})
+    payload["outbound"] = {**(payload.get("outbound") or {}), "opener": opener, "campaign_id": str(campaign.id)}
+    lead.raw_payload = payload
+    lead.save(update_fields=["raw_payload", "updated_at"])
+    cl.personalization = {"opener": opener}
+    cl.stage = Stage.DRAFTED
+    cl.save(update_fields=["personalization", "stage", "credits_spent", "updated_at"])
+    return cl
+
+
+# ------------------------------------------------------------------- ticks
+
+
+def sync_stages(campaign: AutopilotCampaign) -> None:
+    """Mirror sequence outcomes onto campaign leads."""
+    seq = campaign.email_sequence
+    if not seq:
+        return
+    status_to_stage = {
+        EnrollmentStatus.REPLIED: Stage.REPLIED,
+        EnrollmentStatus.BOUNCED: Stage.BOUNCED,
+        EnrollmentStatus.COMPLETED: Stage.FINISHED,
+        EnrollmentStatus.UNSUBSCRIBED: Stage.FINISHED,
+    }
+    for status, stage in status_to_stage.items():
+        lead_ids = SequenceEnrollment.objects.filter(sequence=seq, status=status).values("lead_id")
+        campaign.campaign_leads.filter(stage=Stage.ENROLLED, lead_id__in=lead_ids).update(
+            stage=stage, updated_at=timezone.now()
+        )
+
+
+def approve_review(campaign: AutopilotCampaign) -> int:
+    """User approved the first batch: enroll drafted leads and open the gate."""
+    campaign.review_approved = True
+    campaign.save(update_fields=["review_approved", "updated_at"])
+    count = 0
+    for idx, cl in enumerate(campaign.campaign_leads.filter(stage=Stage.DRAFTED).select_related("lead")):
+        if cl.lead and enroll(campaign, cl, queue_index=idx):
+            count += 1
+    return count
+
+
+def run_campaign(campaign: AutopilotCampaign) -> TickResult:
+    result = TickResult()
+    if campaign.status != AutopilotCampaign.Status.ACTIVE:
+        result.stopped = "not active"
+        return result
+
+    sync_stages(campaign)
+    now = timezone.now()
+    campaign.last_run_at = now
+    campaign.save(update_fields=["last_run_at", "updated_at"])
+
+    if campaign.end_date and now.date() > campaign.end_date:
+        complete(campaign, "End date reached.")
+        result.stopped = "end_date"
+        return result
+    if not healthy_mailboxes(campaign):
+        pause(campaign, PAUSE_NO_MAILBOX)
+        result.stopped = "no_mailbox"
+        return result
+    rate, sent = bounce_rate(campaign)
+    if sent >= BOUNCE_MIN_SENDS and rate > BOUNCE_PAUSE_RATE:
+        pause(campaign, PAUSE_BOUNCES)
+        result.stopped = "bounces"
+        return result
+
+    gate_closed = review_gate_closed(campaign)
+    if gate_closed:
+        drafted = campaign.campaign_leads.filter(stage=Stage.DRAFTED).count()
+        if drafted >= campaign.review_batch_size:
+            result.stopped = "awaiting_review"
+            return result
+
+    quota, reason = remaining_quota(campaign)
+    if gate_closed:
+        quota = min(quota, campaign.review_batch_size - campaign.campaign_leads.filter(stage=Stage.DRAFTED).count())
+    if quota <= 0:
+        if reason in (PAUSE_OUT_OF_CREDITS, PAUSE_BUDGET):
+            pause(campaign, reason)
+        result.stopped = reason or "no quota"
+        return result
+
+    profile = profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first())
+    icp = campaign.icp
+    pages = 0
+    while result.processed < quota and pages < MAX_PAGES_PER_TICK and not icp.is_exhausted:
+        pages += 1
+        try:
+            people = apollo_sourcing.fetch_next_page(icp, per_page=SEARCH_PAGE_SIZE)
+        except apollo_sourcing.ApolloUnavailable:
+            logger.warning("Apollo unavailable for campaign %s", campaign.id)
+            result.stopped = PAUSE_APOLLO
+            break
+        for person in people:
+            if result.processed >= quota:
+                break
+            try:
+                cl = process_person(campaign, person, profile)
+            except credits.InsufficientCredits:
+                pause(campaign, PAUSE_OUT_OF_CREDITS)
+                result.stopped = "out_of_credits"
+                return result
+            except apollo_sourcing.ApolloUnavailable:
+                result.stopped = PAUSE_APOLLO
+                break
+            if cl is None:
+                continue
+            if cl.stage == Stage.SKIPPED or cl.stage == Stage.FAILED:
+                result.skipped += 1
+                continue
+            result.processed += 1
+            if cl.stage == Stage.DRAFTED and not gate_closed:
+                if enroll(campaign, cl, queue_index=result.enrolled):
+                    result.enrolled += 1
+        if result.stopped:
+            break
+
+    if icp.is_exhausted and not campaign.campaign_leads.filter(stage=Stage.ENROLLED).exists() \
+            and not campaign.campaign_leads.filter(stage=Stage.DRAFTED).exists():
+        complete(campaign, "No more prospects match this ICP.")
+    elif icp.is_exhausted:
+        _notify(campaign, "autopilot.icp_exhausted", "No more new prospects match this ICP.")
+    return result
+
+
+def run_campaign_locked(campaign_id) -> TickResult | None:
+    """Run one tick unless another worker is already running this campaign."""
+    from django.core.cache import cache
+
+    key = f"outbound:autopilot-lock:{campaign_id}"
+    if not cache.add(key, "1", timeout=900):
+        return None
+    try:
+        campaign = (
+            AutopilotCampaign.objects.select_related("icp", "email_sequence", "workspace", "created_by")
+            .filter(pk=campaign_id)
+            .first()
+        )
+        return run_campaign(campaign) if campaign else None
+    finally:
+        cache.delete(key)
+
+
+def run_active_campaigns() -> dict:
+    credits.release_stale_reservations()
+    summary = {}
+    for campaign_id in AutopilotCampaign.objects.filter(
+        status=AutopilotCampaign.Status.ACTIVE
+    ).values_list("id", flat=True):
+        try:
+            res = run_campaign_locked(campaign_id)
+            if res is not None:
+                summary[str(campaign_id)] = res.__dict__
+        except Exception:
+            logger.exception("Autopilot tick failed for campaign %s", campaign_id)
+    return summary
+
+
+# --------------------------------------------------------------- reporting
+
+
+def campaign_stats(campaign: AutopilotCampaign) -> dict:
+    counts = dict(
+        campaign.campaign_leads.values_list("stage").annotate(n=Count("id")).values_list("stage", "n")
+    )
+    sourced = sum(counts.values())
+    enrolled_like = sum(counts.get(s, 0) for s in (Stage.ENROLLED, Stage.REPLIED, Stage.BOUNCED, Stage.FINISHED))
+    sent = replied = positive = meetings = 0
+    seq = campaign.email_sequence
+    if seq:
+        sent = EmailSendLog.objects.filter(
+            sequence_enrollment__sequence=seq, status=SendLogStatus.SENT
+        ).count()
+        replied = (
+            EmailReply.objects.filter(sequence_enrollment__sequence=seq)
+            .values("sequence_enrollment_id").distinct().count()
+        )
+    lead_ids = campaign.campaign_leads.exclude(lead=None).values("lead_id")
+    from apps.leads.models import DemoBooking
+
+    meetings = DemoBooking.objects.filter(lead_id__in=lead_ids).count()
+    positive = meetings
+    return {
+        "sourced": sourced,
+        "enriched": sourced - counts.get(Stage.SKIPPED, 0) - counts.get(Stage.FAILED, 0) - counts.get(Stage.SOURCED, 0),
+        "enrolled": enrolled_like,
+        "sent": sent,
+        "replied": replied,
+        "positive": positive,
+        "meetings": meetings,
+        "credits_spent": str(campaign.credits_spent),
+    }
+
+
+def campaign_estimate(campaign: AutopilotCampaign) -> dict:
+    cpl = credits.cost_per_lead()
+    available = credits.available_credits(campaign.workspace_id)
+    unlimited = available == Decimal("Infinity")
+    estimated = None if unlimited or not cpl else int(available // cpl)
+    if campaign.max_total_credits is not None and cpl:
+        cap = int(max(Decimal("0"), campaign.max_total_credits - campaign.credits_spent) // cpl)
+        estimated = cap if estimated is None else min(estimated, cap)
+    return {
+        "cost_per_lead": str(cpl),
+        "credits_available": None if unlimited else str(available),
+        "estimated_leads": estimated,
+        "daily_capacity": daily_new_lead_capacity(campaign),
+    }

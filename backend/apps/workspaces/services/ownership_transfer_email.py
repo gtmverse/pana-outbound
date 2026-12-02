@@ -19,7 +19,7 @@ def _display_name(user) -> str:
 
 def _workspace_settings_url(workspace) -> str:
     app_domain = getattr(settings, 'APP_DOMAIN', 'http://localhost:3000').rstrip('/')
-    return f'{app_domain}/events/{workspace.id}/settings/general'
+    return f'{app_domain}/w/{workspace.id}/settings/general'
 
 
 def send_ownership_transferred_emails(*, workspace, previous_owner, new_owner) -> None:

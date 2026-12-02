@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.events.services.event_activity import serialize_activity_actor
+from apps.users.services.avatar import serialize_activity_actor
 from apps.leads.models.note import LeadNote
 from common.note_mentions import (
     LEAD_NOTE_ATTACHMENT_MODULE,

@@ -8,9 +8,7 @@ from rest_framework.views import APIView
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from django.utils import timezone
 from django.utils.text import slugify
-from apps.whatsapp.models import WhatsAppMessageLog
 from common.csv_safety import SafeCsvWriter
 from apps.whatsapp.services.webhook import verify_signature
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -22,26 +20,6 @@ from apps.whatsapp.models.campaign import (
     WhatsAppCampaignEnrollment,
 )
 from apps.whatsapp.api.serializers import WhatsAppCampaignSerializer, WhatsAppCampaignStepSerializer
-from apps.whatsapp.tasks import enroll_existing_leads_in_campaign
-
-
-def shift_steps_down(campaign):
-    """Free up step_order 1 by pushing every existing step one place later."""
-    for step in campaign.steps.order_by('-step_order'):
-        step.step_order += 1
-        step.save(update_fields=['step_order'])
-
-
-def gate_step_after_invitation(campaign):
-    """The step directly after the invitation must wait for the RSVP.
-
-    _validate_step_rules rejects the sequence otherwise, and without it the
-    confirmation would send before the person had answered.
-    """
-    follower = campaign.steps.order_by('step_order').filter(step_order__gt=1).first()
-    if follower is not None and follower.wait_for_condition != 'rsvp_accepted':
-        follower.wait_for_condition = 'rsvp_accepted'
-        follower.save(update_fields=['wait_for_condition'])
 
 
 def renumber_steps(campaign):
@@ -56,53 +34,10 @@ def renumber_steps(campaign):
             step.save(update_fields=['step_order'])
 
 
-def insert_invitation_first(campaign):
-    """Put an Event Invitation at step 1, if the campaign has not got one."""
-    from apps.whatsapp.models.campaign import TemplateType
-
-    if campaign.steps.filter(template_type=TemplateType.EVENT_INVITATION).exists():
-        return
-
-    with transaction.atomic():
-        shift_steps_down(campaign)
-        WhatsAppCampaignStep.objects.create(
-            campaign=campaign,
-            step_order=1,
-            template_type=TemplateType.EVENT_INVITATION,
-            delay_days=0,
-            delay_hours=0,
-            delay_minutes=0,
-            delay_anchor=WhatsAppCampaignStep.anchor_for(TemplateType.EVENT_INVITATION),
-        )
-        gate_step_after_invitation(campaign)
-
-
-def remove_invitation_first(campaign):
-    """Drop the Event Invitation from a campaign moved off the RSVP trigger.
-
-    Mirror of insert_invitation_first, which had no counterpart: switching
-    rsvp_accepted → form_submitted left the invitation in place, so the campaign
-    kept four steps instead of three and sat in a sequence _validate_step_rules
-    itself rejects (event_invitation is not allowed under form_submitted).
-    """
-    from apps.whatsapp.models.campaign import TemplateType
-
-    if not campaign.steps.filter(template_type=TemplateType.EVENT_INVITATION).exists():
-        return
-
-    with transaction.atomic():
-        campaign.steps.filter(template_type=TemplateType.EVENT_INVITATION).delete()
-        # The RSVP gate only means anything behind an invitation.
-        campaign.steps.filter(
-            wait_for_condition=WhatsAppCampaignStep.WaitCondition.RSVP_ACCEPTED,
-        ).update(wait_for_condition=None)
-        renumber_steps(campaign)
 from apps.whatsapp.services.campaign_enrollment import (
-    audience_is_whole_contact_list,
     enroll_audience_for_campaign,
     manual_enroll_leads,
 )
-from apps.email_campaigns.services.audience import preview_audience
 from apps.workspaces.models.membership import WorkspaceMembership
 
 logger = logging.getLogger(__name__)
@@ -126,102 +61,13 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         return WhatsAppCampaign.objects.filter(workspace_id=self.kwargs['workspace_id'])
 
     def perform_create(self, serializer):
-        campaign = serializer.save(workspace_id=self.kwargs['workspace_id'])
-        # A campaign is about one event, so its send window should be read in
-        # that event's timezone. The model default is UTC, which silently turned
-        # a "9am-5pm" window into 2:30pm-10:30pm for an IST event.
-        if not serializer.validated_data.get('timezone') and campaign.event_id:
-            event_tz = getattr(campaign.event, 'timezone', None)
-            if event_tz and event_tz != campaign.timezone:
-                campaign.timezone = event_tz
-                campaign.save(update_fields=['timezone'])
-        self._auto_fill_steps(campaign)
-        self._handle_activation(campaign, was_active=False)
-
-    def perform_update(self, serializer):
-        # Capture the pre-save status: backfill must run on the draft/paused →
-        # active transition only. It used to fire on *every* save of an active
-        # campaign, so renaming one re-dispatched a full bulk enrollment.
-        was_active = serializer.instance.status == 'active'
-        campaign = serializer.save()
-        self._auto_fill_steps(campaign)
-        self._handle_activation(campaign, was_active=was_active)
-
-    def _auto_fill_steps(self, campaign):
-        if campaign.steps.exists():
-            # An already-built campaign keeps the steps it has, so a changed
-            # trigger has to be reconciled in both directions: without the
-            # first branch an rsvp_accepted campaign confirms a registration
-            # nobody was asked for, and without the second a campaign switched
-            # back to form_submitted keeps an invitation that _validate_step_rules
-            # rejects — four steps where the trigger calls for three.
-            if campaign.trigger_type == 'rsvp_accepted':
-                insert_invitation_first(campaign)
-            else:
-                remove_invitation_first(campaign)
-            return
-
-        from apps.whatsapp.models.campaign import WhatsAppCampaignStep, TemplateType
-        
-        if campaign.trigger_type == 'form_submitted':
-            WhatsAppCampaignStep.objects.create(
-                campaign=campaign, step_order=1, template_type=TemplateType.REGISTRATION_CONFIRMATION,
-                delay_days=0, delay_hours=0, delay_minutes=0,
-                delay_anchor=WhatsAppCampaignStep.anchor_for(TemplateType.REGISTRATION_CONFIRMATION),
-            )
-            WhatsAppCampaignStep.objects.create(
-                campaign=campaign, step_order=2, template_type=TemplateType.PRE_EVENT_REMINDER,
-                delay_days=1, delay_hours=0, delay_minutes=0,
-                delay_anchor=WhatsAppCampaignStep.anchor_for(TemplateType.PRE_EVENT_REMINDER),
-            )
-            WhatsAppCampaignStep.objects.create(
-                campaign=campaign, step_order=3, template_type=TemplateType.POST_EVENT_THANK_YOU,
-                delay_days=0, delay_hours=2, delay_minutes=0,
-                delay_anchor=WhatsAppCampaignStep.anchor_for(TemplateType.POST_EVENT_THANK_YOU),
-            )
-        elif campaign.trigger_type == 'rsvp_accepted':
-            WhatsAppCampaignStep.objects.create(
-                campaign=campaign, step_order=1, template_type=TemplateType.EVENT_INVITATION,
-                delay_days=0, delay_hours=0, delay_minutes=0,
-                delay_anchor=WhatsAppCampaignStep.anchor_for(TemplateType.EVENT_INVITATION),
-            )
-            WhatsAppCampaignStep.objects.create(
-                campaign=campaign, step_order=2, template_type=TemplateType.REGISTRATION_CONFIRMATION,
-                wait_for_condition='rsvp_accepted',
-                delay_days=0, delay_hours=0, delay_minutes=0,
-                delay_anchor=WhatsAppCampaignStep.anchor_for(TemplateType.REGISTRATION_CONFIRMATION),
-            )
-            WhatsAppCampaignStep.objects.create(
-                campaign=campaign, step_order=3, template_type=TemplateType.PRE_EVENT_REMINDER,
-                delay_days=1, delay_hours=0, delay_minutes=0,
-                delay_anchor=WhatsAppCampaignStep.anchor_for(TemplateType.PRE_EVENT_REMINDER),
-            )
-            WhatsAppCampaignStep.objects.create(
-                campaign=campaign, step_order=4, template_type=TemplateType.POST_EVENT_THANK_YOU,
-                delay_days=0, delay_hours=2, delay_minutes=0,
-                delay_anchor=WhatsAppCampaignStep.anchor_for(TemplateType.POST_EVENT_THANK_YOU),
-            )
-
-    # Backfilling an rsvp_accepted campaign would blast an invitation at everyone
-    # already on the event — that campaign type is manual-enrollment only.
-    BACKFILLABLE_TRIGGERS = {'form_submitted', 'event_scheduled'}
-
-    def _handle_activation(self, campaign, was_active=False):
-        if campaign.status != 'active' or was_active:
-            return
-        if campaign.trigger_type not in self.BACKFILLABLE_TRIGGERS:
-            return
-        # Backfill on every activation, no opt-in. It used to be behind a
-        # checkbox because the audience was every lead on the event, so
-        # activating could blast people who never registered. The audience is
-        # now the people who submitted this event's registration form — exactly
-        # who the trigger is for — and with the checkbox gone this is the only
-        # thing that reaches anyone who registered before you hit Activate.
-        logger.info(f"Triggering backfill for activated campaign {campaign.id}")
-        enroll_existing_leads_in_campaign.delay(campaign.id)
+        serializer.save(
+            workspace_id=self.kwargs['workspace_id'],
+            created_by=self.request.user,
+        )
 
     def _audience_scope(self, request):
-        """`?scope=all` widens an RSVP audience to the whole Contacts list."""
+        """Kept for API compatibility; the audience is always workspace contacts."""
         return request.query_params.get('scope')
 
     def _audience_summary(self, campaign, scope=None):
@@ -243,9 +89,8 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
             'skipped': total - enrolled - ready_not_enrolled,
             'campaign_status': campaign.status,
             'trigger_type': campaign.trigger_type,
-            # The UI shows a scope switch and a select-to-add table only when the
-            # audience is chosen rather than derived, so it has to be told which.
-            'audience_is_picked': audience_is_whole_contact_list(campaign),
+            # The audience is always picked from Contacts.
+            'audience_is_picked': True,
         }
 
     @action(detail=True, methods=['get'], url_path='audience-summary')
@@ -264,7 +109,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         it did not exist, so the shared entry panel 404'd for WhatsApp.
         """
         campaign = self.get_object()
-        step_names = {s.step_order: s.template_type for s in campaign.steps.all()}
+        step_names = {s.step_order: s.template_name for s in campaign.steps.all()}
 
         qs = (
             WhatsAppCampaignEnrollment.objects
@@ -386,7 +231,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
             WhatsAppCampaignEnrollment.objects.filter(
                 lead_id__in=lead_ids,
                 lead__workspace_id=campaign.workspace_id,
-                status__in=['active', 'waiting_for_condition'],
+                status='active',
             ).update(status='unsubscribed', next_send_at=None)
 
         return Response({
@@ -423,12 +268,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='enroll-eligible')
     def enroll_eligible(self, request, *args, **kwargs):
-        """Bulk-add everyone currently in the audience who isn't enrolled yet.
-
-        Deliberately scoped to the campaign's own event (the same list the
-        Audience tab shows) rather than the workspace-wide audience filter used
-        by enroll-audience.
-        """
+        """Bulk-add everyone currently in the audience who isn't enrolled yet."""
         campaign = self.get_object()
         from apps.whatsapp.services.campaign_enrollment import (
             get_campaign_preview_leads,
@@ -468,7 +308,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
             )
         }
         step_names = {
-            s.step_order: s.template_type
+            s.step_order: s.template_name
             for s in campaign.steps.all()
         }
 
@@ -480,7 +320,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         failures = {}
         if phones:
             for log in WhatsAppMessageLog.objects.filter(
-                event_id=campaign.event_id,
+                campaign=campaign,
                 recipient_phone__in=phones.keys(),
                 status='failed',
             ).order_by('created_at'):
@@ -536,12 +376,12 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
 
         # Wrapped so a value beginning with = + - @ is written as text.
-        # Those come from public form submissions and would otherwise run
+        # Those come from imported contact data and would otherwise run
         # as a formula when somebody opens the file (CSV injection).
         writer = SafeCsvWriter(csv.writer(response))
         writer.writerow([
             'First name', 'Last name', 'Phone', 'Company', 'Source',
-            'Registered at', 'In campaign', 'Eligibility', 'Progress',
+            'Added at', 'In campaign', 'Eligibility', 'Progress',
             'Next send at', 'Last error',
         ])
         for row in rows:
@@ -587,11 +427,8 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         from django.db.models import Q
         from apps.leads.models.lead import Lead
         
-        if not campaign.event_id:
-            return Response([])
-            
         leads = Lead.objects.filter(
-            event_id=campaign.event_id,
+            workspace_id=campaign.workspace_id,
             whatsapp_opt_out=False
         ).filter(Q(phone__gt='') | Q(whatsapp_phone__gt=''))
         
@@ -616,10 +453,10 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='add-numbers')
     def add_numbers(self, request, *args, **kwargs):
-        """Invite people who are not contacts yet, by phone number.
+        """Add people who are not contacts yet, by phone number.
 
         Both audience pickers work off Contacts, so neither could reach someone
-        who has never been captured — which is most of an invite list.
+        who has never been captured.
         """
         from apps.whatsapp.services.campaign_enrollment import enroll_phone_numbers
         from apps.whatsapp.services.consent import (
@@ -689,9 +526,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         )
         campaign = self.get_object()
 
-        # A form asks the person themselves — the "This is my WhatsApp number"
-        # tickbox is their own opt-in. An uploaded list asks nobody, so the
-        # only consent that can exist is the uploader's assertion that they
+        # An uploaded list asks nobody, so the only consent that can exist is the uploader's assertion that they
         # have it. Requiring it here puts that assertion on the record instead
         # of assuming it, which is the difference between having an answer for
         # a regulator and not.
@@ -725,7 +560,6 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
             result = run_bulk_lead_import(
                 rows,
                 mapping,
-                event=campaign.event,
                 user=request.user,
                 workspace_id=campaign.workspace_id
             )
@@ -754,7 +588,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         # Split out the ones that reached the end without reaching the person.
         # Steps are dispatched and the enrolment advances immediately, so a send
         # that failed afterwards still walked the sequence to 'completed' — the
-        # number an organiser reads to decide the campaign worked.
+        # number a sender reads to decide the campaign worked.
         completed_with_failures = enrollments.filter(
             status='completed', failed_send_count__gt=0,
         ).count()
@@ -762,7 +596,6 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         active = enrollments.filter(status='active').count()
         failed_enrollments = enrollments.filter(status='failed').count()
         paused = enrollments.filter(status='paused').count()
-        waiting = enrollments.filter(status='waiting_for_condition').count()
         expired = enrollments.filter(status='expired').count()
         
         from apps.whatsapp.models.message_log import WhatsAppMessageLog
@@ -776,12 +609,9 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         
         steps_analytics = []
         for step in campaign.steps.all():
-            # Scoped to this campaign. Filtering by event meant every campaign on
-            # the event reported the same numbers, inflated by any send made
-            # outside a campaign entirely.
             logs = WhatsAppMessageLog.objects.filter(
                 campaign=campaign,
-                template_name=step.template_type,
+                template_name=step.template_name,
             )
             
             # "sent" metric conceptually includes ones that progressed to delivered/read
@@ -805,7 +635,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
             steps_analytics.append({
                 'id': step.id,
                 'step_order': step.step_order,
-                'template_type': step.template_type,
+                'template_name': step.template_name,
                 'last_error': last_failure,
                 'metrics': {
                     'sent': sent_count,
@@ -824,7 +654,7 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
 
         return Response({
             # Everything above this counts what the campaign *did*. This counts
-            # what it achieved — the question an organiser is actually asking.
+            # what it achieved.
             'outcomes': build_campaign_outcomes(campaign, enrollments),
             'pipeline': {
                 'total_enrolled': total,
@@ -836,7 +666,6 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
                 'active': active,
                 'failed': failed_enrollments,
                 'paused': paused,
-                'waiting': waiting,
                 'expired': expired,
             },
             'overall_metrics': overall,
@@ -894,10 +723,6 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
             sample_size = 5
 
         from apps.email_campaigns.services.audience import build_audience_queryset
-        from apps.whatsapp.services.campaign_enrollment import (
-            EXCLUDE_REGISTERED_KEY,
-            drop_people_already_registered,
-        )
 
         campaign = self.get_object()
         sample_size = max(1, min(sample_size, 200))
@@ -921,11 +746,6 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         ).values_list('lead_id', flat=True)
         qs = qs.exclude(id__in=live_member_ids)
 
-        # The count has to match what enrolment will actually take, or it
-        # promises people the enrolment then refuses.
-        if (audience_filter or {}).get(EXCLUDE_REGISTERED_KEY):
-            qs = drop_people_already_registered(qs, campaign)
-
         qs = qs.distinct()
         sample = list(
             qs.values(
@@ -933,26 +753,6 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
                 'phone', 'whatsapp_phone',
             )[:sample_size]
         )
-
-        # Whether this person has already registered for this event, which is
-        # the question the list is really being read for: a registrant is
-        # already being messaged by the registration campaign, so inviting them
-        # asks something they have answered and messages them twice.
-        # Lead.source cannot answer it — 'form' only means they arrived through
-        # some form, possibly another event's, and someone added by hand who
-        # later registered still reads 'manual'.
-        from apps.forms.models import FormSubmission
-
-        registered_ids = set()
-        if campaign.event_id and sample:
-            registered_ids = set(
-                FormSubmission.objects.filter(
-                    event_id=campaign.event_id,
-                    lead_id__in=[row['id'] for row in sample],
-                ).values_list('lead_id', flat=True)
-            )
-        for row in sample:
-            row['is_registered'] = row['id'] in registered_ids
 
         return Response({
             'count': qs.count(),
@@ -968,12 +768,12 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
         # Create new campaign with "(Copy)" suffix
         new_campaign = WhatsAppCampaign.objects.create(
             workspace=campaign.workspace,
-            event=campaign.event,
             name=f"{campaign.name} (Copy)",
             description=campaign.description,
             status='draft',
             trigger_type=campaign.trigger_type,
             trigger_conditions=campaign.trigger_conditions,
+            audience_filter=campaign.audience_filter,
             send_window_start=campaign.send_window_start,
             send_window_end=campaign.send_window_end,
             send_weekdays=campaign.send_weekdays,
@@ -986,12 +786,13 @@ class WorkspaceWhatsAppCampaignViewSet(viewsets.ModelViewSet):
             WhatsAppCampaignStep.objects.create(
                 campaign=new_campaign,
                 step_order=step.step_order,
-                template_type=step.template_type,
+                template_name=step.template_name,
+                language_code=step.language_code,
+                body_variables=step.body_variables,
+                header_variables=step.header_variables,
                 delay_days=step.delay_days,
                 delay_hours=step.delay_hours,
                 delay_minutes=step.delay_minutes,
-                delay_anchor=step.delay_anchor,
-                wait_for_condition=step.wait_for_condition,
                 is_enabled=step.is_enabled,
             )
 
@@ -1023,44 +824,6 @@ class WorkspaceWhatsAppCampaignStepViewSet(viewsets.ModelViewSet):
             campaign__workspace_id=self.kwargs['workspace_id'],
             campaign_id=self.kwargs['campaign_pk']
         )
-
-    def _validate_step_rules(self, campaign, current_step_id, new_data):
-        from rest_framework.exceptions import ValidationError
-        
-        # Rule 1: Existing trigger rejection
-        # 'form_submitted' campaigns are for people who already registered —
-        # there's nothing to invite them to. 'rsvp_accepted' campaigns are the
-        # ones meant to send the invitation (their step 1 auto-fills as
-        # event_invitation — see _auto_fill_steps), so they're allowed here.
-        template_type = new_data.get('template_type')
-        if template_type == 'event_invitation' and campaign.trigger_type == 'form_submitted':
-            raise ValidationError({'template_type': 'Event Invitation cannot be used with a form submission trigger.'})
-
-        # Build the full sequence for validation
-        existing_steps = list(campaign.steps.all())
-        if current_step_id:
-            existing_steps = [s for s in existing_steps if s.id != current_step_id]
-
-        sequence = [(s.step_order, s.template_type, s.wait_for_condition) for s in existing_steps]
-        sequence.append((new_data['step_order'], new_data['template_type'], new_data.get('wait_for_condition')))
-        sequence.sort(key=lambda x: x[0])
-
-        # Rule 2 & 3: Gating validation. Only the step immediately after the
-        # Event Invitation needs to wait for RSVP acceptance — once that step
-        # unlocks and sends, later steps proceed on their own normal delay
-        # (matches _auto_fill_steps: only step 2 gets wait_for_condition).
-        has_invitation = False
-        just_after_invitation = False
-        for order, t_type, wait_cond in sequence:
-            if t_type == 'event_invitation':
-                has_invitation = True
-                just_after_invitation = True
-                continue
-            if wait_cond == 'rsvp_accepted' and not has_invitation:
-                raise ValidationError({'wait_for_condition': f'Cannot set wait condition on step {order} because there is no Event Invitation step earlier in the sequence.'})
-            if just_after_invitation and not wait_cond:
-                raise ValidationError({'wait_for_condition': f'Step {order} must have "Wait for RSVP Accepted" condition because it immediately follows an Event Invitation step.'})
-            just_after_invitation = False
 
     @action(detail=True, methods=['post'])
     def reorder(self, request, *args, **kwargs):
@@ -1105,38 +868,16 @@ class WorkspaceWhatsAppCampaignStepViewSet(viewsets.ModelViewSet):
             id=self.kwargs['campaign_pk'],
             workspace_id=self.kwargs['workspace_id']
         )
+        if not serializer.validated_data.get('step_order'):
+            last = campaign.steps.order_by('-step_order').first()
+            serializer.validated_data['step_order'] = (last.step_order + 1) if last else 1
+        serializer.save(campaign=campaign)
 
+    def perform_destroy(self, instance):
+        campaign = instance.campaign
         with transaction.atomic():
-            # An Event Invitation always opens the sequence: everything after it
-            # is gated on the RSVP it asks for, so appending it to the end
-            # produced a flow that thanked people for attending and then invited
-            # them. Insert at 1 and push the rest down rather than relying on the
-            # caller to place it correctly.
-            if serializer.validated_data.get('template_type') == 'event_invitation':
-                shift_steps_down(campaign)
-                gate_step_after_invitation(campaign)
-                serializer.validated_data['step_order'] = 1
-
-            self._validate_step_rules(campaign, None, serializer.validated_data)
-            serializer.save(campaign=campaign)
-
-    def perform_update(self, serializer):
-        step = self.get_object()
-        campaign = step.campaign
-
-        new_data = {
-            'step_order': serializer.validated_data.get('step_order', step.step_order),
-            'template_type': serializer.validated_data.get('template_type', step.template_type),
-            'wait_for_condition': serializer.validated_data.get('wait_for_condition', step.wait_for_condition),
-        }
-
-        self._validate_step_rules(campaign, step.id, new_data)
-        # The anchor belongs to the template, not the editor — the builder only
-        # offers the delay itself. Setting it here also repairs any step saved
-        # while the picker still existed.
-        serializer.save(
-            delay_anchor=WhatsAppCampaignStep.anchor_for(new_data['template_type']),
-        )
+            instance.delete()
+            renumber_steps(campaign)
 
 
 class WhatsAppWebhookView(APIView):

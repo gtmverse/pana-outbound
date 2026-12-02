@@ -360,9 +360,9 @@ def _normalize_sf_record(record: dict, sf_type: str) -> dict:
     }
 
 
-def sync_contacts(workspace, event, user) -> dict:
+def sync_contacts(workspace, user) -> dict:
     """
-    Pull Salesforce Contacts AND Leads and create/update local Leads for the given event.
+    Pull Salesforce Contacts AND Leads and create/update local Leads in the workspace.
     Returns {"created": N, "updated": N, "total": N}.
     """
     from apps.integrations.services.credential_resolver import resolve_salesforce_auth
@@ -491,7 +491,6 @@ def sync_contacts(workspace, event, user) -> dict:
 
                 lead = Lead.objects.create(
                     workspace=workspace,
-                    event=event,
                     person=person_obj,
                     first_name=first_name,
                     last_name=last_name,
@@ -505,7 +504,7 @@ def sync_contacts(workspace, event, user) -> dict:
                     event_channel="salesforce",
                     matched_crm_id=crm_id,
                     captured_by=user,
-                    status=get_default_status_slug(event.workspace_id),
+                    status=get_default_status_slug(workspace.id),
                 )
                 created_count += 1
                 try:

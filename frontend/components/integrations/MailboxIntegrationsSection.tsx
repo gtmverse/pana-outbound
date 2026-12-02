@@ -521,6 +521,19 @@ export function MailboxIntegrationsSection({
                           Default
                         </span>
                       )}
+                      {mailbox.warmup_status && mailbox.warmup_status !== "none" ? (
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-xs",
+                            mailbox.warmup_status === "ready"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-amber-50 text-amber-800",
+                          )}
+                          title={mailbox.paused_reason || undefined}
+                        >
+                          {mailbox.warmup_status === "ready" ? "Warmed up" : "Warming up"}
+                        </span>
+                      ) : null}
                     </div>
                     <p className="mt-0.5 text-sm text-muted-foreground">
                       {mailbox.email_address} ·{" "}

@@ -62,7 +62,7 @@ class LeadCreateWebsiteApiTests(TestCase):
             "first_name": "Jane",
             "last_name": "Doe",
             "company": "Acme",
-            "source": "ocr",
+            "source": "manual",
             **extra,
         }
         return self.client.post(

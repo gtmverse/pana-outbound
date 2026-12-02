@@ -10,13 +10,10 @@ not only in the database.
 The full number stays in WhatsAppMessageLog, where access is controlled.
 """
 
-from datetime import timedelta
 from unittest.mock import patch
 
-from django.test import TestCase
-from django.utils import timezone
+from django.test import TestCase, override_settings
 
-from apps.events.models.event import Event
 from apps.users.models.user import User
 from apps.whatsapp.models import WhatsAppMessageLog
 from apps.whatsapp.utils import mask_phone
@@ -59,19 +56,15 @@ class MaskPhoneTest(TestCase):
         self.assertEqual(mask_phone('123'), '***')
 
 
+@override_settings(META_WHATSAPP_ACCESS_TOKEN='test-token', META_WHATSAPP_PHONE_NUMBER_ID='test-phone')
 class SendLogMaskingTest(TestCase):
     """The real send path must not log the number it is sending to."""
 
     def setUp(self):
         user = User.objects.create_user(email='pii@example.com', password='p')
         workspace = Workspace.objects.create(name='PII WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=workspace, owner=user, name='PII Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-        )
         self.log = WhatsAppMessageLog.objects.create(
-            event=self.event, recipient_phone=PHONE,
+            recipient_phone=PHONE,
             template_name='pre_event_reminder', status='queued',
         )
 
@@ -89,7 +82,6 @@ class SendLogMaskingTest(TestCase):
                 send_whatsapp_message(
                     template_name='pre_event_reminder',
                     recipient_phone=PHONE,
-                    event_id=self.event.id,
                     log_entry=self.log,
                 )
 
@@ -122,49 +114,3 @@ class SuppressionLogMaskingTest(TestCase):
 
         self.assertNotIn(PHONE, '\n'.join(logs.output))
 
-
-class VariableLogMaskingTest(TestCase):
-    """The 'computed variables' lines carried names, venues and dates."""
-
-    def setUp(self):
-        self.user = User.objects.create_user(email='vars@example.com', password='p')
-        self.workspace = Workspace.objects.create(name='Vars WS')
-        starts_at = timezone.now() + timedelta(days=1)
-        self.event = Event.objects.create(
-            workspace=self.workspace, owner=self.user, name='Vars Event',
-            start_date=starts_at.date(), start_time=starts_at.time(),
-            venue_name='Secret Venue', timezone='Asia/Kolkata',
-        )
-
-    def test_registration_confirmation_does_not_log_the_attendee(self):
-        from apps.whatsapp.tasks import send_registration_confirmation_task
-
-        with self.assertLogs('apps.whatsapp.tasks', level='INFO') as logs:
-            with patch(
-                'apps.whatsapp.tasks.call_with_retry', return_value={'ok': True},
-            ):
-                send_registration_confirmation_task(
-                    self.event.id, PHONE,
-                    {'first_name': 'Priya', 'event_name': 'Vars Event'},
-                )
-
-        joined = '\n'.join(logs.output)
-        self.assertNotIn('Priya', joined)
-        self.assertNotIn('Secret Venue', joined)
-        self.assertNotIn(PHONE, joined)
-
-    def test_the_variable_count_is_still_logged(self):
-        # The count is what helps debug a template parameter mismatch, which is
-        # what those lines were actually for.
-        from apps.whatsapp.tasks import send_registration_confirmation_task
-
-        with self.assertLogs('apps.whatsapp.tasks', level='INFO') as logs:
-            with patch(
-                'apps.whatsapp.tasks.call_with_retry', return_value={'ok': True},
-            ):
-                send_registration_confirmation_task(
-                    self.event.id, PHONE,
-                    {'first_name': 'Priya', 'event_name': 'Vars Event'},
-                )
-
-        self.assertIn('4 body variables', '\n'.join(logs.output))

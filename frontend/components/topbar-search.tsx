@@ -4,6 +4,9 @@ import { useRouter } from "next/router";
 import useSWR from "swr";
 import {
   Search,
+  Bot,
+  Building2,
+  Target,
   LayoutDashboard,
   Compass,
   CalendarDays,
@@ -42,14 +45,12 @@ import { workspacePath } from "@/lib/workspacePath";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { useTheme } from "@/lib/useTheme";
 import apiClient from "@/lib/apiClient";
-import { listEvents } from "@/lib/eventsService";
 import toast from "react-hot-toast";
 
 type SearchCategory =
   | "Navigation"
   | "Brand Kit"
   | "Settings"
-  | "Events"
   | "Contacts"
   | "Actions";
 
@@ -89,29 +90,6 @@ export function TopbarSearch() {
     return () => clearTimeout(t);
   }, [query]);
 
-  // Fetch workspace events dynamically for live search
-  const { data: eventsData } = useSWR(
-    workspaceId ? ["search-events", workspaceId] : null,
-    async () => {
-      try {
-        const res = await listEvents(workspaceId, {
-          segment: "all",
-          page_size: 500,
-        });
-        return Array.isArray(res?.results)
-          ? res.results
-          : Array.isArray(res)
-            ? res
-            : [];
-      } catch {
-        return [];
-      }
-    },
-    { revalidateOnFocus: false, dedupingInterval: 30000 },
-  );
-
-  const eventsList = eventsData || [];
-
   const { data: leadsData, isValidating: leadsLoading } = useSWR(
     workspaceId && debouncedQuery.length >= 2
       ? ["search-leads", workspaceId, debouncedQuery]
@@ -137,66 +115,44 @@ export function TopbarSearch() {
     return [
       // Navigation & Core Pages
       {
-        id: "nav-dashboard",
-        title: "Dashboard",
-        subtitle: "Overview metrics & active event performance",
+        id: "nav-home",
+        title: "Home",
+        subtitle: "Outbound overview: autopilot, replies and meetings",
         category: "Navigation",
-        keywords: ["home", "dashboard", "overview", "metrics", "stats", "performance"],
-        path: w("/dashboard"),
+        keywords: ["home", "dashboard", "overview", "metrics"],
+        path: w("/home"),
         icon: LayoutDashboard,
-        iconBg: "bg-orange-50",
-        iconColor: "text-orange-600",
+        iconBg: "bg-violet-50",
+        iconColor: "text-violet-600",
       },
       {
-        id: "nav-discover",
-        title: "Discover Events",
-        subtitle: "Find, explore and bookmark industry events",
+        id: "nav-autopilot",
+        title: "Autopilot campaigns",
+        subtitle: "AI campaigns that find, enrich and email prospects",
         category: "Navigation",
-        keywords: ["discover", "explore", "search", "events", "industry", "conferences"],
-        path: w("/discover"),
-        icon: Compass,
-        iconBg: "bg-blue-50",
-        iconColor: "text-blue-600",
+        keywords: ["autopilot", "campaigns", "ai", "outbound", "icp", "apollo"],
+        path: w("/autopilot"),
+        icon: Bot,
+        iconBg: "bg-primary/10",
+        iconColor: "text-primary",
       },
       {
-        id: "nav-events",
-        title: "All Events",
-        subtitle: "Full workspace events catalog and attendee lists",
+        id: "nav-accounts",
+        title: "Accounts",
+        subtitle: "Companies sourced for outbound",
         category: "Navigation",
-        keywords: ["events", "all events", "catalog", "conferences", "shows", "meetups"],
-        path: w("/events"),
-        icon: CalendarDays,
-        iconBg: "bg-indigo-50",
-        iconColor: "text-indigo-600",
-      },
-      {
-        id: "nav-calendar",
-        title: "Event Calendar",
-        subtitle: "Month, week and list timeline of all events",
-        category: "Navigation",
-        keywords: ["calendar", "schedule", "timeline", "dates", "agenda"],
-        path: w("/calendar"),
-        icon: Calendar,
-        iconBg: "bg-purple-50",
-        iconColor: "text-purple-600",
-      },
-      {
-        id: "nav-reports",
-        title: "Event Reports",
-        subtitle: "Attendance, conversion & pipeline reports",
-        category: "Navigation",
-        keywords: ["reports", "event reports", "analytics", "stats", "export"],
-        path: w("/events?segment=reports"),
-        icon: BarChart2,
-        iconBg: "bg-emerald-50",
-        iconColor: "text-emerald-600",
+        keywords: ["accounts", "companies", "organizations"],
+        path: w("/accounts"),
+        icon: Building2,
+        iconBg: "bg-sky-50",
+        iconColor: "text-sky-600",
       },
       {
         id: "nav-leads",
-        title: "Leads & Contacts",
-        subtitle: "Captured booth visitors and contact records",
+        title: "Prospects",
+        subtitle: "People you are reaching out to",
         category: "Navigation",
-        keywords: ["leads", "contacts", "visitors", "prospects", "attendees", "people", "cards"],
+        keywords: ["leads", "contacts", "prospects", "people"],
         path: w("/leads"),
         icon: Users,
         iconBg: "bg-teal-50",
@@ -204,8 +160,8 @@ export function TopbarSearch() {
       },
       {
         id: "nav-campaigns",
-        title: "Email Campaigns",
-        subtitle: "Post-event email outreach & sequences",
+        title: "Sequences",
+        subtitle: "Email, LinkedIn and multichannel sequences",
         category: "Navigation",
         keywords: ["campaigns", "email campaigns", "reach", "sequences", "outreach", "templates"],
         path: w("/email-campaigns"),
@@ -225,39 +181,6 @@ export function TopbarSearch() {
         iconColor: "text-pink-600",
       },
       {
-        id: "nav-expenses",
-        title: "All Expenses",
-        subtitle: "Track booth costs, travel & spend receipts",
-        category: "Navigation",
-        keywords: ["expenses", "spending", "receipts", "costs", "budget"],
-        path: w("/expenses"),
-        icon: Receipt,
-        iconBg: "bg-amber-50",
-        iconColor: "text-amber-600",
-      },
-      {
-        id: "nav-budgets",
-        title: "Expense Budgets",
-        subtitle: "Allocated event budgets and tracking",
-        category: "Navigation",
-        keywords: ["budgets", "allocations", "finance", "event budget"],
-        path: w("/expenses/budgets"),
-        icon: Wallet,
-        iconBg: "bg-yellow-50",
-        iconColor: "text-yellow-700",
-      },
-      {
-        id: "nav-insights",
-        title: "Insights & Analytics",
-        subtitle: "ROI, card views, scans, and conversion charts",
-        category: "Navigation",
-        keywords: ["insights", "analytics", "roi", "charts", "metrics", "graphs", "stats"],
-        path: w("/insights"),
-        icon: BarChart3,
-        iconBg: "bg-cyan-50",
-        iconColor: "text-cyan-600",
-      },
-      {
         id: "nav-demos",
         title: "Demo Bookings",
         subtitle: "Scheduled prospect meetings and calendar links",
@@ -268,31 +191,8 @@ export function TopbarSearch() {
         iconBg: "bg-blue-50",
         iconColor: "text-blue-600",
       },
-      {
-        id: "nav-notetaker",
-        title: "AI Note Taker",
-        subtitle: "Meeting transcription and AI voice summaries",
-        category: "Navigation",
-        keywords: ["ai notetaker", "voice", "transcription", "audio", "notes", "summary"],
-        path: w("/ai-notetaker"),
-        icon: Mic,
-        iconBg: "bg-violet-50",
-        iconColor: "text-violet-600",
-      },
 
       // Brand Kit Studio
-      {
-        id: "brand-business-card",
-        title: "Business Cards",
-        subtitle: "Digital vCards, 60+ templates & personal links",
-        category: "Brand Kit",
-        keywords: ["business card", "cards", "digital card", "vcard", "templates", "brand kit"],
-        path: w("/business-card"),
-        icon: CreditCard,
-        iconBg: "bg-indigo-50",
-        iconColor: "text-indigo-600",
-        badge: "60+ styles",
-      },
       {
         id: "brand-email-signature",
         title: "Email Signatures",
@@ -303,28 +203,6 @@ export function TopbarSearch() {
         icon: Mail,
         iconBg: "bg-rose-50",
         iconColor: "text-rose-600",
-      },
-      {
-        id: "brand-virtual-backgrounds",
-        title: "Virtual Backgrounds",
-        subtitle: "Zoom, Teams and Meet backdrops with card QR",
-        category: "Brand Kit",
-        keywords: ["virtual backgrounds", "zoom", "teams", "meet", "wallpaper", "backdrop", "qr", "brand kit"],
-        path: w("/virtual-backgrounds"),
-        icon: Wallpaper,
-        iconBg: "bg-emerald-50",
-        iconColor: "text-emerald-600",
-      },
-      {
-        id: "brand-qr-code",
-        title: "QR Codes",
-        subtitle: "Dynamic branded QR code styles with analytics",
-        category: "Brand Kit",
-        keywords: ["qr codes", "qr", "barcode", "scan", "generator", "brand kit"],
-        path: w("/qr-code"),
-        icon: QrCode,
-        iconBg: "bg-cyan-50",
-        iconColor: "text-cyan-600",
       },
 
       // Settings
@@ -384,17 +262,6 @@ export function TopbarSearch() {
         iconColor: "text-indigo-600",
       },
       {
-        id: "set-currencies",
-        title: "Currencies",
-        subtitle: "Set base workspace currency and exchange rates",
-        category: "Settings",
-        keywords: ["currency", "currencies", "money", "usd", "eur", "gbp", "fx"],
-        path: w("/settings/currencies"),
-        icon: DollarSign,
-        iconBg: "bg-emerald-50",
-        iconColor: "text-emerald-600",
-      },
-      {
         id: "set-plans",
         title: "Plans & Credits",
         subtitle: "Subscription tier, credit balance & billing",
@@ -429,7 +296,7 @@ export function TopbarSearch() {
       },
       {
         id: "set-tags",
-        title: "Tags & Categories",
+        title: "Tags",
         subtitle: "Manage tags for categorization and filtering",
         category: "Settings",
         keywords: ["tags", "labels", "categories", "filters"],
@@ -439,15 +306,26 @@ export function TopbarSearch() {
         iconColor: "text-pink-600",
       },
       {
-        id: "set-forms",
-        title: "Registration Forms",
-        subtitle: "Custom lead capture and event registration forms",
+        id: "set-icp",
+        title: "Ideal customer profiles",
+        subtitle: "Who autopilot targets",
         category: "Settings",
-        keywords: ["forms", "capture forms", "registration", "surveys"],
-        path: w("/settings/forms"),
-        icon: FileText,
-        iconBg: "bg-teal-50",
-        iconColor: "text-teal-600",
+        keywords: ["icp", "ideal customer", "persona", "targeting"],
+        path: w("/settings/icp"),
+        icon: Target,
+        iconBg: "bg-rose-50",
+        iconColor: "text-rose-600",
+      },
+      {
+        id: "act-new-campaign",
+        title: "New autopilot campaign",
+        subtitle: "Set up ICP, mailboxes and budget",
+        category: "Actions",
+        keywords: ["new campaign", "create campaign", "autopilot", "setup"],
+        path: w("/autopilot/setup"),
+        icon: Plus,
+        iconBg: "bg-primary/10",
+        iconColor: "text-primary",
       },
       {
         id: "set-profile",
@@ -491,48 +369,9 @@ export function TopbarSearch() {
           toast.success("Theme set to sync with system appearance");
         },
       },
-      {
-        id: "act-create-event",
-        title: "Create New Event",
-        subtitle: "Add a new conference, exhibition or meetup",
-        category: "Actions",
-        keywords: ["create event", "new event", "add event"],
-        path: w("/events"),
-        icon: Plus,
-        iconBg: "bg-primary/10",
-        iconColor: "text-primary",
-      },
     ];
   }, [workspaceId, theme, resolvedTheme, setTheme]);
 
-  // Convert live workspace events to search items
-  const eventItems: SearchItem[] = useMemo(() => {
-    if (!eventsList || !eventsList.length) return [];
-    return eventsList.map((e: any) => ({
-      id: `event-${e.id}`,
-      title: e.name || "Untitled Event",
-      subtitle: e.start_date
-        ? `${new Date(e.start_date).toLocaleDateString(undefined, {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          })}${e.location ? ` • ${e.location}` : ""}`
-        : e.location || "Event details",
-      category: "Events" as SearchCategory,
-      keywords: [
-        e.name || "",
-        e.description || "",
-        e.location || "",
-        e.industry || "",
-        "event",
-      ],
-      path: workspacePath(workspaceId, `/${e.id}`),
-      icon: CalendarDays,
-      iconBg: "bg-indigo-50",
-      iconColor: "text-indigo-600",
-      badge: e.status || "Event",
-    }));
-  }, [eventsList, workspaceId]);
 
   // Server-side contact matches (already filtered by the API)
   const leadItems: SearchItem[] = useMemo(() => {
@@ -559,8 +398,8 @@ export function TopbarSearch() {
 
   // Combined all items
   const allItems = useMemo(
-    () => [...staticItems, ...eventItems],
-    [staticItems, eventItems],
+    () => [...staticItems],
+    [staticItems],
   );
 
   // Filtered results
@@ -720,7 +559,7 @@ export function TopbarSearch() {
           }}
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleInputKeyDown}
-          placeholder="Search pages, events, contacts..."
+          placeholder="Search pages, prospects, settings..."
           className="h-9 w-full bg-transparent px-3 text-[13px] text-gray-900 dark:text-foreground placeholder:text-gray-400 dark:placeholder:text-muted-foreground outline-none border-none focus:ring-0 font-normal"
         />
         {query ? (
@@ -759,7 +598,7 @@ export function TopbarSearch() {
                   No results found for &ldquo;{query}&rdquo;
                 </p>
                 <p className="mt-0.5 text-[11px] text-gray-400 dark:text-muted-foreground">
-                  Try searching for &ldquo;events&rdquo;, a contact name, &ldquo;business cards&rdquo;, &ldquo;expenses&rdquo;, or &ldquo;theme&rdquo;.
+                  Try searching for &ldquo;autopilot&rdquo;, a prospect name, &ldquo;inbox&rdquo;, or &ldquo;theme&rdquo;.
                 </p>
               </div>
             ) : (

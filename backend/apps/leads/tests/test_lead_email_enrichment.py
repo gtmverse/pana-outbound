@@ -13,7 +13,6 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.leads.models import Lead, Person
-from apps.leads.services.lead_provisional import mark_lead_needs_email
 from apps.leads.tasks import enrich_lead_email_async, schedule_missing_email_enrichment
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -112,22 +111,6 @@ class EmailEnrichmentTests(TestCase):
         self.assertIsNone(self.person.primary_email)
         other.refresh_from_db()
         self.assertEqual(other.full_name, "Someone Else")
-
-    @patch(SCORES)
-    @patch(MATCH, return_value=(FOUND, 200))
-    def test_provisional_lead_is_not_merged_into_a_lead_sharing_the_email(self, *_):
-        other = Lead.objects.create(
-            workspace=self.workspace,
-            person=Person.objects.create(full_name="David", primary_email="john.smith@abc.com"),
-            first_name="David", company="XYZ", email="john.smith@abc.com", source="manual",
-        )
-        mark_lead_needs_email(self.lead)
-        response = self.enrich({"focus": "email"})
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertTrue(Lead.objects.filter(id=self.lead.id).exists())
-        self.assertTrue(Lead.objects.filter(id=other.id).exists())
-        self.lead.refresh_from_db()
-        self.assertFalse((self.lead.raw_payload or {}).get("needs_email"))
 
     @patch(MATCH, return_value=(None, 404))
     def test_no_match_leaves_the_lead_in_place(self, _):

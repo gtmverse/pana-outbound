@@ -69,13 +69,27 @@ class LeadListOrderingTests(TestCase):
 
     def test_every_column_sorts_both_ways_with_blanks_last(self):
         keys = [
-            "tags", "event_name", "city", "assigned_to", "captured_by", "notes",
+            "tags", "city", "assigned_to", "captured_by", "notes",
             "pana_lifecycle_stage", "attr.utm_source", "cf.tier",
         ]
         for key in keys:
             with self.subTest(key=key):
                 self.assertEqual(self._ids(key), [self.a.id, self.b.id, self.c.id])
                 self.assertEqual(self._ids(f"-{key}"), [self.b.id, self.a.id, self.c.id])
+
+    def test_account_sorts_by_account_name(self):
+        from apps.outbound.models import Account
+
+        Lead.objects.filter(pk=self.a.pk).update(
+            account=Account.objects.create(workspace=self.ws, name="Apex", domain="apex.io")
+        )
+        Lead.objects.filter(pk=self.b.pk).update(
+            account=Account.objects.create(workspace=self.ws, name="zenith", domain="zenith.io")
+        )
+        ids = [i for i in self._ids("account") if i != self.c.id]
+        self.assertEqual(ids, [self.a.id, self.b.id])
+        ids = [i for i in self._ids("-account") if i != self.c.id]
+        self.assertEqual(ids, [self.b.id, self.a.id])
 
     def test_consent_sorts(self):
         self.assertEqual(self._ids("-consent_given")[0], self.b.id)
