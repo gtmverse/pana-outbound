@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import useSWR from "swr";
 import apiClient from "@/lib/apiClient";
 import { Checkbox } from "@/components/ui/checkbox";
+import { BrandLogo } from "@/components/brand-logo";
 
 export interface ICPFormData {
     targetRoles: string[];
@@ -113,11 +114,7 @@ export default function IdealCustomerProfile({
                 >
                     <div className="flex gap-1 items-center px-2 py-1 rounded-lg">
                         <div className="relative w-[186px] h-auto flex items-center justify-center">
-                            <img
-                                src="/images/pana-space.svg"
-                                alt="pana.space Logo"
-                                className="w-full h-full object-contain"
-                            />
+                            <BrandLogo size="lg" />
                         </div>
                     </div>
 
@@ -232,7 +229,7 @@ export default function IdealCustomerProfile({
                         <button
                             type="submit"
                             disabled={loading || isSubmitting}
-                            className="bg-[#ff5400] flex gap-1 items-center justify-center px-6 py-3 rounded-lg hover:bg-[#e64d00] disabled:opacity-50 transition-all"
+                            className="bg-primary flex gap-1 items-center justify-center px-6 py-3 rounded-lg hover:bg-primary/90 disabled:opacity-50 transition-all"
                         >
                             <span className="font-medium text-white text-sm pl-2">
                                 Continue

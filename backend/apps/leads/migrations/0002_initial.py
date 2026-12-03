@@ -12,7 +12,6 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('teams', '0001_initial'),
-        ('outbound', '0001_initial'),
         ('workspaces', '0001_initial'),
         ('leads', '0001_initial'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
@@ -77,11 +76,6 @@ class Migration(migrations.Migration):
             model_name='leadactivity',
             name='user',
             field=models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL),
-        ),
-        migrations.AddField(
-            model_name='lead',
-            name='account',
-            field=models.ForeignKey(blank=True, help_text='Company this prospect works at.', null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='contacts', to='outbound.account'),
         ),
         migrations.AddField(
             model_name='lead',
@@ -190,10 +184,6 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name='lead',
             index=models.Index(fields=['workspace', 'status'], name='leads_workspa_7a07cd_idx'),
-        ),
-        migrations.AddIndex(
-            model_name='lead',
-            index=models.Index(fields=['workspace', 'account'], name='leads_workspace_account_idx'),
         ),
         migrations.AddIndex(
             model_name='lead',

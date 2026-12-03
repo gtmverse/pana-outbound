@@ -172,6 +172,8 @@ CREDIT_RATES = {
     "outbound_sequence_write": {"unit": "call", "multiplier": "2"},
     "outbound_prospect_unlock": {"unit": "call", "multiplier": "2"},
     "outbound_ai_personalize": {"unit": "call", "multiplier": "1"},
+    "outbound_reply_ai": {"unit": "call", "multiplier": "1"},
+    "outbound_agent_command": {"unit": "call", "multiplier": "1"},
     # Vendor / COGS rates
     "apollo_people_match": {"unit": "call", "multiplier": "1"},
     "apollo_email_reveal": {"unit": "call", "multiplier": "1"},
@@ -182,12 +184,19 @@ CREDIT_RATES = {
     "apify_compute_unit": {"unit": "compute_unit", "multiplier": "10"},
 }
 # Outbound autopilot
-OUTBOUND_AI_MODEL = env("OUTBOUND_AI_MODEL", default="claude-opus-5-5")
+OUTBOUND_AI_MODEL = env("OUTBOUND_AI_MODEL", default="gpt-5.6")
 OUTBOUND_APOLLO_CACHE_DAYS = env.int("OUTBOUND_APOLLO_CACHE_DAYS", default=90)
 # Hard cap on prospects one campaign processes per autopilot tick.
 OUTBOUND_MAX_LEADS_PER_TICK = env.int("OUTBOUND_MAX_LEADS_PER_TICK", default=25)
 # Low-balance alerts fire when the workspace balance drops under these credits.
 OUTBOUND_LOW_BALANCE_ALERT = env.int("OUTBOUND_LOW_BALANCE_ALERT", default=100)
+# Local sandbox (honoured only when DEBUG): fake AI / Apollo so the whole flow
+# runs without paid APIs. See apps/outbound/services/sandbox.py.
+OUTBOUND_FAKE_AI = env.bool("OUTBOUND_FAKE_AI", default=False)
+OUTBOUND_FAKE_APOLLO = env.bool("OUTBOUND_FAKE_APOLLO", default=False)
+# Local dev mail server (scripts/dev_mail_server.py): allow SMTP mailboxes on
+# localhost. Honoured only when DEBUG; production keeps the SSRF guard.
+SMTP_ALLOW_LOCAL_HOSTS = env.bool("SMTP_ALLOW_LOCAL_HOSTS", default=False)
 # When true: debit flat product rates for OCR / enrich / discovery, skip vendor
 # token/Apollo ledger rows for those features, and stop enforcing badge_scans
 # count quotas (credits are the spend meter).
@@ -423,6 +432,10 @@ CELERY_BEAT_SCHEDULE = {
     'outbound-autopilot-tick': {
         'task': 'apps.outbound.tasks.run_active_autopilot_campaigns',
         'schedule': 900,  # every 15 minutes
+    },
+    'outbound-resume-out-of-office': {
+        'task': 'apps.outbound.reply_tasks.resume_out_of_office',
+        'schedule': 3600,  # hourly
     },
     'olai-lifecycle-emails': {
         'task': 'apps.olai_lifecycle.tasks.process_lifecycle_emails',

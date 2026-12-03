@@ -38,6 +38,7 @@ import { workspacePath } from "@/lib/workspacePath";
 import { useRouter } from "next/router";
 import { useTheme } from "@/lib/useTheme";
 import { cn } from "@/lib/utils";
+import { BRAND_NAME } from "@/lib/brand";
 
 type WorkspaceFormState = {
   name: string;
@@ -527,7 +528,7 @@ export default function GeneralPage() {
                   Interface Theme
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  Customize how PanaEvents looks on your device. Choose between light, dark, or system preference.
+                  Customize how {BRAND_NAME} looks on your device. Choose between light, dark, or system preference.
                 </p>
               </div>
 

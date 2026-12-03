@@ -81,7 +81,7 @@ const FEATURES = [
   },
   {
     title: "Track event level expenses",
-    description: "Keep your event ROI data in one place.",
+    description: "Keep your pipeline data in one place.",
     icon: Timer,
     iconClass: "text-[#7C3AED] bg-[#F1EBFF]",
   },

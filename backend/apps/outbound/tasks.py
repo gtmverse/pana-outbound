@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 from celery import shared_task
-from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +27,7 @@ def run_autopilot_campaign(campaign_id: str) -> dict:
 @shared_task(name="apps.outbound.tasks.analyze_company_profile", time_limit=600, soft_time_limit=570)
 def analyze_company_profile(workspace_id: str, user_id: str | None = None) -> dict:
     """Crawl the website, build the company profile and suggest ICPs."""
-    from apps.outbound.models import CompanyProfile, ICP
+    from apps.outbound.models import CompanyProfile
     from apps.outbound.services import ai, credits
     from apps.outbound.services.website import WebsiteFetchError, fetch_site_text
 
@@ -64,33 +63,17 @@ def analyze_company_profile(workspace_id: str, user_id: str | None = None) -> di
         return fail("Analysis failed. Try again.")
     credits.confirm(reservation, user_id=user_id)
 
-    profile.company_name = analysis.company_name[:255]
-    profile.summary = analysis.summary
-    profile.offering = analysis.offering
-    profile.value_props = analysis.value_props
-    profile.proof_points = analysis.proof_points
-    profile.target_customers = analysis.target_customers
-    profile.competitors = analysis.competitors
-    profile.tone = analysis.tone[:255]
-    profile.source_text = text
-    profile.status = CompanyProfile.Status.READY
-    profile.error = ""
-    profile.analyzed_at = timezone.now()
-    profile.save()
+    from apps.outbound.services.autostart import apply_analysis, create_icps
 
-    # Replace earlier unused suggestions; keep any ICP already used by a campaign.
-    ICP.objects.filter(
-        workspace_id=workspace_id, source=ICP.Source.WEBSITE_AI, campaigns__isnull=True
-    ).delete()
-    for draft in analysis.icps[:3]:
-        ICP.objects.create(
-            workspace_id=workspace_id,
-            name=draft.name[:255],
-            description=draft.description,
-            source=ICP.Source.WEBSITE_AI,
-            filters={k: v for k, v in draft.filters.model_dump().items() if v},
-            persona=draft.persona.model_dump(),
-            exclusions=draft.exclusions.model_dump(),
-            created_by_id=user_id,
-        )
-    return {"status": "ready", "icps": len(analysis.icps[:3])}
+    apply_analysis(profile, analysis, source_text=text)
+    icps = create_icps(workspace_id, analysis.icps, user_id=user_id)
+    return {"status": "ready", "icps": len(icps)}
+
+
+@shared_task(name="apps.outbound.tasks.run_autostart", time_limit=1800, soft_time_limit=1740)
+def run_autostart(job_id: str) -> dict:
+    """Website -> profile -> segments -> campaigns -> first prospects -> live."""
+    from apps.outbound.services.autostart import run
+
+    job = run(job_id)
+    return {"status": job.status if job else "not_found"}

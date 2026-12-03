@@ -3,11 +3,8 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import type { IconType } from "react-icons";
 import {
-  HiOutlineCalendarDays,
   HiOutlineChartBarSquare,
-  HiOutlineClipboardDocumentList,
   HiOutlineBanknotes,
-  HiOutlineUsers,
   HiOutlineRectangleStack,
 } from "react-icons/hi2";
 import { cn } from "@/lib/utils";
@@ -91,40 +88,8 @@ export function isModuleReportTabActive(
 }
 
 const MODULE_REPORT_TAB_CONFIGS: ModuleReportTabConfig[] = [
-  {
-    ariaLabel: "Demo bookings",
-    suppressTitle: true,
-    pathname: "/w/[workspaceId]/demo-bookings",
-    tabs: [
-      { id: "list", label: "Bookings", icon: HiOutlineCalendarDays },
-      {
-        id: "reports",
-        label: "Reports",
-        icon: HiOutlineChartBarSquare,
-        segment: "reports",
-      },
-    ],
-  },
-  {
-    ariaLabel: "Contacts",
-    suppressTitle: true,
-    pathname: "/w/[workspaceId]/leads",
-    tabs: [
-      { id: "list", label: "Contacts", icon: HiOutlineUsers },
-      {
-        id: "reports",
-        label: "Reports",
-        icon: HiOutlineChartBarSquare,
-        segment: "reports",
-      },
-      {
-        id: "tasks",
-        label: "My Tasks",
-        icon: HiOutlineClipboardDocumentList,
-        segment: "tasks",
-      },
-    ],
-  },
+  // Prospects and Meetings no longer show Reports / My Tasks tabs here: those moved
+  // to "Insights" and "For you" in the sidebar. The old views still open by URL.
   {
     ariaLabel: "Expenses",
     suppressTitle: true,
@@ -347,9 +312,13 @@ export function useModuleReportAccess(pathname: string, workspaceId?: string) {
   };
 }
 
-export const DEMO_BOOKINGS_REPORT_TABS = MODULE_REPORT_TAB_CONFIGS[0].tabs;
-export const LEADS_REPORT_TABS = MODULE_REPORT_TAB_CONFIGS[1].tabs;
-export const EXPENSES_REPORT_TABS = MODULE_REPORT_TAB_CONFIGS[2].tabs;
-export const BUDGETS_REPORT_TABS = MODULE_REPORT_TAB_CONFIGS[3].tabs;
+const tabsFor = (label: string): ModuleReportTab[] =>
+  MODULE_REPORT_TAB_CONFIGS.find((c) => c.ariaLabel === label)?.tabs ?? [];
+
+/** Prospects and Meetings have no report tabs any more (see Insights / For you). */
+export const DEMO_BOOKINGS_REPORT_TABS: ModuleReportTab[] = [];
+export const LEADS_REPORT_TABS: ModuleReportTab[] = [];
+export const EXPENSES_REPORT_TABS = tabsFor("Expenses");
+export const BUDGETS_REPORT_TABS = tabsFor("Budgets");
 
 export { MODULE_REPORT_TAB_CONFIGS };

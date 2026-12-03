@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import Head from "next/head";
+import { BRAND_DESCRIPTION, BRAND_NAME } from "@/lib/brand";
 import { SessionProvider } from "next-auth/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "react-hot-toast";
@@ -35,6 +36,9 @@ export default function App({ Component, pageProps }) {
   return (
     <>
       <Head>
+        <title key="title">{BRAND_NAME}</title>
+        <meta key="description" name="description" content={BRAND_DESCRIPTION} />
+        <meta key="application-name" name="application-name" content={BRAND_NAME} />
         <link key="icon-svg" rel="icon" type="image/svg+xml" href="/pana-space-icon.svg" />
         <link key="icon" rel="icon" href="/favicon.ico" sizes="any" />
         <link key="apple-touch-icon" rel="apple-touch-icon" href="/pana-space-icon.svg" />

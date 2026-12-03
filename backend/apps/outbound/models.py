@@ -36,6 +36,16 @@ class CompanyProfile(models.Model):
     target_customers = models.JSONField(default=list, blank=True)
     competitors = models.JSONField(default=list, blank=True)
     tone = models.CharField(max_length=255, blank=True, default="")
+    # Used instead of a website when the customer has none.
+    description = models.TextField(blank=True, default="")
+    # Link the AI offers when a prospect wants to meet (Calendly, Cal.com...).
+    booking_url = models.URLField(max_length=500, blank=True, default="")
+    # What the reply agent does with interested/question replies.
+    reply_mode = models.CharField(
+        max_length=8,
+        choices=[("auto", "Reply automatically"), ("draft", "Draft for approval"), ("off", "Off")],
+        default="auto",
+    )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.EMPTY)
     error = models.TextField(blank=True, default="")
     # Cleaned website text the analysis used, kept so copy can be regenerated
@@ -75,6 +85,10 @@ class ICP(models.Model):
     persona = models.JSONField(default=dict, blank=True)  # {pains: [], angle: ""}
     exclusions = models.JSONField(default=dict, blank=True)  # {domains: [], company_names: []}
     estimated_total = models.PositiveIntegerField(null=True, blank=True)
+    # 0-100: how well this segment fits the offering, from the AI analysis.
+    fit_score = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Set when the ICP was generated as a lookalike of an exhausted one.
+    parent = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="expansions")
     # Apollo search paging cursor: the next page autopilot will fetch.
     apollo_next_page = models.PositiveIntegerField(default=1)
     is_exhausted = models.BooleanField(default=False)
@@ -163,6 +177,12 @@ class AutopilotCampaign(models.Model):
         REVIEW_FIRST = "review_first", "Review first batch"
         AUTOPILOT = "autopilot", "Full autopilot"
 
+    class Performance(models.TextChoices):
+        LEARNING = "learning", "Learning"
+        SCALING = "scaling", "Scaling"
+        WORKING = "working", "Working"
+        UNDERPERFORMING = "underperforming", "Underperforming"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(
         "workspaces.Workspace",
@@ -173,7 +193,12 @@ class AutopilotCampaign(models.Model):
     icp = models.ForeignKey(ICP, on_delete=models.PROTECT, related_name="campaigns")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
     pause_reason = models.CharField(max_length=255, blank=True, default="")
-    mode = models.CharField(max_length=16, choices=Mode.choices, default=Mode.REVIEW_FIRST)
+    mode = models.CharField(max_length=16, choices=Mode.choices, default=Mode.AUTOPILOT)
+    performance = models.CharField(max_length=16, choices=Performance.choices, default=Performance.LEARNING)
+    # Share of the workspace's daily sending capacity, set by the optimizer.
+    capacity_weight = models.DecimalField(max_digits=5, decimal_places=2, default=1)
+    # Created by the one-step autostart flow (vs. the manual setup wizard).
+    auto_created = models.BooleanField(default=False)
     mailboxes = models.ManyToManyField(
         "email_campaigns.MailboxConnection",
         blank=True,
@@ -226,6 +251,9 @@ class CampaignLead(models.Model):
         DRAFTED = "drafted", "Drafted"
         ENROLLED = "enrolled", "Enrolled"
         REPLIED = "replied", "Replied"
+        INTERESTED = "interested", "Interested"
+        MEETING = "meeting", "Meeting booked"
+        NOT_INTERESTED = "not_interested", "Not interested"
         BOUNCED = "bounced", "Bounced"
         FINISHED = "finished", "Finished"
         SKIPPED = "skipped", "Skipped"
@@ -300,3 +328,184 @@ class CreditReservation(models.Model):
     class Meta:
         db_table = "outbound_credit_reservations"
         indexes = [models.Index(fields=["workspace", "status"])]
+
+
+class AutostartJob(models.Model):
+    """One run of the 'enter your website and we do the rest' flow.
+
+    steps: [{key, label, status, detail}] with keys learn, segments, prospects,
+    emails, send and status pending|running|done|failed|blocked.
+    """
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        WAITING = "waiting", "Waiting on the user"
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+
+    class Blocker(models.TextChoices):
+        NONE = "", "None"
+        MAILBOX = "mailbox", "Connect a mailbox"
+        CREDITS = "credits", "Add credits"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="autostart_jobs",
+    )
+    website_url = models.URLField(max_length=500, blank=True, default="")
+    description = models.TextField(blank=True, default="")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.RUNNING)
+    blocker = models.CharField(max_length=16, choices=Blocker.choices, default="", blank=True)
+    steps = models.JSONField(default=list, blank=True)
+    campaigns = models.ManyToManyField(AutopilotCampaign, blank=True, related_name="autostart_jobs")
+    error = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "outbound_autostart_jobs"
+        ordering = ["-started_at"]
+
+
+class ReplyTriage(models.Model):
+    """What the reply agent decided about one inbound reply."""
+
+    class Intent(models.TextChoices):
+        INTERESTED = "interested", "Interested"
+        MEETING = "meeting", "Wants to meet / proposed a time"
+        QUESTION = "question", "Question"
+        OBJECTION = "objection", "Objection"
+        REFERRAL = "referral", "Referred someone else"
+        NOT_INTERESTED = "not_interested", "Not interested"
+        UNSUBSCRIBE = "unsubscribe", "Unsubscribe"
+        OUT_OF_OFFICE = "out_of_office", "Out of office"
+        AUTO_REPLY = "auto_reply", "Automatic reply"
+        OTHER = "other", "Other"
+
+    class Action(models.TextChoices):
+        PENDING = "pending", "Pending"
+        AUTO_REPLIED = "auto_replied", "Replied automatically"
+        DRAFT_READY = "draft_ready", "Draft ready"
+        SENT = "sent", "Draft sent"
+        STOPPED = "stopped", "Sequence stopped"
+        RESCHEDULED = "rescheduled", "Follow-ups rescheduled"
+        DISMISSED = "dismissed", "Dismissed"
+        NONE = "none", "No action"
+        FAILED = "failed", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="reply_triages",
+    )
+    reply = models.OneToOneField(
+        "email_campaigns.EmailReply",
+        on_delete=models.CASCADE,
+        related_name="triage",
+    )
+    campaign_lead = models.ForeignKey(
+        CampaignLead,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reply_triages",
+    )
+    intent = models.CharField(max_length=16, choices=Intent.choices, blank=True, default="")
+    confidence = models.PositiveSmallIntegerField(null=True, blank=True)
+    summary = models.CharField(max_length=500, blank=True, default="")
+    action = models.CharField(max_length=16, choices=Action.choices, default=Action.PENDING)
+    draft = models.TextField(blank=True, default="")
+    sent_body = models.TextField(blank=True, default="")
+    resume_at = models.DateTimeField(null=True, blank=True)
+    error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    handled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "outbound_reply_triages"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["workspace", "intent"]), models.Index(fields=["workspace", "action"])]
+
+
+class AgentEvent(models.Model):
+    """One thing an agent on the outbound team did. Feeds the team activity log."""
+
+    class Agent(models.TextChoices):
+        ATLAS = "atlas", "Atlas (strategist)"
+        SCOUT = "scout", "Scout (researcher)"
+        QUILL = "quill", "Quill (copywriter)"
+        RELAY = "relay", "Relay (outreach)"
+        ECHO = "echo", "Echo (replies)"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="agent_events",
+    )
+    agent = models.CharField(max_length=8, choices=Agent.choices)
+    kind = models.CharField(max_length=32)
+    text = models.CharField(max_length=500)
+    campaign = models.ForeignKey(
+        AutopilotCampaign,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="agent_events",
+    )
+    lead = models.ForeignKey(
+        "leads.Lead",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    # Identifies the source row so backfill and repeated saves never duplicate.
+    ref = models.CharField(max_length=80, blank=True, default="")
+    created_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        db_table = "outbound_agent_events"
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["workspace", "-created_at", "-id"], name="outbound_agentev_ws_time_idx"),
+            models.Index(fields=["workspace", "kind", "ref"], name="outbound_agentev_ref_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.agent}: {self.text}"
+
+
+class ProspectMessage(models.Model):
+    """An email a person on the team wrote to a prospect by hand.
+
+    The send log has no body, so the text is kept here for the Emails tab.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE, related_name="+")
+    lead = models.ForeignKey("leads.Lead", on_delete=models.CASCADE, related_name="manual_emails")
+    send_log = models.OneToOneField(
+        "email_campaigns.EmailSendLog", on_delete=models.CASCADE, related_name="manual_message"
+    )
+    subject = models.CharField(max_length=500, blank=True, default="")
+    body = models.TextField()
+    is_reply = models.BooleanField(default=True)
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "outbound_prospect_messages"
+        ordering = ["created_at"]

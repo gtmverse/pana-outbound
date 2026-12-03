@@ -365,7 +365,7 @@ export function LeadsReports({ workspaceId }: { workspaceId: string }) {
             action={
               <ReportDrillLink
                 href={drillHref()}
-                label={audienceDrillAvailable ? "Event leads →" : "Leads →"}
+                label={audienceDrillAvailable ? "Prospects →" : "Leads →"}
               />
             }
           >

@@ -107,7 +107,15 @@ class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
 
     def _bootstrap_default_roles(self, membership):
         workspace_id = self.kwargs.get('workspace_id')
-        if Role.objects.filter(workspace_id=workspace_id, is_active=True).exists():
+        # Create whichever system roles are missing. Checking "any role exists"
+        # left workspaces without an admin role once a custom role was added,
+        # which hid every module from admins in the UI.
+        existing = set(
+            Role.objects.filter(workspace_id=workspace_id, name__in=self.DEFAULT_ROLE_NAMES)
+            .values_list('name', flat=True)
+        )
+        missing = [name for name in self.DEFAULT_ROLE_NAMES if name not in existing]
+        if not missing:
             return
 
         workspace = Workspace.objects.filter(id=workspace_id).first()
@@ -115,7 +123,7 @@ class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
             return
 
         creator = self.request.user if membership.role == 'admin' else None
-        for role_name in self.DEFAULT_ROLE_NAMES:
+        for role_name in missing:
             Role.objects.create(
                 name=role_name,
                 description=f"Default {role_name.replace('_', ' ').title()} role",

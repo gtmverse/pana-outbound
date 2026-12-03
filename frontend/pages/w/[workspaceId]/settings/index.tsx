@@ -12,7 +12,7 @@ export default function SettingsPage() {
     const raw = router.query.workspaceId;
     const id = Array.isArray(raw) ? raw[0] : raw;
     if (id && typeof id === "string") {
-      router.replace(workspacePath(id, "/settings/profile"));
+      router.replace(workspacePath(id, "/settings/agent"));
     }
   }, [router, router.isReady, router.query.workspaceId]);
 

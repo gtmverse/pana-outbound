@@ -1,6 +1,7 @@
 import Head from "next/head";
 import Link from "next/link";
 import { Link2Off } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 
 export async function getServerSideProps(context) {
   return {
@@ -23,7 +24,7 @@ export default function LinkUnavailable({ reason }) {
   return (
     <>
       <Head>
-        <title>Link Unavailable · Pana Outbound</title>
+        <title>Link Unavailable</title>
         <meta name="robots" content="noindex, nofollow" />
       </Head>
       <div className="relative min-h-screen overflow-hidden bg-[#fafafa]">
@@ -50,11 +51,7 @@ export default function LinkUnavailable({ reason }) {
             href="/"
             className="mb-10 flex items-center justify-center opacity-90 transition-opacity hover:opacity-100"
           >
-            <img
-              src="/images/pana-space.svg"
-              alt="Pana Outbound"
-              className="h-8 w-auto object-contain sm:h-9"
-            />
+            <BrandLogo size="lg" />
           </Link>
 
           <div className="w-full max-w-lg text-center">

@@ -329,7 +329,7 @@ export function NavUser({ user, variant = "sidebar" }: NavUserProps) {
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem
-                onClick={() => router.push("/platform/event-directory")}
+                onClick={() => router.push("/platform/workspaces")}
                 className="cursor-pointer py-1.5 px-2.5 text-xs gap-2"
               >
                 <Shield className="h-4 w-4 text-gray-500" />

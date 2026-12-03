@@ -70,8 +70,8 @@ export function FreshchatWidget() {
           // Under /images/ (public): the chat iframe has no session, so other paths redirect to login.
           // PNG, because Freshchat doesn't render SVG avatars.
           appLogo: `${window.location.origin}/images/pana-chat-logo.png`,
-          // Flat soft orange with dark text. No backgroundImage: Freshchat tiles it behind the messages too.
-          backgroundColor: "#FFF7ED",
+          // Flat soft indigo with dark text. No backgroundImage: Freshchat tiles it behind the messages too.
+          backgroundColor: "#EEF2FF",
           foregroundColor: "#111827",
         },
         content: {
@@ -178,9 +178,9 @@ function ChatLauncher() {
         title="Show chat"
         className={cn(
           "group fixed bottom-24 right-0 z-[2147483000] flex h-11 w-2 items-center justify-center overflow-hidden rounded-l-lg",
-          "bg-gradient-to-b from-orange-400 to-orange-600 text-white shadow-[0_6px_18px_-6px_rgba(234,88,12,0.6)]",
+          "bg-gradient-to-b from-indigo-500 to-violet-600 text-white shadow-[0_6px_18px_-6px_rgba(99,84,233,0.6)]",
           "opacity-70 transition-all duration-200 ease-out hover:w-8 hover:opacity-100 focus-visible:w-8 focus-visible:opacity-100",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 cursor-pointer",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer",
           open && "pointer-events-none opacity-0",
         )}
       >
@@ -206,10 +206,10 @@ function ChatLauncher() {
         aria-label="Chat with us"
         className={cn(
           "group relative flex h-12 items-center overflow-hidden rounded-full pl-3.5 pr-3.5",
-          "bg-gradient-to-br from-orange-400 via-orange-500 to-orange-600 text-white ring-1 ring-white/25",
+          "bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white ring-1 ring-white/25",
           "shadow-[0_10px_30px_-8px_rgba(234,88,12,0.6)] transition-all duration-300 ease-out",
           "hover:-translate-y-0.5 hover:pr-5 hover:shadow-[0_14px_36px_-8px_rgba(234,88,12,0.7)]",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 cursor-pointer",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer",
         )}
       >
         <MessageCircle className={cn("h-5 w-5 shrink-0", waiting && "animate-pulse")} />
@@ -235,7 +235,7 @@ function ChatLauncher() {
           "bg-white text-gray-500 shadow ring-1 ring-gray-200 hover:text-gray-900 cursor-pointer",
           "dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700 dark:hover:text-white",
           "opacity-0 transition-opacity duration-150 group-hover/launcher:opacity-100 focus-visible:opacity-100",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300",
         )}
       >
         <X className="h-3 w-3" />

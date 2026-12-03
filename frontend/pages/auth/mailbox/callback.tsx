@@ -7,6 +7,7 @@ import {
   clearMailboxOAuthSession,
   mailboxOAuthRedirectUri,
   readMailboxOAuthProvider,
+  readMailboxOAuthReturnRel,
   readMailboxOAuthWorkspaceId,
 } from "@/lib/mailboxOAuth";
 import { workspacePath } from "@/lib/workspacePath";
@@ -20,7 +21,7 @@ export default function MailboxOAuthCallbackPage() {
       const provider = readMailboxOAuthProvider();
       const { code, state, error } = router.query;
       const returnPath = workspaceId
-        ? workspacePath(workspaceId, "/settings/integrations")
+        ? workspacePath(workspaceId, readMailboxOAuthReturnRel() || "/settings/integrations")
         : "/";
 
       if (error || !code || typeof code !== "string" || !workspaceId || !provider) {

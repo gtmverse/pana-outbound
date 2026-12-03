@@ -134,7 +134,8 @@ export default function LeadOverviewHistory({
 
   const timeline = useMemo(() => groupHistoryByEvent(entries), [entries]);
 
-  if (!personId) return null;
+  // Event history only exists for people met at events; outbound prospects have none.
+  if (!personId || (!loading && timeline.length === 0)) return null;
 
   return (
     <OverviewSection title="History" count={timeline.length}>

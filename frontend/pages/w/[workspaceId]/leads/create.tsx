@@ -5,6 +5,8 @@ import MainLayout from "@/components/main-layout";
 import apiClient from "@/lib/apiClient";
 import useSWR, { useSWRConfig } from "swr";
 import toast from "react-hot-toast";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 import { LeadBasicForm } from "@/components/leads/lead-basic-form";
 import { LeadCompanyForm } from "@/components/leads/lead-company-form";
@@ -12,6 +14,7 @@ import { LeadQualificationForm } from "@/components/leads/lead-qualification-for
 import { LeadAdditionalForm } from "@/components/leads/lead-additional-form";
 import { CustomFieldsSection } from "@/components/custom-fields/custom-fields-section";
 import {
+  LEAD_FORM_STEPS,
   LeadFormShell,
   LeadFormSectionWrapper,
   scrollToLeadFormSection,
@@ -53,6 +56,7 @@ export default function CreateLead() {
     isQuotaAtLimit("contacts");
 
   const [loading, setLoading] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [formData, setFormData] = useState({
     first_name: "",
     last_name: "",
@@ -385,11 +389,12 @@ export default function CreateLead() {
   return (
     <>
       <LeadFormShell
-        title="Create New Lead"
+        title="Add prospect"
+        steps={showMore ? LEAD_FORM_STEPS : LEAD_FORM_STEPS.slice(0, 1)}
         backHref={backHref}
         onBack={() => requestLeave(backHref)}
         onCancel={() => requestLeave(backHref)}
-      submitLabel="Create Lead"
+      submitLabel="Add prospect"
       loading={loading}
       submitDisabled={contactsLimitReached}
       onSubmit={handleSubmit}
@@ -406,8 +411,26 @@ export default function CreateLead() {
           updateFormData={updateFormData}
           workspaceId={workspace?.id}
           errors={errors}
+          quick={!showMore}
         />
       </LeadFormSectionWrapper>
+
+      <button
+        type="button"
+        onClick={() => setShowMore((v) => !v)}
+        className="flex w-full items-center justify-between rounded-2xl border border-dashed border-gray-200 px-5 py-3 text-left text-sm font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-white dark:border-border dark:text-foreground dark:hover:bg-card"
+      >
+        <span>
+          {showMore ? "Hide extra details" : "More details"}
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
+            {showMore ? "" : "Company, qualification, follow-up, owner and status (optional)"}
+          </span>
+        </span>
+        <ChevronDown className={cn("h-4 w-4 text-gray-400 transition-transform", showMore && "rotate-180")} />
+      </button>
+
+      {showMore ? (
+      <>
 
       <LeadFormSectionWrapper id={1}>
         <LeadCompanyForm
@@ -439,6 +462,8 @@ export default function CreateLead() {
           />
         )}
       </LeadFormSectionWrapper>
+      </>
+      ) : null}
     </LeadFormShell>
       <UnsavedChangesDialog
         open={guard.dialog.open}

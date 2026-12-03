@@ -167,7 +167,7 @@ export default function TemplatePreview({
       p:empty { display: none; }
       p:has(> br:only-child) { margin: 0; min-height: 0; }
       p:has(> br:only-child) br { display: none; }
-      a { color: #f97316; text-decoration: underline; }
+      a { color: #6454e9; text-decoration: underline; }
       ul, ol { padding-left: 20px; margin: 0 0 10px; }
       li { margin-bottom: 4px; }
       img { max-width: 100%; height: auto; }

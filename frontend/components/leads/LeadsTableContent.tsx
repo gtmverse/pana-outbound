@@ -54,6 +54,7 @@ import {
   LEAD_TABLE_NAME_STICKY_DIVIDER,
 } from "@/lib/leads-table-layout";
 import { cn } from "@/lib/utils";
+import { AgentAvatar } from "@/components/outbound/agents";
 import { hasLeadCrmPush, leadCrmPushTooltip, canPushLeadToCrm, crmPushBlockedReason } from "@/lib/leadCrm";
 
 function stickyRowCellClass(isSelected: boolean, edge: "left" | "right") {
@@ -245,7 +246,7 @@ export function LeadsTableContent({
 
   if (accessDenied) {
     return (
-      <div className="flex min-h-[min(420px,65vh)] w-full flex-col items-center justify-center rounded-lg border border-gray-200 bg-white px-4 py-12 text-center">
+      <div className="flex min-h-[min(420px,65vh)] w-full flex-col items-center justify-center rounded-2xl border border-gray-200/80 bg-white px-4 py-12 text-center dark:border-border dark:bg-card">
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-amber-200 bg-amber-50">
           <AlertCircle className="h-6 w-6 text-amber-600" aria-hidden />
         </div>
@@ -280,17 +281,15 @@ export function LeadsTableContent({
     return (
       <div className="space-y-4">
         {activeFiltersBar}
-        <div className="flex min-h-[min(420px,65vh)] w-full flex-col items-center justify-center px-4 py-12 text-center">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[#e5e7eb] bg-gray-50">
-            <Mail className="h-6 w-6 text-gray-400" aria-hidden />
-          </div>
-          <h3 className="text-base font-semibold text-gray-900">
-            {filteredEmpty ? "No matching leads" : "No leads yet"}
+        <div className="flex min-h-[min(420px,65vh)] w-full flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-white px-4 py-12 text-center dark:border-border dark:bg-card">
+          <AgentAvatar id="scout" size="lg" className="mb-4" />
+          <h3 className="text-base font-semibold text-gray-900 dark:text-foreground">
+            {filteredEmpty ? "No matching prospects" : "No prospects yet"}
           </h3>
-          <p className="mt-1 max-w-sm text-sm text-gray-500">
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
             {filteredEmpty
-              ? "Try adjusting search or filters to find leads."
-              : "Leads you add, import or scan show up here."}
+              ? "Try a different search or clear the filters."
+              : "Scout adds people here as it finds them for your segments. You can also add or import prospects."}
           </p>
           {filteredEmpty && (
             <Button
@@ -312,7 +311,7 @@ export function LeadsTableContent({
       <div className="space-y-4">
         {activeFiltersBar}
 
-        <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+        <div className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-border dark:bg-card">
           <div className="relative min-w-0 w-full">
             {loading && leads.length > 0 ? (
               <div
@@ -337,10 +336,10 @@ export function LeadsTableContent({
                   "pointer-events-none select-none opacity-50",
               )}
             >
-            <TableHeader className="bg-gray-50">
+            <TableHeader className="bg-white dark:bg-card [&_tr]:border-gray-100">
               <TableRow>
                 {permissions?.canDelete && (
-                  <TableHead className="sticky left-0 z-20 w-10 bg-gray-50 px-3">
+                  <TableHead className="sticky left-0 z-20 w-10 bg-white px-3 dark:bg-card">
                     <Checkbox
                       className={LEAD_TABLE_CHECKBOX_CLASS}
                       checked={
@@ -362,13 +361,13 @@ export function LeadsTableContent({
                       col.headClassName,
                       col.id === "name" &&
                         cn(
-                          "sticky z-20 min-w-[12rem] max-w-[18rem] bg-gray-50",
+                          "sticky z-20 min-w-[12rem] max-w-[18rem] bg-white dark:bg-card",
                           nameStickyLeftClass,
                           LEAD_TABLE_NAME_STICKY_DIVIDER,
                         ),
                       col.id === "status" &&
                         cn(
-                          "sticky z-20 bg-gray-50",
+                          "sticky z-20 bg-white dark:bg-card",
                           showRowActions ? statusStickyRightClass : "right-0",
                         ),
                     )}
@@ -433,7 +432,7 @@ export function LeadsTableContent({
                 {showRowActions && (
                   <TableHead
                     className={cn(
-                      "sticky right-0 z-30 bg-gray-50 px-2 text-right",
+                      "sticky right-0 z-30 bg-white px-2 text-right dark:bg-card",
                       actionsColWidthClass,
                     )}
                   >
@@ -454,7 +453,7 @@ export function LeadsTableContent({
                       "group cursor-pointer transition-colors",
                       isSelected
                         ? cn(LEAD_TABLE_SELECTED_ROW_BG, "hover:bg-[color-mix(in_srgb,hsl(var(--primary))_6%,white)] dark:hover:bg-[color-mix(in_srgb,hsl(var(--primary))_10%,hsl(var(--card)))]")
-                        : "hover:bg-gray-50",
+                        : "hover:bg-gray-50/70 dark:hover:bg-muted/30",
                     )}
                   >
                     {permissions?.canDelete && (
@@ -676,11 +675,11 @@ export function LeadsTableContent({
           </div>
 
           <TableListPagination
-            className="border-t border-gray-200 bg-white px-3 py-2.5"
+            className="border-t border-gray-100 bg-white px-3 py-2.5 dark:border-border dark:bg-card"
             rangeStart={(currentPage - 1) * pageSize + 1}
             rangeEnd={Math.min(currentPage * pageSize, totalCount)}
             totalCount={totalCount}
-            itemLabel="leads"
+            itemLabel="prospects"
             onPrevPage={onPrevPage}
             onNextPage={onNextPage}
             pageSize={pageSize}

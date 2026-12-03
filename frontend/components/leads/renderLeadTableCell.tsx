@@ -1,3 +1,4 @@
+import { AgentAvatar } from "@/components/outbound/agents";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Mail, Phone, ChevronDown, Check, Loader2, Linkedin } from "lucide-react";
@@ -968,6 +969,18 @@ export function renderLeadTableCell(
         />
       );
     case "source":
+      if (String(lead.source || "").toLowerCase() === "autopilot") {
+        return (
+          <TableCell key={col.id} className="whitespace-nowrap">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 py-0.5 pl-0.5 pr-2 text-xs font-medium text-sky-700 dark:bg-sky-950/30 dark:text-sky-300"
+              title="Found by Scout, the research agent"
+            >
+              <AgentAvatar id="scout" size="xs" /> Scout
+            </span>
+          </TableCell>
+        );
+      }
       return (
         <LeadSourceTableCell
           key={col.id}

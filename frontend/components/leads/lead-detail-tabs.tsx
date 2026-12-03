@@ -2,21 +2,15 @@ import type { IconType } from "react-icons";
 import { IoIosCheckboxOutline } from "react-icons/io";
 import { FiActivity } from "react-icons/fi";
 import {
-  HiOutlineFolder,
+  HiOutlineEnvelope,
   HiOutlineSquares2X2,
   HiOutlineVideoCamera,
 } from "react-icons/hi2";
 import useSWR from "swr";
 import apiClient from "@/lib/apiClient";
-import {
-  RECORD_DETAIL_TAB_BAR,
-  RECORD_DETAIL_TAB_DIVIDER,
-  recordDetailTabButtonClass,
-  recordDetailTabCountClass,
-  recordDetailTabIconClass,
-} from "@/lib/record-detail-ui";
+import { outbound } from "@/lib/outbound";
 
-export type LeadDetailTabId = "overview" | "tasks" | "demo" | "assets" | "activity";
+export type LeadDetailTabId = "overview" | "emails" | "tasks" | "demo" | "activity";
 
 interface TabConfig {
   id: LeadDetailTabId;
@@ -27,10 +21,10 @@ interface TabConfig {
 
 const TABS: TabConfig[] = [
   { id: "overview", label: "Overview", icon: HiOutlineSquares2X2 },
-  { id: "tasks", label: "Tasks", icon: IoIosCheckboxOutline, showCount: true },
-  { id: "demo", label: "Demo", icon: HiOutlineVideoCamera, showCount: true },
-  { id: "assets", label: "Assets", icon: HiOutlineFolder, showCount: true },
+  { id: "emails", label: "Emails", icon: HiOutlineEnvelope, showCount: true },
   { id: "activity", label: "Activity", icon: FiActivity, showCount: true },
+  { id: "demo", label: "Meetings", icon: HiOutlineVideoCamera, showCount: true },
+  { id: "tasks", label: "Tasks", icon: IoIosCheckboxOutline, showCount: true },
 ];
 
 interface LeadDetailTabsProps {
@@ -77,58 +71,47 @@ export default function LeadDetailTabs({
       }),
   );
 
-  const { data: assetsData } = useSWR(
-    workspaceId && leadId ? `lead-tab-assets-${workspaceId}-${leadId}` : null,
-    () =>
-      apiClient.get(`/v1/${workspaceId}/attachments/`, {
-        params: { module: "lead", module_id: leadId },
-      }),
+  // Same key as the Emails tab, so opening it reuses this request.
+  const { data: emailsData } = useSWR(
+    workspaceId && leadId ? ["prospect-emails", workspaceId, leadId] : null,
+    () => outbound.getProspectEmails(workspaceId, leadId),
+    { shouldRetryOnError: false },
   );
 
   const counts: Record<string, number> = {
     tasks: countItems(tasksData),
     activity: countItems(activityData),
     demo: countItems(demosData),
-    assets: countItems(assetsData),
+    emails: emailsData?.messages?.length ?? 0,
   };
 
   return (
-    <div className={RECORD_DETAIL_TAB_BAR}>
-      <div className="flex min-h-10 items-end gap-2">
-      {TABS.filter((tab) => !(individualPlan && tab.id === "tasks"))
-        .map((tab) =>
-          individualPlan && tab.id === "demo" ? { ...tab, label: "Meetings" } : tab,
-        )
-        .map((tab, index) => {
+    <div className="flex flex-wrap items-center gap-1.5" role="tablist">
+      {TABS.filter((tab) => !(individualPlan && tab.id === "tasks")).map((tab) => {
         const Icon = tab.icon;
         const isActive = activeTab === tab.id;
         const count = tab.showCount ? counts[tab.id] ?? 0 : null;
-
         return (
-          <div key={tab.id} className="flex items-end">
-            {index === 1 ? (
-              <div className={RECORD_DETAIL_TAB_DIVIDER} aria-hidden />
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => onChange(tab.id)}
+            className={
+              isActive
+                ? "inline-flex items-center gap-1.5 rounded-full bg-gray-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-white dark:text-gray-900"
+                : "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-white hover:text-gray-950 hover:shadow-sm dark:text-muted-foreground dark:hover:bg-card"
+            }
+          >
+            <Icon className="h-3.5 w-3.5" aria-hidden />
+            <span>{tab.label}</span>
+            {count !== null && count > 0 ? (
+              <span className={isActive ? "tabular-nums opacity-70" : "tabular-nums text-gray-400"}>{count}</span>
             ) : null}
-            <button
-              type="button"
-              onClick={() => onChange(tab.id)}
-              className={recordDetailTabButtonClass(isActive)}
-            >
-              <Icon
-                className={recordDetailTabIconClass(isActive)}
-                aria-hidden
-              />
-              <span>{tab.label}</span>
-              {count !== null ? (
-                <span className={recordDetailTabCountClass(isActive)}>
-                  {count}
-                </span>
-              ) : null}
-            </button>
-          </div>
+          </button>
         );
       })}
-      </div>
     </div>
   );
 }

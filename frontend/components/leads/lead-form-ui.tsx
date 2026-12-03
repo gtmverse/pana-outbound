@@ -60,7 +60,7 @@ export function leadFormInputClass(hasError = false) {
 }
 
 export const LEAD_FORM_LABEL_CLASS =
-  "mb-1.5 block text-xs font-medium text-gray-600";
+  "mb-1 block text-xs font-medium text-gray-600";
 
 export function leadFormSelectButtonClass(disabled = false) {
   return cn(
@@ -83,24 +83,27 @@ export function LeadFormSection({
   return (
     <div
       className={cn(
-        "rounded-lg border border-[#e5e7eb] bg-white p-5",
+        "rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-border dark:bg-card",
         className,
       )}
     >
-      <div className="mb-4 border-b border-gray-100 pb-3">
-        <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+      <div className="mb-4">
+        <h2 className="text-sm font-semibold text-gray-950 dark:text-foreground">{title}</h2>
         {description ? (
-          <p className="mt-0.5 text-xs text-gray-500">{description}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      <div className="space-y-4">{children}</div>
+      {/* Two columns on wider screens; nested grids, text areas and sub-headings span both. */}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3.5 sm:grid-cols-2 sm:[&>*:has(textarea)]:col-span-2 sm:[&>.grid]:col-span-2 sm:[&>p]:col-span-2">
+        {children}
+      </div>
     </div>
   );
 }
 
 export function LeadFormSubheading({ children }: { children: ReactNode }) {
   return (
-    <p className="border-t border-gray-100 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-500">
+    <p className="border-t border-gray-100 pt-3.5 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">
       {children}
     </p>
   );
@@ -111,7 +114,11 @@ export function scrollToLeadFormSection(id: number) {
   const scrollContainer = document.getElementById("scroll-container");
   if (element && scrollContainer) {
     scrollContainer.scrollTo({
-      top: element.offsetTop - 80,
+      top:
+        element.getBoundingClientRect().top -
+        scrollContainer.getBoundingClientRect().top +
+        scrollContainer.scrollTop -
+        24,
       behavior: "smooth",
     });
   }
@@ -228,6 +235,7 @@ export function LeadFormShell({
         className={cn(
           pageInset,
           "flex shrink-0 gap-1 overflow-x-auto py-2 md:hidden",
+          steps.length <= 1 && "hidden",
         )}
       >
         {steps.map((step) => {
@@ -252,37 +260,34 @@ export function LeadFormShell({
         })}
       </nav>
 
-      <div className={cn("flex min-h-0 flex-1 bg-gray-50/40", pageInset)}>
-        <aside className="hidden w-48 shrink-0 py-6 pr-8 md:block lg:w-52">
-          <nav className="space-y-0.5">
-            {steps.map((step) => {
-              const Icon = step.icon as IconType;
-              const isActive = currentStep === step.id;
-              return (
-                <button
-                  key={step.id}
-                  type="button"
-                  onClick={() => scrollToLeadFormSection(step.id)}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors",
-                    isActive
-                      ? "bg-gray-100 font-medium text-gray-900"
-                      : "text-gray-500 hover:bg-gray-50 hover:text-gray-800",
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                  <span className="leading-snug">{step.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
+      <div id="scroll-container" className={cn("min-h-0 flex-1 overflow-y-auto bg-[#fbfbfc] dark:bg-background", pageInset)}>
+        <div className={cn("mx-auto flex w-full gap-8 py-6", steps.length > 1 ? "max-w-5xl" : "max-w-3xl")}>
+          <aside className={cn("hidden w-44 shrink-0", steps.length > 1 && "md:block")}>
+            <nav className="sticky top-6 space-y-0.5">
+              {steps.map((step) => {
+                const Icon = step.icon as IconType;
+                const isActive = currentStep === step.id;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => scrollToLeadFormSection(step.id)}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors",
+                      isActive
+                        ? "bg-white font-medium text-gray-950 shadow-sm ring-1 ring-black/[0.06] dark:bg-card dark:text-foreground"
+                        : "text-gray-500 hover:bg-black/[0.04] hover:text-gray-800",
+                    )}
+                  >
+                    <Icon className={cn("h-4 w-4 shrink-0", isActive && "text-primary")} aria-hidden />
+                    <span className="leading-snug">{step.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
 
-        <div
-          id="scroll-container"
-          className="min-h-0 flex-1 overflow-y-auto py-4 sm:py-6"
-        >
-          <form id="lead-form" className="mx-auto max-w-2xl space-y-6">
+          <form id="lead-form" className="min-w-0 max-w-3xl flex-1 space-y-4 pb-16">
             {children}
           </form>
         </div>
@@ -299,7 +304,7 @@ export function LeadFormSectionWrapper({
   children: ReactNode;
 }) {
   return (
-    <section id={`section-${id}`} className="scroll-mt-20 space-y-4">
+    <section id={`section-${id}`} className="scroll-mt-6 space-y-4">
       {children}
     </section>
   );

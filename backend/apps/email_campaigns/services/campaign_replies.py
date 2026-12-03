@@ -117,6 +117,51 @@ def _latest_email_reply_qs():
     )
 
 
+def _triage_payload(t) -> dict[str, Any] | None:
+    if t is None:
+        return None
+    return {
+        'id': str(t.id),
+        'intent': t.intent,
+        'confidence': t.confidence,
+        'summary': t.summary,
+        'action': t.action,
+        'draft': t.draft,
+        'sent_body': t.sent_body,
+        'error': t.error,
+    }
+
+
+def _latest_triage_by_enrollment(enrollment_ids) -> dict:
+    """Reply-agent decision on the newest reply of each enrollment."""
+    from apps.outbound.models import ReplyTriage
+
+    if not enrollment_ids:
+        return {}
+    rows = ReplyTriage.objects.filter(
+        reply__sequence_enrollment_id__in=list(enrollment_ids),
+    ).order_by(
+        F('reply__received_at').desc(nulls_last=True),
+        '-created_at',
+    ).values_list('reply__sequence_enrollment_id', 'id')
+    first_ids: dict = {}
+    for enr_id, triage_id in rows:
+        first_ids.setdefault(enr_id, triage_id)
+    by_id = ReplyTriage.objects.in_bulk(list(first_ids.values()))
+    return {enr_id: by_id.get(tid) for enr_id, tid in first_ids.items()}
+
+
+def _triage_by_reply(reply_ids) -> dict:
+    from apps.outbound.models import ReplyTriage
+
+    if not reply_ids:
+        return {}
+    return {
+        str(t.reply_id): t
+        for t in ReplyTriage.objects.filter(reply_id__in=list(reply_ids))
+    }
+
+
 @dataclass
 class _ThreadRow:
     thread_id: str
@@ -195,7 +240,9 @@ def _list_email_threads(workspace_id, *, search: str) -> list[_ThreadRow]:
         )
 
     out: list[_ThreadRow] = []
-    for enr in qs:
+    enrollments = list(qs)
+    triages = _latest_triage_by_enrollment([e.id for e in enrollments])
+    for enr in enrollments:
         last_in = enr.last_inbound_at
         tid = make_thread_id(CHANNEL_EMAIL, enr.id)
         snippet = _preview_snippet(
@@ -218,6 +265,7 @@ def _list_email_threads(workspace_id, *, search: str) -> list[_ThreadRow]:
                 enr.inbox_handled_at.isoformat() if enr.inbox_handled_at else None
             ),
             'needs_attention': _needs_attention(enr.inbox_handled_at, last_in),
+            'triage': _triage_payload(triages.get(enr.id)),
         }
         out.append(_ThreadRow(tid, CHANNEL_EMAIL, last_in, payload))
     return out
@@ -427,6 +475,18 @@ def _get_email_thread(workspace_id, enrollment_id: UUID) -> dict[str, Any]:
 
     messages.sort(key=lambda m: m.get('timestamp') or '')
 
+    triage_map = _triage_by_reply(
+        [m['id'] for m in messages if m.get('direction') == 'inbound']
+    )
+    latest_triage = None
+    for m in messages:
+        if m.get('direction') != 'inbound':
+            continue
+        t = triage_map.get(m.get('id'))
+        m['triage'] = _triage_payload(t)
+        if t is not None:
+            latest_triage = t
+
     subject = ''
     for m in reversed(messages):
         if m.get('direction') == 'inbound' and m.get('subject'):
@@ -447,6 +507,7 @@ def _get_email_thread(workspace_id, enrollment_id: UUID) -> dict[str, Any]:
             enr.inbox_handled_at.isoformat() if enr.inbox_handled_at else None
         ),
         'needs_attention': _needs_attention(enr.inbox_handled_at, last_inbound_at),
+        'triage': _triage_payload(latest_triage),
         'messages': messages,
     }
 

@@ -71,11 +71,18 @@ def auto_create_campaign(
     budget: dict | None = None,
     name: str = "",
     user=None,
+    auto_created: bool = False,
+    allow_no_mailbox: bool = False,
 ) -> AutopilotCampaign:
+    """Write the sequence and create the campaign (status DRAFT).
+
+    allow_no_mailbox: the autostart flow builds campaigns before a mailbox is
+    connected; they draft sample prospects and start sending once one is.
+    """
     mailboxes = list(
         MailboxConnection.objects.filter(workspace=workspace, id__in=mailbox_ids or [])
     )
-    if not mailboxes:
+    if not mailboxes and not allow_no_mailbox:
         raise CampaignBuildError("Connect and select at least one mailbox to send from.")
 
     profile = CompanyProfile.objects.filter(workspace=workspace).first()
@@ -108,9 +115,10 @@ def auto_create_campaign(
             timezone="UTC",
             created_by=user,
         )
-        sync_primary_sender_fields(
-            sequence, [{"mailbox_id": str(m.id), "weight": 1} for m in mailboxes]
-        )
+        if mailboxes:
+            sync_primary_sender_fields(
+                sequence, [{"mailbox_id": str(m.id), "weight": 1} for m in mailboxes]
+            )
         for order, step in enumerate(draft.steps, start=1):
             SequenceStep.objects.create(
                 sequence=sequence,
@@ -129,7 +137,21 @@ def auto_create_campaign(
             max_daily_credits=_budget_value(budget, "max_daily_credits"),
             max_leads_per_day=_budget_value(budget, "max_leads_per_day"),
             end_date=_budget_value(budget, "end_date"),
+            auto_created=auto_created,
             created_by=user,
         )
-        campaign.mailboxes.set(mailboxes)
+        if mailboxes:
+            campaign.mailboxes.set(mailboxes)
     return campaign
+
+
+def attach_mailboxes(campaign: AutopilotCampaign, mailboxes: list) -> None:
+    """Add mailboxes to a campaign and its sequence's sender pool."""
+    if not mailboxes:
+        return
+    campaign.mailboxes.add(*mailboxes)
+    if campaign.email_sequence:
+        sync_primary_sender_fields(
+            campaign.email_sequence,
+            [{"mailbox_id": str(m.id), "weight": 1} for m in campaign.mailboxes.all()],
+        )

@@ -463,7 +463,7 @@ export default function OnboardingFlow() {
       if (onboardingData?.is_completed || payOnly) {
         onboardingService.resetData();
         router.replace(
-          workspacePath(String(wsId), "/business-card"),
+          workspacePath(String(wsId), "/home"),
         );
         return;
       }
@@ -529,7 +529,7 @@ export default function OnboardingFlow() {
           meAfter?.active_workspace?.id ||
           wsId;
         router.push(
-          workspacePath(String(workspace), "/business-card"),
+          workspacePath(String(workspace), "/home"),
         );
       } catch (error: any) {
         if (cancelled) return;
@@ -577,11 +577,8 @@ export default function OnboardingFlow() {
       throw new Error("Workspace not found after onboarding");
     }
 
-    const dest =
-      planSegment === "individual"
-        ? workspacePath(workspace, "/business-card")
-        : workspacePath(workspace, "/discover");
-    router.push(dest);
+    // The agent home opens on "enter your website" for a new workspace.
+    router.push(workspacePath(workspace, "/home"));
   };
 
   const submitCompleteOnboarding = async (opts?: {

@@ -15,7 +15,7 @@ const HEADER_BUTTON_CLASS =
 export const DEMO_BOOKING_TABLE_COLUMNS: DemoBookingTableColumnDef[] = [
   {
     id: "lead",
-    label: "Lead",
+    label: "Prospect",
     alwaysVisible: true,
     defaultVisible: true,
     sortField: "lead_name",
@@ -34,7 +34,7 @@ export const DEMO_BOOKING_TABLE_COLUMNS: DemoBookingTableColumnDef[] = [
   },
   {
     id: "demo_time",
-    label: "Demo Time",
+    label: "When",
     defaultVisible: true,
     sortField: "start_time",
     headClassName: "min-w-[10rem] whitespace-nowrap",
@@ -43,7 +43,7 @@ export const DEMO_BOOKING_TABLE_COLUMNS: DemoBookingTableColumnDef[] = [
   },
   {
     id: "sales_rep",
-    label: "Sales Rep",
+    label: "Owner",
     defaultVisible: true,
     sortField: "sales_rep",
     headClassName: "min-w-[16rem] whitespace-nowrap",

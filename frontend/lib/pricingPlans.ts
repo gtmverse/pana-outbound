@@ -262,7 +262,7 @@ export const PRICING_PLANS: PricingPlan[] = [
           "Registrations, activities, landing pages & forms",
           "Lead capture · badge & card scan",
           "CRM integrations · email outreach",
-          "Event ROI & performance dashboard",
+          "Pipeline & performance dashboard",
         ],
       },
     ],
@@ -271,7 +271,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     id: "business",
     segment: "team",
     name: "Business",
-    description: "For growing event teams.",
+    description: "For growing sales teams.",
     monthlyPriceUsd: 699,
     monthlyPriceInr: null,
     yearlyPriceUsd: 559,
@@ -355,7 +355,7 @@ export const PRICING_PLANS: PricingPlan[] = [
       {
         title: "Custom",
         items: [
-          "Unlimited users, events, contacts & AI",
+          "Unlimited users, contacts & AI",
           "SSO · audit logs · white-glove onboarding",
           "Dedicated CSM · Enterprise SLA",
         ],

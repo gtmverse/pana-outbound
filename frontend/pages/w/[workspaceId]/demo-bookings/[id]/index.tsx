@@ -2,7 +2,8 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import MainLayout from "@/components/main-layout";
-import { ArrowRight, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, Pencil, Trash2, Video } from "lucide-react";
+import { AgentAvatar } from "@/components/outbound/agents";
 import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
 import { DeleteDialog } from "@/components/ui/delete-dialog";
@@ -32,7 +33,6 @@ import {
   RECORD_DETAIL_BG,
   navigateToRecordList,
   recordDetailBgClass,
-  recordDetailTabContentClass,
 } from "@/lib/record-detail-ui";
 import { cn } from "@/lib/utils";
 import { getPlanSegmentFromMe } from "@/lib/authConfig";
@@ -75,7 +75,7 @@ export default function DemoBookingDetailPage() {
       const data = await getDemoBooking(bookingId, workspaceId);
       setBooking(data);
     } catch {
-      toast.error("Failed to load demo booking");
+      toast.error("Failed to load the meeting");
       setBooking(null);
     } finally {
       setLoading(false);
@@ -93,18 +93,15 @@ export default function DemoBookingDetailPage() {
 
   useEffect(() => {
     if (loading || !booking) {
-      setTitle(loading ? "Loading…" : "Demo booking");
+      setTitle(loading ? "Loading…" : "Meeting");
       setSubtitle(null);
       setActions(null);
       return;
     }
 
-    setTitle(booking.lead_name || booking.lead_email || "Demo booking");
-    setSubtitle(
-      <span className="text-sm font-medium uppercase tracking-wider text-gray-500">
-        {demoBookingDetailTabLabel(activeTab)}
-      </span>,
-    );
+    // The page itself shows the name; keep the top bar short.
+    setTitle("Meetings");
+    setSubtitle(null);
 
     setActions(
       <div className="flex flex-wrap items-center gap-1.5">
@@ -116,7 +113,7 @@ export default function DemoBookingDetailPage() {
             onClick={handleConvertToLead}
           >
             <ArrowRight className={DEMO_BOOKING_HEADER_ICON} />
-            Convert to lead
+            Add to prospects
           </Button>
         )}
         {canEditDemo && (
@@ -136,7 +133,7 @@ export default function DemoBookingDetailPage() {
             variant="outline"
             className={DEMO_BOOKING_HEADER_BTN_ICON}
             onClick={() => setDeleteOpen(true)}
-            aria-label="Delete demo booking"
+            aria-label="Delete meeting"
           >
             <Trash2 className={DEMO_BOOKING_HEADER_ICON} />
           </Button>
@@ -177,7 +174,7 @@ export default function DemoBookingDetailPage() {
   async function confirmDelete() {
     if (!booking?.id || !workspaceId) return;
     const res = await deleteDemoBooking(booking.id, workspaceId);
-    toast.success("Demo booking deleted");
+    toast.success("Meeting deleted");
     toastExternalSyncWarnings(toast, res);
     navigateToRecordList(router);
   }
@@ -209,12 +206,12 @@ export default function DemoBookingDetailPage() {
         )}
         style={{ backgroundColor: RECORD_DETAIL_BG }}
       >
-        <p className="text-sm text-gray-500">Demo booking not found.</p>
+        <p className="text-sm text-gray-500">Meeting not found.</p>
         <Button
           variant="outline"
           onClick={() => navigateToRecordList(router)}
         >
-          Back to bookings
+          Back to meetings
         </Button>
       </div>
     );
@@ -226,12 +223,74 @@ export default function DemoBookingDetailPage() {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         onConfirm={confirmDelete}
-        title="Delete this demo booking?"
+        title="Delete this meeting?"
         description={`"${booking.lead_name || booking.event_name || "This booking"}" will be permanently removed.`}
-        confirmText="Delete booking"
+        confirmText="Delete meeting"
       />
 
-      <div className="flex h-full min-h-0 flex-col bg-white">
+      <div className="min-h-full bg-[#fbfbfc] pb-10 dark:bg-background">
+        <div className="mx-auto w-full max-w-7xl px-4 pt-6 sm:px-8">
+          <button
+            type="button"
+            onClick={() => navigateToRecordList(router)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-gray-900 dark:hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Meetings
+          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-4 rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-border dark:bg-card">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-lg font-semibold text-white shadow-sm">
+              {(booking.lead_name || booking.lead_email || "?").trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">
+                {booking.lead_name || booking.lead_email || "Meeting"}
+              </h1>
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                {[booking.company, booking.lead_name ? booking.lead_email : null].filter(Boolean).join(" · ") || "Prospect"}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {booking.start_time ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  {new Date(booking.start_time).toLocaleString(undefined, {
+                    weekday: "short",
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </span>
+              ) : null}
+              {booking.status ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium capitalize text-gray-700 dark:bg-muted dark:text-foreground">
+                  <span
+                    className={cn(
+                      "h-1.5 w-1.5 rounded-full",
+                      /cancel|no.?show/i.test(String(booking.status)) ? "bg-red-500" : /complete|done|held/i.test(String(booking.status)) ? "bg-sky-500" : "bg-emerald-500",
+                    )}
+                  />
+                  {String(booking.status).replace(/_/g, " ")}
+                </span>
+              ) : null}
+              {booking.meeting_link ? (
+                <a
+                  href={booking.meeting_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gray-900 px-3 py-1 text-xs font-medium text-white hover:bg-gray-700 dark:bg-white dark:text-gray-900"
+                >
+                  <Video className="h-3.5 w-3.5" /> Join
+                </a>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-2.5 py-1 text-xs font-medium text-pink-700 dark:bg-pink-950/30 dark:text-pink-300">
+                <AgentAvatar id="echo" size="xs" /> Echo keeps this in sync
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="mx-auto mt-4 w-full max-w-7xl px-4 sm:px-8">
+        <div className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-border dark:bg-card">
         <DemoBookingDetailTabs
           activeTab={activeTab}
           workspaceId={workspaceId}
@@ -241,11 +300,10 @@ export default function DemoBookingDetailPage() {
 
         <div
           className={cn(
-            "flex min-h-0 min-w-0 flex-1 flex-col",
+            "flex min-w-0 flex-col",
             recordDetailBgClass,
-            activeTab === "overview" && "lg:flex-row",
+            activeTab === "overview" && "lg:flex-row lg:items-start",
           )}
-          style={{ backgroundColor: RECORD_DETAIL_BG }}
         >
           {activeTab === "overview" ? (
             <DemoBookingRecordSidebar
@@ -257,8 +315,8 @@ export default function DemoBookingDetailPage() {
             />
           ) : null}
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className={recordDetailTabContentClass(activeTab)}>
+          <div className="min-w-0 flex-1">
+            <div className={cn("py-6", activeTab === "overview" ? "px-6 lg:px-8" : "px-4")}>
               {activeTab === "overview" && (
                 <DemoBookingDetailOverview
                   booking={booking}
@@ -276,6 +334,8 @@ export default function DemoBookingDetailPage() {
               )}
             </div>
           </div>
+        </div>
+        </div>
         </div>
       </div>
 

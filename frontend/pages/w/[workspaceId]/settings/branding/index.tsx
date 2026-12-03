@@ -24,6 +24,7 @@ const ACCENT_PRESETS = [
   { id: "blue", label: "Blue", hex: "#2563eb" },
   { id: "green", label: "Green", hex: "#22c55e" },
   { id: "rose", label: "Rose", hex: "#f43f5e" },
+  { id: "indigo", label: "Indigo", hex: "#6454e9" },
   { id: "orange", label: "Orange", hex: "#f97316" },
 ];
 
@@ -46,7 +47,7 @@ export default function BrandingSettingsPage() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [formLogo, setFormLogo] = useState("");
   const [formLogoUrl, setFormLogoUrl] = useState("");
-  const [accentHex, setAccentHex] = useState("#f97316");
+  const [accentHex, setAccentHex] = useState("#6454e9");
 
   const { data: userData } = useSWR("user-profile", () => apiClient.getMe());
   const workspaceId = userData?.active_workspace?.id;
@@ -62,7 +63,7 @@ export default function BrandingSettingsPage() {
       setFormLogo(workspaceData.logo || "");
       setFormLogoUrl(workspaceData.logo_url || "");
       setAccentHex(
-        normalizeHex(workspaceData.accent_color) || "#f97316",
+        normalizeHex(workspaceData.accent_color) || "#6454e9",
       );
       setPreviewUrl("");
       setSelectedFile(null);

@@ -31,7 +31,16 @@ export default function MainLayout({ children }: MainLayoutProps) {
     router.pathname === `/w/[workspaceId]${suffix}` ||
     asPath.endsWith(suffix);
   const isIndividualCardEditor = isEditorPath("/email-signature/editor");
-  const isRecordDetailPage = isRecordDetailPath(router.pathname);
+  // Redesigned detail pages scroll as a whole page; older record pages keep
+  // their fixed-height layout with inner scroll areas.
+  const PAGE_SCROLL_DETAILS = new Set([
+    "/w/[workspaceId]/leads/[id]",
+    "/w/[workspaceId]/demo-bookings/[id]",
+    "/w/[workspaceId]/autopilot/[id]",
+    "/w/[workspaceId]/accounts/[id]",
+  ]);
+  const isRecordDetailPage =
+    isRecordDetailPath(router.pathname) && !PAGE_SCROLL_DETAILS.has(router.pathname);
 
   // Update page title based on current route
   useEffect(() => {
@@ -49,14 +58,17 @@ export default function MainLayout({ children }: MainLayoutProps) {
 
     // Map specific paths to readable names
     const routeNames = {
-      "/w/[workspaceId]/home": "Home",
+      "/w/[workspaceId]/home": "Your team",
+      "/w/[workspaceId]/replies": "Replies",
+      "/w/[workspaceId]/for-you": "For you",
+      "/w/[workspaceId]/insights": "Insights",
       "/w/[workspaceId]/profile": "Profile",
       "/w/[workspaceId]/leads": "Prospects",
       "/w/[workspaceId]/leads/reports": "Prospects",
       "/w/[workspaceId]/accounts": "Accounts",
       "/w/[workspaceId]/accounts/[id]": "Accounts",
-      "/w/[workspaceId]/autopilot": "Autopilot",
-      "/w/[workspaceId]/autopilot/[id]": "Autopilot",
+      "/w/[workspaceId]/autopilot": "Segments",
+      "/w/[workspaceId]/autopilot/[id]": "Segments",
       "/w/[workspaceId]/demo-bookings": "Meetings",
       "/w/[workspaceId]/demo-bookings/reports": "Meetings",
       "/w/[workspaceId]/demo-bookings/overview": "Meetings",
@@ -128,7 +140,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
 
               <main
                 className={cn(
-                  "min-h-0 flex-1 bg-background text-foreground",
+                  "min-h-0 flex-1 bg-[#fbfbfc] text-foreground dark:bg-background",
                   isFullPageForm ||
                     isCampaignInboxPage ||
                     isRecordDetailPage ||

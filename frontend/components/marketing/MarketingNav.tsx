@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BRAND_NAME } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
 
 export function MarketingNav() {
@@ -7,7 +8,7 @@ export function MarketingNav() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2.5">
           <img src="/images/pana-space-icon.svg" alt="" className="h-8 w-8" />
-          <span className="text-sm font-semibold tracking-tight text-white">Pana Space</span>
+          <span className="text-sm font-semibold tracking-tight text-white">{BRAND_NAME}</span>
         </Link>
         <nav className="hidden items-center gap-8 text-sm text-zinc-400 md:flex">
           <a href="#features" className="transition-colors hover:text-white">
@@ -15,9 +16,6 @@ export function MarketingNav() {
           </a>
           <a href="#how-it-works" className="transition-colors hover:text-white">
             How it works
-          </a>
-          <a href="#testimonials" className="transition-colors hover:text-white">
-            Testimonials
           </a>
         </nav>
         <div className="flex items-center gap-3">
