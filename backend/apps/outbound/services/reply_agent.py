@@ -220,6 +220,23 @@ def triage_reply(reply_id, *, force: bool = False) -> ReplyTriage | None:
         return triage
     triage.refresh_from_db()
 
+    from apps.outbound.services import agent_runs
+
+    who = (reply.from_name or reply.from_email or "a prospect").strip()
+    with agent_runs.track(reply.workspace_id, "echo", "Reading replies", detail=f"Reading a reply from {who}", total=1) as run:
+        _triage(reply, triage)
+        triage.refresh_from_db()
+        verdicts = {
+            "auto_replied": f"Answered {who}",
+            "draft_ready": f"Drafted a reply to {who} for your approval",
+            "sent": f"Answered {who}",
+            "failed": f"Couldn't handle the reply from {who}",
+        }
+        run.finish(verdicts.get(triage.action) or f"Sorted the reply from {who}" + (f" ({triage.intent})" if triage.intent else ""))
+    return triage
+
+
+def _triage(reply, triage):
     ctx = load_context(reply)
     if ctx.campaign_lead and triage.campaign_lead_id != ctx.campaign_lead.id:
         triage.campaign_lead = ctx.campaign_lead

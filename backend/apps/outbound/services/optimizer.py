@@ -128,13 +128,35 @@ def rebalance_workspace(workspace_id) -> dict:
     )
     if not campaigns:
         return {}
+    from apps.outbound.services import agent_runs
+
+    with agent_runs.track(
+        workspace_id, "atlas", "Reviewing segment performance",
+        detail=f"Comparing {len(campaigns)} live segment{'s' if len(campaigns) != 1 else ''}",
+        total=len(campaigns),
+    ) as run:
+        result = _rebalance(campaigns, run)
+        counts = {}
+        for label in result.values():
+            counts[label] = counts.get(label, 0) + 1
+        run.finish(
+            f"Reviewed {len(campaigns)} segment{'s' if len(campaigns) != 1 else ''}"
+            + "".join(f", {n} {label}" for label, n in sorted(counts.items()))
+        )
+    return result
+
+
+def _rebalance(campaigns: list, run) -> dict:
+    from apps.outbound.services.autopilot import pause
+
     stats = {c.id: segment_stats(c) for c in campaigns}
     rates = [s.positive_rate for s in stats.values() if s.sent >= LEARNING_MIN_SENT]
     med = median(rates) if rates else 0.0
 
     labels = {c.id: classify(stats[c.id], med) for c in campaigns}
     result = {}
-    for campaign in campaigns:
+    for i, campaign in enumerate(campaigns):
+        run.step(f'Checking "{campaign.name}"', done=i)
         st, label = stats[campaign.id], labels[campaign.id]
         others_ok = any(
             labels[o.id] != Performance.UNDERPERFORMING and o.id != campaign.id

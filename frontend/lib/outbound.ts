@@ -345,6 +345,44 @@ export type ActivityItem = {
 
 export type ActivityPage = { results: ActivityItem[]; next: string | null };
 
+export type LiveAgentStatus = "running" | "idle" | "waiting" | "blocked";
+
+export type LiveAgent = {
+  id: "atlas" | "scout" | "quill" | "relay" | "echo";
+  status: LiveAgentStatus;
+  current: {
+    label: string;
+    detail: string;
+    started_at: string;
+    progress: { done: number; total: number | null } | null;
+  } | null;
+  last_run: { label: string; result: string; finished_at: string; status: "done" | "failed" } | null;
+  queue: { key: string; label: string; count: number }[];
+  next_run_at: string | null;
+  note: string;
+  capacity: { used: number; limit: number } | null;
+  recent: { id: string; at: string; text: string; kind: string }[];
+};
+
+export type LiveHandoff = {
+  id: string;
+  from: LiveAgent["id"] | "you";
+  to: LiveAgent["id"] | "you";
+  at: string;
+  text: string;
+};
+
+export type AgentsLive = {
+  now: string;
+  paused: boolean;
+  scheduler: { interval_seconds: number; last_tick_at: string | null; next_tick_at: string | null };
+  summary: { working: number; waiting_on_you: number };
+  agents: LiveAgent[];
+  handoffs: LiveHandoff[];
+  /** Only on pause/resume: segments that couldn't be resumed, and why. */
+  problems?: string[];
+};
+
 export type ProspectEmail = {
   id: string;
   direction: "out" | "in";
@@ -614,6 +652,11 @@ export const outbound = {
   /** Outreach analytics for the last 7, 30 or 90 days. */
   getInsights: (ws: string, days: 7 | 30 | 90 = 30): Promise<Insights> =>
     apiClient.get(`${base(ws)}/insights/`, { params: { days } }),
+  /** What every agent is doing right now (poll every few seconds). */
+  getAgentsLive: (ws: string): Promise<AgentsLive> => apiClient.get(`${base(ws)}/agents/live/`),
+  /** Pause or resume the whole team (all live segments). */
+  setTeamPaused: (ws: string, paused: boolean): Promise<AgentsLive> =>
+    apiClient.post(`${base(ws)}/agents/pause/`, { paused }),
   /** Natural-language instruction to the agent ("target schools in Pune", "pause UK"). */
   agentCommand: (ws: string, text: string): Promise<AgentCommandResult> =>
     apiClient.post(`${base(ws)}/agent/command/`, { text }),

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import {
   CalendarClock,
+  Radio,
   Inbox,
   ChartNoAxesColumn,
   ChevronRight,
@@ -261,7 +262,15 @@ export default function LayoutSidebar() {
   const workspaceName = userData?.active_workspace?.name || "";
 
   const status = agentStatus(overview);
-  const workingCount = agentStates(overview, { drafts: approveCount }).filter((a) => a.status === "working").length;
+  // Same key as the Live page and home cards, so they share one request.
+  const { data: live } = useSWR(
+    workspaceId ? ["outbound-agents-live", workspaceId] : null,
+    () => outbound.getAgentsLive(workspaceId),
+    { refreshInterval: 5000, shouldRetryOnError: false },
+  );
+  const workingCount = live
+    ? live.summary.working
+    : agentStates(overview, { drafts: approveCount }).filter((a) => a.status === "working").length;
   const statusTone = TONE[status.tone] || TONE.idle;
   const agentPath = w("/home");
   const agentActive = isActive(agentPath);
@@ -271,6 +280,13 @@ export default function LayoutSidebar() {
       id: "results",
       label: "Results",
       items: [
+        {
+          id: "live",
+          label: "Live",
+          icon: Radio,
+          path: w("/live"),
+          live: workingCount > 0,
+        },
         {
           id: "for-you",
           label: "For you",
@@ -453,6 +469,15 @@ export default function LayoutSidebar() {
                               {!collapsed && item.badge ? (
                                 <span title={item.badgeTitle} className="ml-auto">
                                   <CountBadge value={item.badge} tone={item.badgeTone || "primary"} />
+                                </span>
+                              ) : null}
+                              {!collapsed && item.live ? (
+                                <span className="ml-auto flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                                  <span className="relative flex h-1.5 w-1.5">
+                                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                  </span>
+                                  {workingCount}
                                 </span>
                               ) : null}
                               {!collapsed && !item.badge && item.warn ? (

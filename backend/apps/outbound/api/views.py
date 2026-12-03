@@ -485,6 +485,30 @@ class ProspectEmailsView(OutboundView, APIView):
         return Response(result, status=status.HTTP_201_CREATED)
 
 
+class AgentsLiveView(OutboundView, APIView):
+    """GET .../agents/live/: what each agent is doing right now."""
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services import agents_live
+
+        return Response(agents_live.build(workspace_id))
+
+
+class AgentsPauseView(OutboundView, APIView):
+    """POST .../agents/pause/ {"paused": bool}: pause or resume the whole team."""
+
+    def post(self, request, workspace_id):
+        from apps.outbound.services import agents_live
+
+        paused = request.data.get("paused")
+        if not isinstance(paused, bool):
+            return _error('Send {"paused": true} or {"paused": false}.')
+        problems = agents_live.set_team_paused(workspace_id, paused)
+        payload = agents_live.build(workspace_id)
+        payload["problems"] = problems
+        return Response(payload)
+
+
 # ----------------------------------------------------------------- accounts
 
 

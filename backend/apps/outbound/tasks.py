@@ -11,8 +11,11 @@ logger = logging.getLogger(__name__)
 
 @shared_task(name="apps.outbound.tasks.run_active_autopilot_campaigns")
 def run_active_autopilot_campaigns() -> dict:
+    from apps.outbound.services import agent_runs
     from apps.outbound.services.autopilot import run_active_campaigns
 
+    agent_runs.record_tick()
+    agent_runs.expire_stale()
     return run_active_campaigns()
 
 

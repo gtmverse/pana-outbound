@@ -84,6 +84,41 @@ def _set_step(job: AutostartJob, key: str, status: str, detail: str | None = Non
                 step["detail"] = detail[:300]
     job.steps = steps
     job.save(update_fields=["steps"])
+    _mirror_step(job, key, status, detail)
+
+
+STEP_AGENT = {"learn": "atlas", "segments": "atlas", "prospects": "scout", "emails": "quill", "send": "relay"}
+
+
+def _mirror_step(job: AutostartJob, key: str, status: str, detail: str | None) -> None:
+    """Show the setup step on the live agents view as that agent's work."""
+    from apps.outbound.models import AgentRun
+    from apps.outbound.services import agent_runs
+
+    agent = STEP_AGENT.get(key)
+    if not agent:
+        return
+    label = dict(STEPS).get(key, key)
+    try:
+        open_run = (
+            AgentRun.objects.filter(
+                workspace_id=job.workspace_id, agent=agent, label=label, status=AgentRun.Status.RUNNING
+            )
+            .order_by("-started_at")
+            .first()
+        )
+        if status == "running":
+            if open_run is None:
+                agent_runs.start(job.workspace_id, agent, label, detail=detail or "")
+            return
+        if open_run is not None:
+            agent_runs.close(
+                open_run,
+                status="failed" if status == "failed" else "done",
+                result=(detail or ("Waiting on you" if status == "blocked" else "Done")),
+            )
+    except Exception:
+        logger.exception("Could not mirror autostart step %s", key)
 
 
 def _step_status(job: AutostartJob, key: str) -> str:
