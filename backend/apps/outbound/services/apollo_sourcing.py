@@ -34,7 +34,12 @@ VALID_EMAIL_STATUSES = {"verified"}
 
 
 class ApolloUnavailable(Exception):
-    pass
+    """Apollo could not answer. `forbidden` means the key itself is not allowed (401/403)."""
+
+    def __init__(self, message: str = "", *, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+        self.forbidden = status in (401, 403)
 
 
 def search_filters(icp: ICP) -> dict:
@@ -51,9 +56,13 @@ def search_filters(icp: ICP) -> dict:
 
 
 def _search(icp: ICP, *, page: int, per_page: int) -> dict:
+    from apps.outbound.services import sandbox
+
+    if sandbox.apollo_enabled():
+        return sandbox.search_people(search_filters(icp), page=page, per_page=per_page)
     data, status = ApolloService.search_people(search_filters(icp), page=page, per_page=per_page)
     if data is None:
-        raise ApolloUnavailable(f"Apollo search failed (status {status}).")
+        raise ApolloUnavailable(f"Apollo search failed (status {status}).", status=status)
     return data
 
 
@@ -125,12 +134,16 @@ def unlock_person(apollo_id: str, *, workspace_id=None) -> dict | None:
     ).first()
     if cached:
         return cached.data
-    # 'lead_enrich' is a product-billed feature: the customer pays our flat
+    from apps.outbound.services import sandbox
+
+    if sandbox.apollo_enabled():
+        return sandbox.match_person(apollo_id)
+    # 'lead_enrich'' is a product-billed feature: the customer pays our flat
     # outbound rate, so the vendor-cost ledger row is skipped.
     with credits_scope(workspace_id=workspace_id, feature="lead_enrich"):
         person, status = ApolloService.match_person_params(id=apollo_id)
     if status in (401, 429) or status >= 500:
-        raise ApolloUnavailable(f"Apollo unlock failed (status {status}).")
+        raise ApolloUnavailable(f"Apollo unlock failed (status {status}).", status=status)
     if not person:
         return None
     ApolloPersonCache.objects.update_or_create(apollo_id=apollo_id, defaults={"data": person})

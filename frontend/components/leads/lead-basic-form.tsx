@@ -49,6 +49,8 @@ interface LeadBasicFormProps {
   errors?: Record<string, boolean>;
   /** Lifecycle lives on WorkspaceContact; edit form + overview can set it. */
   showLifecycle?: boolean;
+  /** Quick add: only who to reach. Display name, owner, status, source and extra socials are left to defaults. */
+  quick?: boolean;
   /** Called once with the event running today (by date, then the user's timezone), if any. */
 }
 
@@ -58,6 +60,7 @@ export function LeadBasicForm({
   workspaceId,
   errors = {},
   showLifecycle = false,
+  quick = false,
 }: LeadBasicFormProps) {
   const [displayNameAuto, setDisplayNameAuto] = useState(true);
   const [enriching, setEnriching] = useState(false);
@@ -288,8 +291,8 @@ export function LeadBasicForm({
         onApply={handleEnrichConflictsApply}
       />
       <LeadFormSection
-        title="Basic Information"
-        description="Contact details and assignment"
+        title={quick ? "Prospect" : "Basic Information"}
+        description={quick ? "Who you want the team to reach" : "Contact details and assignment"}
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -316,36 +319,38 @@ export function LeadBasicForm({
           </div>
         </div>
 
-        <div>
-          <label className={LEAD_FORM_LABEL_CLASS}>
-            Display Name <span className="text-red-500">*</span>
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={formData.display_name}
-              onChange={(e) => {
-                updateFormData({ display_name: e.target.value });
-                setDisplayNameAuto(false);
-              }}
-              placeholder="Display name"
-              className={leadFormInputClass(!!errors.display_name)}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const fullName = [formData.first_name, formData.last_name]
-                  .filter(Boolean)
-                  .join(" ");
-                updateFormData({ display_name: fullName });
-                setDisplayNameAuto(true);
-              }}
-              className="h-9 shrink-0 rounded-md border border-gray-200 px-3 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50"
-            >
-              Auto
-            </button>
+        {!quick ? (
+          <div>
+            <label className={LEAD_FORM_LABEL_CLASS}>
+              Display Name <span className="text-red-500">*</span>
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={formData.display_name}
+                onChange={(e) => {
+                  updateFormData({ display_name: e.target.value });
+                  setDisplayNameAuto(false);
+                }}
+                placeholder="Display name"
+                className={leadFormInputClass(!!errors.display_name)}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const fullName = [formData.first_name, formData.last_name]
+                    .filter(Boolean)
+                    .join(" ");
+                  updateFormData({ display_name: fullName });
+                  setDisplayNameAuto(true);
+                }}
+                className="h-9 shrink-0 rounded-md border border-gray-200 px-3 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50"
+              >
+                Auto
+              </button>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         <div>
           <label className={LEAD_FORM_LABEL_CLASS}>Email</label>
@@ -427,126 +432,130 @@ export function LeadBasicForm({
           />
         </div>
 
-        <div>
-          <label className={LEAD_FORM_LABEL_CLASS}>Assign to Sales Rep</label>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                disabled={loadingTeamMembers}
-                className={cn(
-                  leadFormSelectButtonClass(loadingTeamMembers),
-                  "gap-2",
-                )}
-              >
-                {(() => {
-                  const selectedMember = formData.assigned_to_id
-                    ? teamMembers.find(
-                        (m) => m.user === formData.assigned_to_id,
-                      )
-                    : null;
-                  const selectedLabel = loadingTeamMembers
-                    ? "Loading team members..."
-                    : selectedMember
-                      ? selectedMember.user_name ||
-                        selectedMember.user_email ||
-                        "Unassigned"
-                      : "Unassigned";
-                  return (
-                    <>
-                      <UserAvatar
-                        name={selectedMember?.user_name || "Unassigned"}
-                        email={selectedMember?.user_email}
-                        toneSeed={
-                          selectedMember?.user_email ||
-                          selectedMember?.user_name
-                        }
-                        src={selectedMember?.user_avatar_url}
-                        size="sm"
-                        className={cn(
-                          "h-6 w-6 shrink-0",
-                          !selectedMember && "opacity-60",
-                        )}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-left text-sm">
-                        {selectedLabel}
-                      </span>
-                    </>
-                  );
-                })()}
-                <HiOutlineChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
-              <DropdownMenuRadioGroup
-                value={formData.assigned_to_id || ""}
-                onValueChange={(value) =>
-                  updateFormData({ assigned_to_id: value })
-                }
-              >
-                <DropdownMenuRadioItem value="" className="gap-2">
-                  <UserAvatar
-                    name="Unassigned"
-                    size="xs"
-                    className="shrink-0 opacity-60"
-                  />
-                  <span className="text-gray-500">Unassigned</span>
-                </DropdownMenuRadioItem>
-                {teamMembers.map((member) => (
-                  <DropdownMenuRadioItem
-                    key={member.user}
-                    value={member.user}
-                    className="gap-2"
-                  >
-                    <UserAvatar
-                      name={member.user_name || member.user_email}
-                      email={member.user_email}
-                      toneSeed={member.user_email || member.user_name}
-                      src={member.user_avatar_url}
-                      size="xs"
-                      className="shrink-0"
-                    />
-                    <span className="min-w-0 truncate">
-                      {member.user_name} ({member.user_email})
-                    </span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-
-        <div>
-          <label className={LEAD_FORM_LABEL_CLASS}>Status</label>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className={leadFormSelectButtonClass()}>
-                <span
-                  className={currentStatusPill.className}
-                  style={currentStatusPill.style}
+        {!quick ? (
+          <div>
+            <label className={LEAD_FORM_LABEL_CLASS}>Assign to Sales Rep</label>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  disabled={loadingTeamMembers}
+                  className={cn(
+                    leadFormSelectButtonClass(loadingTeamMembers),
+                    "gap-2",
+                  )}
                 >
-                  {statusLabel(formData.status, statusMap)}
-                </span>
-                <HiOutlineChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="w-[var(--radix-dropdown-menu-trigger-width)]"
-            >
-              <DropdownMenuRadioGroup
-                value={formData.status || statusOptions[0]?.value || "new"}
-                onValueChange={(value) => updateFormData({ status: value })}
-              >
-                {statusOptions.map((option) => (
-                  <DropdownMenuRadioItem key={option.value} value={option.value}>
-                    {option.label}
+                  {(() => {
+                    const selectedMember = formData.assigned_to_id
+                      ? teamMembers.find(
+                          (m) => m.user === formData.assigned_to_id,
+                        )
+                      : null;
+                    const selectedLabel = loadingTeamMembers
+                      ? "Loading team members..."
+                      : selectedMember
+                        ? selectedMember.user_name ||
+                          selectedMember.user_email ||
+                          "Unassigned"
+                        : "Unassigned";
+                    return (
+                      <>
+                        <UserAvatar
+                          name={selectedMember?.user_name || "Unassigned"}
+                          email={selectedMember?.user_email}
+                          toneSeed={
+                            selectedMember?.user_email ||
+                            selectedMember?.user_name
+                          }
+                          src={selectedMember?.user_avatar_url}
+                          size="sm"
+                          className={cn(
+                            "h-6 w-6 shrink-0",
+                            !selectedMember && "opacity-60",
+                          )}
+                        />
+                        <span className="min-w-0 flex-1 truncate text-left text-sm">
+                          {selectedLabel}
+                        </span>
+                      </>
+                    );
+                  })()}
+                  <HiOutlineChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
+                <DropdownMenuRadioGroup
+                  value={formData.assigned_to_id || ""}
+                  onValueChange={(value) =>
+                    updateFormData({ assigned_to_id: value })
+                  }
+                >
+                  <DropdownMenuRadioItem value="" className="gap-2">
+                    <UserAvatar
+                      name="Unassigned"
+                      size="xs"
+                      className="shrink-0 opacity-60"
+                    />
+                    <span className="text-gray-500">Unassigned</span>
                   </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+                  {teamMembers.map((member) => (
+                    <DropdownMenuRadioItem
+                      key={member.user}
+                      value={member.user}
+                      className="gap-2"
+                    >
+                      <UserAvatar
+                        name={member.user_name || member.user_email}
+                        email={member.user_email}
+                        toneSeed={member.user_email || member.user_name}
+                        src={member.user_avatar_url}
+                        size="xs"
+                        className="shrink-0"
+                      />
+                      <span className="min-w-0 truncate">
+                        {member.user_name} ({member.user_email})
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
+
+        {!quick ? (
+          <div>
+            <label className={LEAD_FORM_LABEL_CLASS}>Status</label>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className={leadFormSelectButtonClass()}>
+                  <span
+                    className={currentStatusPill.className}
+                    style={currentStatusPill.style}
+                  >
+                    {statusLabel(formData.status, statusMap)}
+                  </span>
+                  <HiOutlineChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="w-[var(--radix-dropdown-menu-trigger-width)]"
+              >
+                <DropdownMenuRadioGroup
+                  value={formData.status || statusOptions[0]?.value || "new"}
+                  onValueChange={(value) => updateFormData({ status: value })}
+                >
+                  {statusOptions.map((option) => (
+                    <DropdownMenuRadioItem key={option.value} value={option.value}>
+                      {option.label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
 
         {showLifecycle ? (
           <div>
@@ -584,37 +593,52 @@ export function LeadBasicForm({
           </div>
         ) : null}
 
-        <div>
-          <label className={LEAD_FORM_LABEL_CLASS}>Source</label>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className={leadFormSelectButtonClass()}>
-                <span className="truncate text-sm">
-                  {currentSourceLabel}
-                </span>
-                <HiOutlineChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="max-h-64 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
-            >
-              <DropdownMenuRadioGroup
-                value={currentSource}
-                onValueChange={(value) => updateFormData({ source: value })}
+        {!quick ? (
+          <div>
+            <label className={LEAD_FORM_LABEL_CLASS}>Source</label>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className={leadFormSelectButtonClass()}>
+                  <span className="truncate text-sm">
+                    {currentSourceLabel}
+                  </span>
+                  <HiOutlineChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="max-h-64 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
               >
-                {leadSources.map((option) => (
-                  <DropdownMenuRadioItem key={option.value} value={option.value}>
-                    {option.label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+                <DropdownMenuRadioGroup
+                  value={currentSource}
+                  onValueChange={(value) => updateFormData({ source: value })}
+                >
+                  {leadSources.map((option) => (
+                    <DropdownMenuRadioItem key={option.value} value={option.value}>
+                      {option.label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
 
+        {quick ? (
+          <div>
+            <label className={LEAD_FORM_LABEL_CLASS}>LinkedIn URL</label>
+            <input
+              type="url"
+              value={formData.linkedin_url || ""}
+              onChange={(e) => updateFormData({ linkedin_url: e.target.value })}
+              placeholder="https://linkedin.com/in/username"
+              className={leadFormInputClass()}
+            />
+          </div>
+        ) : null}
       </LeadFormSection>
 
+      {!quick ? (
       <LeadFormSection
         title="Social Profiles"
         description="Links to social accounts"
@@ -662,6 +686,7 @@ export function LeadBasicForm({
           />
         </div>
       </LeadFormSection>
+      ) : null}
     </>
   );
 }

@@ -1,0 +1,438 @@
+/**
+ * Prospect → Emails tab: the full thread between the team and one prospect.
+ * Sequence emails (written by Quill, sent by Relay), their replies, Echo's
+ * answers, and the next scheduled step.
+ */
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import useSWR from "swr";
+import toast from "react-hot-toast";
+import { CalendarClock, ChevronDown, Eye, Loader2, Mail, MailWarning, MessageSquare, PenSquare, Reply, Send } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { workspacePath } from "@/lib/workspacePath";
+import { errorMessage, outbound, type ProspectEmail, type ProspectEmails as ProspectEmailsData } from "@/lib/outbound";
+import { IntentBadge } from "@/components/outbound/agent";
+import { AGENTS, AgentAvatar } from "@/components/outbound/agents";
+
+function htmlToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>\s*<p[^>]*>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#39;|&rsquo;/g, "’")
+    .replace(/&quot;/g, '"')
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function when(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
+function relative(iso: string): string {
+  const diff = new Date(iso).getTime() - Date.now();
+  const abs = Math.abs(diff) / 1000;
+  const unit = abs < 3600 ? [Math.round(abs / 60), "minute"] : abs < 86400 ? [Math.round(abs / 3600), "hour"] : [Math.round(abs / 86400), "day"];
+  const [n, u] = unit as [number, string];
+  const label = `${n} ${u}${n === 1 ? "" : "s"}`;
+  return diff >= 0 ? `in ${label}` : `${label} ago`;
+}
+
+function initials(email: string): string {
+  const name = email.split("@")[0] || "?";
+  return name
+    .split(/[._-]/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
+}
+
+function StatusPill({ m }: { m: ProspectEmail }) {
+  if (m.bounced) return <Pill tone="bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300" icon={MailWarning} label="Bounced" />;
+  if (m.status === "failed") return <Pill tone="bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300" icon={MailWarning} label="Failed" />;
+  if (m.status === "queued") return <Pill tone="bg-gray-100 text-gray-600 dark:bg-muted" icon={Mail} label="Queued" />;
+  if (m.opened_at) return <Pill tone="bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-300" icon={Eye} label="Opened" />;
+  return <Pill tone="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300" icon={Mail} label="Sent" />;
+}
+
+function Pill({ tone, icon: Icon, label }: { tone: string; icon: typeof Mail; label: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium", tone)}>
+      <Icon className="h-3 w-3" />
+      {label}
+    </span>
+  );
+}
+
+function MessageCard({
+  m,
+  defaultOpen,
+  prospectName,
+  onReply,
+}: {
+  m: ProspectEmail;
+  defaultOpen: boolean;
+  prospectName: string;
+  onReply?: () => void;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const body = m.body_html ? htmlToText(m.body_html) : m.body_text;
+  const incoming = m.direction === "in";
+  const preview = body.replace(/\s+/g, " ").slice(0, 160);
+
+  return (
+    <li className={cn("relative flex gap-3", incoming && "sm:pl-10")}>
+      {/* Who */}
+      {incoming ? (
+        <span className="z-10 mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-900 text-xs font-semibold text-white ring-4 ring-[#fbfbfc] dark:bg-white dark:text-gray-900 dark:ring-background">
+          {initials(m.from)}
+        </span>
+      ) : m.kind === "manual" ? (
+        <span className="z-10 mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white ring-4 ring-[#fbfbfc] dark:ring-background">
+          {(m.author || "You").slice(0, 1).toUpperCase()}
+        </span>
+      ) : (
+        <AgentAvatar id={m.kind === "agent_reply" ? "echo" : "quill"} size="md" className="z-10 mt-1 rounded-full ring-4 ring-[#fbfbfc] dark:ring-background" />
+      )}
+
+      <div
+        className={cn(
+          "min-w-0 flex-1 overflow-hidden rounded-2xl border bg-white shadow-sm dark:bg-card",
+          incoming ? "border-gray-900/10 dark:border-white/15" : "border-gray-200/80 dark:border-border",
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-50/60 dark:hover:bg-muted/30"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              {incoming ? (
+                <>
+                  <span className="font-semibold text-gray-950 dark:text-foreground">{prospectName} replied</span>
+                  {m.intent ? <IntentBadge intent={m.intent} /> : null}
+                </>
+              ) : m.kind === "manual" ? (
+                <>
+                  <span className="font-semibold text-gray-950 dark:text-foreground">{m.author || "You"} wrote</span>
+                  {m.new_thread ? (
+                    <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">New email</span>
+                  ) : null}
+                </>
+              ) : m.kind === "agent_reply" ? (
+                <>
+                  <span className={cn("font-semibold", AGENTS.echo.text)}>Echo answered</span>
+                  <span className="text-gray-400">· sent by Relay</span>
+                </>
+              ) : (
+                <>
+                  {m.step ? (
+                    <span className="rounded-md bg-gray-900 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-gray-900">
+                      Step {m.step}
+                    </span>
+                  ) : null}
+                  <span className={cn("font-semibold", AGENTS.quill.text)}>Written by Quill</span>
+                  <span className="text-gray-400">· sent by Relay</span>
+                </>
+              )}
+              <span className="ml-auto flex items-center gap-2 text-gray-400">
+                {!incoming ? <StatusPill m={m} /> : null}
+                {when(m.at)}
+              </span>
+            </div>
+            {m.subject ? (
+              <p className="mt-1 truncate text-sm font-semibold text-gray-950 dark:text-foreground">{m.subject}</p>
+            ) : null}
+            {!open ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{preview}</p> : null}
+          </div>
+          <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-gray-400 transition-transform", open && "rotate-180")} />
+        </button>
+
+        {open ? (
+          <div className="border-t border-gray-100 px-4 pb-4 pt-3 dark:border-border">
+            <p className="mb-3 text-[11px] text-gray-400">
+              {incoming ? `From ${m.from}` : `From ${m.from || "your mailbox"} to ${m.to}`}
+            </p>
+            <div className="whitespace-pre-line text-sm leading-relaxed text-gray-800 dark:text-foreground">{body || "(empty)"}</div>
+            {incoming && m.summary ? (
+              <div className="mt-3 flex items-start gap-2 rounded-xl bg-pink-50/60 px-3 py-2 text-xs text-gray-700 dark:bg-pink-950/20 dark:text-foreground">
+                <AgentAvatar id="echo" size="xs" className="mt-0.5" />
+                <span>
+                  <span className={cn("font-semibold", AGENTS.echo.text)}>Echo&apos;s read: </span>
+                  {m.summary}
+                </span>
+              </div>
+            ) : null}
+            {m.error ? <p className="mt-3 text-xs text-red-600">{m.error}</p> : null}
+            {incoming && onReply ? (
+              <Button size="sm" variant="outline" className="mt-3 gap-1.5" onClick={onReply}>
+                <Reply className="h-3.5 w-3.5" /> Reply
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+type ComposeMode = "reply" | "new";
+
+function Composer({
+  workspaceId,
+  leadId,
+  prospectName,
+  canReply,
+  mode,
+  setMode,
+  focusKey,
+  onSent,
+}: {
+  workspaceId: string;
+  leadId: string;
+  prospectName: string;
+  canReply: boolean;
+  mode: ComposeMode;
+  setMode: (m: ComposeMode) => void;
+  focusKey: number;
+  onSent: (data: ProspectEmailsData) => void;
+}) {
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!focusKey) return;
+    boxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => bodyRef.current?.focus(), 250);
+  }, [focusKey]);
+
+  const effectiveMode = canReply ? mode : "new";
+  const ready = body.trim() && (effectiveMode === "reply" || subject.trim());
+
+  const send = async () => {
+    if (!ready || sending) return;
+    setSending(true);
+    try {
+      const data = await outbound.sendProspectEmail(workspaceId, leadId, {
+        body,
+        subject: effectiveMode === "new" ? subject : undefined,
+        new_thread: effectiveMode === "new",
+      });
+      toast.success(`Email sent to ${prospectName}`);
+      setBody("");
+      setSubject("");
+      onSent(data);
+    } catch (err) {
+      toast.error(errorMessage(err, "The email wasn't sent. Try again."));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div
+      ref={boxRef}
+      className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm transition-shadow focus-within:border-primary/40 focus-within:ring-4 focus-within:ring-primary/10 dark:border-border dark:bg-card"
+    >
+      <div className="flex items-center gap-1 border-b border-gray-100 px-2 py-1.5 dark:border-border">
+        {([
+          { key: "reply", label: "Reply in thread", icon: Reply, disabled: !canReply },
+          { key: "new", label: "New email", icon: PenSquare, disabled: false },
+        ] as const).map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            disabled={t.disabled}
+            onClick={() => setMode(t.key)}
+            title={t.disabled ? "No conversation to reply to yet" : undefined}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+              effectiveMode === t.key
+                ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+                : "text-gray-600 hover:bg-gray-50 dark:text-muted-foreground dark:hover:bg-muted",
+            )}
+          >
+            <t.icon className="h-3.5 w-3.5" />
+            {t.label}
+          </button>
+        ))}
+        <span className="ml-auto pr-2 text-[11px] text-gray-400">To {prospectName}</span>
+      </div>
+      {effectiveMode === "new" ? (
+        <input
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
+          placeholder="Subject"
+          className="block w-full border-b border-gray-100 bg-transparent px-4 py-2.5 text-sm font-medium outline-none placeholder:font-normal placeholder:text-gray-400 dark:border-border"
+        />
+      ) : null}
+      <textarea
+        ref={bodyRef}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+        rows={5}
+        placeholder={effectiveMode === "reply" ? `Write your reply to ${prospectName}…` : `Write a new email to ${prospectName}…`}
+        className="block w-full resize-y bg-transparent px-4 py-3 text-sm leading-relaxed outline-none placeholder:text-gray-400"
+      />
+      <div className="flex items-center justify-between gap-3 border-t border-gray-100 px-4 py-2.5 dark:border-border">
+        <p className="text-[11px] text-gray-400">
+          {effectiveMode === "reply" ? "Sends in the same thread from your mailbox" : "Starts a new conversation from your mailbox"} · ⌘↵ to send
+        </p>
+        <Button size="sm" className="gap-1.5" disabled={!ready || sending} onClick={() => void send()}>
+          {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+          Send
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function ProspectEmails({
+  workspaceId,
+  leadId,
+  prospectName,
+}: {
+  workspaceId: string;
+  leadId: string;
+  prospectName: string;
+}) {
+  const [mode, setMode] = useState<ComposeMode>("reply");
+  const [focusKey, setFocusKey] = useState(0);
+  const { data, error, isLoading, mutate } = useSWR(
+    ["prospect-emails", workspaceId, leadId],
+    () => outbound.getProspectEmails(workspaceId, leadId),
+    { refreshInterval: 30000, shouldRetryOnError: false },
+  );
+
+  if (isLoading && !data) {
+    return (
+      <div className="space-y-3" aria-hidden>
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="h-20 animate-pulse rounded-2xl bg-gray-100 dark:bg-muted" />
+        ))}
+      </div>
+    );
+  }
+  if (error || !data) {
+    return <p className="py-10 text-center text-sm text-muted-foreground">Couldn&apos;t load emails. Refresh and try again.</p>;
+  }
+
+  const { messages, upcoming, summary } = data;
+  const lastIndex = messages.length - 1;
+  const canReply = messages.some((m) => !m.new_thread && (m.kind === "sequence" || m.kind === "reply"));
+  const compose = (m: ComposeMode) => {
+    setMode(m);
+    setFocusKey((k) => k + 1);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex justify-end">
+        <Button size="sm" variant="outline" className="gap-1.5 bg-white dark:bg-card" onClick={() => compose("new")}>
+          <PenSquare className="h-3.5 w-3.5" /> New email
+        </Button>
+      </div>
+      {/* Summary */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Emails sent", value: summary.sent, agent: "relay" as const },
+          { label: "Opened", value: summary.opened, agent: "relay" as const },
+          { label: "Replies", value: summary.replies, agent: "echo" as const },
+          { label: "Answered by Echo", value: summary.answered, agent: "echo" as const },
+        ].map((t) => (
+          <div key={t.label} className="rounded-2xl border border-gray-200/80 bg-white px-4 py-3 dark:border-border dark:bg-card">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">
+              <AgentAvatar id={t.agent} size="xs" />
+              {t.label}
+            </p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-gray-950 dark:text-foreground">{t.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Next scheduled step */}
+      {upcoming.map((u) => (
+        <div
+          key={`${u.step}-${u.at}`}
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 px-4 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/10"
+        >
+          <AgentAvatar id="relay" size="sm" working />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-medium text-gray-900 dark:text-foreground">
+              Relay sends step {u.step} {relative(u.at)}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              “{u.subject}”{u.segment ? ` · ${u.segment.name}` : ""}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+            <CalendarClock className="h-3.5 w-3.5" /> {when(u.at)}
+          </span>
+        </div>
+      ))}
+
+      {/* Thread */}
+      {messages.length === 0 ? (
+        <div className="flex flex-col items-center rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-border">
+          <AgentAvatar id="quill" size="lg" />
+          <p className="mt-3 text-sm font-medium text-gray-900 dark:text-foreground">No emails yet</p>
+          <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+            Once Quill writes to {prospectName} and Relay sends it, the whole conversation shows up here.
+          </p>
+        </div>
+      ) : (
+        <div>
+          {messages[0]?.segment ? (
+            <p className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <MessageSquare className="h-3.5 w-3.5" />
+              Conversation from{" "}
+              <Link href={workspacePath(workspaceId, `/autopilot/${messages[0].segment.id}`)} className="font-medium text-gray-700 hover:underline dark:text-foreground">
+                {messages[0].segment.name}
+              </Link>
+            </p>
+          ) : null}
+          <ol className="relative space-y-3 before:absolute before:bottom-4 before:left-[17px] before:top-4 before:w-px before:bg-gray-200 dark:before:bg-border">
+            {messages.map((m, i) => (
+              <MessageCard
+                key={m.id}
+                m={m}
+                prospectName={prospectName}
+                defaultOpen={i === lastIndex || (i === 0 && messages.length <= 3)}
+                onReply={m.direction === "in" ? () => compose("reply") : undefined}
+              />
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <Composer
+        workspaceId={workspaceId}
+        leadId={leadId}
+        prospectName={prospectName}
+        canReply={canReply}
+        mode={mode}
+        setMode={setMode}
+        focusKey={focusKey}
+        onSent={(fresh) => void mutate(fresh, false)}
+      />
+    </div>
+  );
+}

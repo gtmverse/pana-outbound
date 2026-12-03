@@ -221,7 +221,7 @@ export default function Login() {
 
       <AuthHeader
         title="Welcome back"
-        subtitle="Sign in to see what your events returned."
+        subtitle="Sign in to see what your agent found."
       />
 
       {googleAuthEnabled ? (

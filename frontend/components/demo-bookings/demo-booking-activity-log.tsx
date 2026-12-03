@@ -54,11 +54,11 @@ function groupActivitiesByPeriod(activities) {
 
 function getActivityLabel(action) {
   const map = {
-    demo_booking_created: "Demo scheduled",
-    demo_booking_updated: "Demo updated",
-    demo_booking_deleted: "Demo removed",
+    demo_booking_created: "Meeting scheduled",
+    demo_booking_updated: "Meeting updated",
+    demo_booking_deleted: "Meeting removed",
     demo_booking_converted: "Converted to lead",
-    demo_scheduled: "Demo scheduled",
+    demo_scheduled: "Meeting scheduled",
     lead_created: "Lead created",
     lead_updated: "Lead updated",
   };
@@ -263,7 +263,7 @@ export default function DemoBookingActivityLog({
       <div className="flex min-h-[min(420px,50vh)] flex-1 flex-col items-center justify-center px-4 py-16 text-center">
         <p className="text-sm font-medium text-gray-900">No activity yet</p>
         <p className="mt-1 text-sm text-gray-500">
-          Updates to this demo booking will appear here.
+          Updates to this meeting will appear here.
         </p>
       </div>
     );

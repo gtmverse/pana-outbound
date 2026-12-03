@@ -93,7 +93,7 @@ const SORT_FIELD_LABELS: Record<string, string> = {
   captured_at: "Captured",
   created_at: "Created",
   updated_at: "Updated",
-  start_time: "Demo time",
+  start_time: "Meeting time",
   lead_name: "Lead",
   event_name: "Event",
   start_date: "Start date",

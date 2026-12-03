@@ -403,7 +403,7 @@ export default function Signup() {
           role="status"
           aria-live="polite"
         >
-          <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[#ff5400] border-t-transparent" />
+          <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           Loading invite details…
         </div>
       ) : null}
@@ -462,12 +462,12 @@ export default function Signup() {
             ? inviteDetails.user_exists
               ? "Sign in instead, or create only if this isn’t your account."
               : "Create your account to join."
-            : "Create your event workspace."
+            : "Put your outbound on autopilot."
         }
         subtitle={
           inviteDetails
             ? `Sign up to join ${inviteDetails.workspace_name} and start collaborating.`
-            : "Plan events, track results, and grow your pipeline."
+            : "Enter your website and the agent finds, emails and follows up with your buyers."
         }
       />
 

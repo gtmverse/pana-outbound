@@ -1,253 +1,206 @@
-import { useMemo, type ReactElement } from "react";
-import Link from "next/link";
+/**
+ * Agent home. Three states, chosen automatically:
+ * 1. Nothing set up yet → "Enter your website" hero.
+ * 2. Autostart job running / waiting on the user / failed → live pipeline.
+ * 3. Agent running → dashboard (KPIs, segments, hot leads, activity).
+ */
+import { useEffect, useMemo, useState, type ReactElement } from "react";
+import Head from "next/head";
+import { useRouter } from "next/router";
 import useSWR from "swr";
-import { ArrowRight, Bot, Globe, Inbox, Mail, Plus, Target } from "lucide-react";
+import toast from "react-hot-toast";
 import MainLayout from "@/components/main-layout";
-import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
-import {
-  CampaignStatusBadge,
-  Panel,
-  StatTile,
-} from "@/components/outbound/outbound-ui";
+import { AgentProgress, AutostartHero } from "@/components/outbound/agent";
+import { AgentConsole } from "@/components/outbound/agent-console";
 import apiClient from "@/lib/apiClient";
+import { pageTitle } from "@/lib/brand";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
-import { workspacePath } from "@/lib/workspacePath";
-import { cn } from "@/lib/utils";
 import {
-  formatCredits,
   listResults,
   outbound,
+  type AutostartJob,
   type Campaign,
-  type Icp,
+  type Overview,
 } from "@/lib/outbound";
 
-function SetupItem({
-  done,
-  title,
-  description,
-  href,
-  cta,
-  icon: Icon,
-}: {
-  done: boolean;
-  title: string;
-  description: string;
-  href: string;
-  cta: string;
-  icon: typeof Globe;
-}) {
-  return (
-    <li className="flex items-start justify-between gap-3 py-3">
-      <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
-            done ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-500",
-          )}
-        >
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-        <div>
-          <p className={cn("text-sm font-medium", done ? "text-gray-500 line-through" : "text-gray-900 dark:text-foreground")}>
-            {title}
-          </p>
-          <p className="text-xs text-gray-500">{description}</p>
-        </div>
-      </div>
-      {done ? null : (
-        <Button asChild size="sm" variant="outline">
-          <Link href={href}>{cta}</Link>
-        </Button>
-      )}
-    </li>
-  );
+/** Used when the overview endpoint is unavailable: derive what we can from campaigns. */
+function overviewFromCampaigns(campaigns: Campaign[], credits: unknown, mailboxes: number): Overview {
+  const sum = (k: keyof Campaign["stats"]) =>
+    campaigns.reduce((acc, c) => acc + Number(c.stats?.[k] ?? 0), 0);
+  const balance = (credits as { balance?: number | string } | null)?.balance ?? 0;
+  return {
+    profile: null,
+    job: null,
+    credits: { available: balance, spent_7d: 0, spent_total: sum("credits_spent") },
+    counts: {
+      prospects: sum("sourced"),
+      emailed: sum("sent"),
+      replies: sum("replied"),
+      hot_leads: sum("positive"),
+      meetings: sum("meetings"),
+    },
+    cost_per_hot_lead: sum("positive") ? sum("credits_spent") / sum("positive") : null,
+    blocker: "",
+    mailboxes_connected: mailboxes,
+    segments: campaigns.map((c) => ({
+      campaign_id: c.id,
+      icp_id: c.icp,
+      name: c.name,
+      description: c.icp_name,
+      fit_score: c.fit_score ?? null,
+      status: c.status,
+      pause_reason: c.pause_reason ?? "",
+      performance: c.performance ?? "learning",
+      prospects: c.stats?.sourced ?? 0,
+      sent: c.stats?.sent ?? 0,
+      replies: c.stats?.replied ?? 0,
+      hot_leads: c.stats?.positive ?? 0,
+      reply_rate: c.stats?.sent ? (c.stats.replied ?? 0) / c.stats.sent : null,
+      credits_spent: c.stats?.credits_spent ?? 0,
+    })),
+    hot_leads: [],
+    activity: [],
+  };
 }
 
 function HomePage() {
-  const workspaceId = useWorkspaceId();
-  const w = (p: string) => workspacePath(workspaceId, p);
+  const workspaceId = useWorkspaceId() as string | undefined;
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
 
-  const { data: campaignsData, isLoading } = useSWR(
-    workspaceId ? ["outbound-campaigns", workspaceId] : null,
+  const {
+    data: job,
+    isLoading: jobLoading,
+    mutate: mutateJob,
+  } = useSWR<AutostartJob | null>(
+    workspaceId ? ["outbound-autostart", workspaceId] : null,
+    () => outbound.getAutostart(workspaceId as string),
+    {
+      shouldRetryOnError: false,
+      refreshInterval: (latest) => (latest?.status === "running" ? 2000 : latest?.status === "waiting" ? 10000 : 0),
+    },
+  );
+
+  const {
+    data: overview,
+    isLoading: overviewLoading,
+    mutate: mutateOverview,
+  } = useSWR<Overview | null>(
+    workspaceId ? ["outbound-overview", workspaceId] : null,
+    () => outbound.getOverview(workspaceId as string),
+    { shouldRetryOnError: false, refreshInterval: 30000 },
+  );
+
+  // Fallback data only when the overview endpoint isn't there.
+  const needFallback = !overviewLoading && overview === null;
+  const { data: campaignsData } = useSWR(
+    workspaceId && needFallback ? ["outbound-campaigns", workspaceId] : null,
     () => outbound.listCampaigns(workspaceId as string),
     { shouldRetryOnError: false },
   );
-  const { data: profile } = useSWR(
-    workspaceId ? ["outbound-company-profile", workspaceId] : null,
-    () => outbound.getCompanyProfile(workspaceId as string),
-    { shouldRetryOnError: false },
-  );
-  const { data: icpData } = useSWR(
-    workspaceId ? ["outbound-icps", workspaceId] : null,
-    () => outbound.listIcps(workspaceId as string),
-    { shouldRetryOnError: false },
-  );
-  const { data: mailboxes } = useSWR(
-    workspaceId ? ["outbound-mailboxes", workspaceId] : null,
-    () => outbound.listMailboxes(workspaceId as string),
-    { shouldRetryOnError: false },
-  );
   const { data: credits } = useSWR(
-    workspaceId ? ["workspace-credits", workspaceId] : null,
+    workspaceId && needFallback ? ["workspace-credits", workspaceId] : null,
     () => apiClient.getWorkspaceCreditBalance(workspaceId),
     { shouldRetryOnError: false },
   );
-
-  const campaigns = useMemo(() => listResults<Campaign>(campaignsData), [campaignsData]);
-  const icps = listResults<Icp>(icpData);
-  const totals = useMemo(
-    () =>
-      campaigns.reduce(
-        (acc, c) => ({
-          sourced: acc.sourced + (c.stats?.sourced ?? 0),
-          sent: acc.sent + (c.stats?.sent ?? 0),
-          replied: acc.replied + (c.stats?.replied ?? 0),
-          meetings: acc.meetings + (c.stats?.meetings ?? 0),
-        }),
-        { sourced: 0, sent: 0, replied: 0, meetings: 0 },
-      ),
-    [campaigns],
+  const { data: mailboxes } = useSWR(
+    workspaceId && needFallback ? ["outbound-mailboxes", workspaceId] : null,
+    () => outbound.listMailboxes(workspaceId as string),
+    { shouldRetryOnError: false },
   );
-  const active = campaigns.filter((c) => c.status === "active").length;
-  const hasMailbox = (mailboxes ?? []).some((m) => m.status === "connected");
-  const setupDone = {
-    profile: profile?.status === "ready",
-    icp: icps.length > 0,
-    mailbox: hasMailbox,
-    campaign: campaigns.length > 0,
-  };
-  const allSetUp = Object.values(setupDone).every(Boolean);
 
-  if (!workspaceId || isLoading) return <SectionLoader />;
+  const effectiveOverview = useMemo<Overview | null>(() => {
+    if (overview) return overview;
+    const campaigns = listResults<Campaign>(campaignsData);
+    if (!needFallback || campaigns.length === 0) return null;
+    return overviewFromCampaigns(
+      campaigns,
+      credits,
+      (mailboxes ?? []).filter((m) => m.status === "connected").length,
+    );
+  }, [overview, campaignsData, credits, mailboxes, needFallback]);
+
+  // Back from mailbox OAuth: confirm and let the agent pick up.
+  useEffect(() => {
+    const flag = router.query.mailbox;
+    if (!flag) return;
+    if (flag === "connected") {
+      toast.success("Mailbox connected. Your agent starts sending now.");
+      mutateJob();
+      mutateOverview();
+    } else if (flag === "error") {
+      toast.error("The mailbox wasn't connected. Try again.");
+    }
+    const { mailbox: _m, ...rest } = router.query;
+    router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+  }, [router, mutateJob, mutateOverview]);
+
+  // When the job finishes, refresh the dashboard numbers.
+  useEffect(() => {
+    if (job && job.status !== "running") mutateOverview();
+  }, [job?.status, mutateOverview]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!workspaceId || jobLoading || overviewLoading) {
+    return <SectionLoader />;
+  }
+
+  const refresh = () => {
+    mutateJob();
+    mutateOverview();
+  };
+
+  const hasSegments = (effectiveOverview?.segments?.length ?? 0) > 0;
+
+  let content: ReactElement;
+  if (editing) {
+    content = (
+      <AutostartHero
+        workspaceId={workspaceId}
+        initialWebsite={job?.website_url || effectiveOverview?.profile?.website_url || ""}
+        initialDescription={job?.description || ""}
+        restart
+        onStarted={(started) => {
+          setEditing(false);
+          mutateJob(started, { revalidate: true });
+        }}
+      />
+    );
+  } else if (job && (job.status === "running" || job.status === "failed" || (job.status === "waiting" && !hasSegments))) {
+    content = (
+      <AgentProgress workspaceId={workspaceId} job={job} onRetry={refresh} onEdit={() => setEditing(true)} />
+    );
+  } else if (job && job.status === "waiting" && job.blocker === "mailbox") {
+    // Campaigns exist but nothing can send yet: keep the user on the setup screen.
+    content = <AgentProgress workspaceId={workspaceId} job={job} onRetry={refresh} />;
+  } else if (effectiveOverview && (hasSegments || job)) {
+    content = (
+      <AgentConsole
+        workspaceId={workspaceId}
+        overview={effectiveOverview}
+        onChanged={refresh}
+        onEdit={() => setEditing(true)}
+      />
+    );
+  } else {
+    content = (
+      <AutostartHero
+        workspaceId={workspaceId}
+        initialWebsite={effectiveOverview?.profile?.website_url || ""}
+        onStarted={(started) => {
+          mutateJob(started, { revalidate: true });
+        }}
+      />
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900 dark:text-foreground">Outbound overview</h1>
-          <p className="text-sm text-gray-500">
-            {active
-              ? `${active} campaign${active === 1 ? "" : "s"} running on autopilot.`
-              : "No campaigns are running right now."}
-          </p>
-        </div>
-        <Button asChild className="gap-1.5">
-          <Link href={w("/autopilot/setup")}>
-            <Plus className="h-4 w-4" /> New campaign
-          </Link>
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <StatTile label="Prospects sourced" value={totals.sourced.toLocaleString()} />
-        <StatTile label="Emails sent" value={totals.sent.toLocaleString()} />
-        <StatTile
-          label="Replies"
-          value={totals.replied.toLocaleString()}
-          hint={totals.sent ? `${Math.round((totals.replied / totals.sent) * 1000) / 10}% reply rate` : undefined}
-        />
-        <StatTile label="Meetings" value={totals.meetings.toLocaleString()} />
-        <StatTile label="Credits left" value={formatCredits(credits?.balance)} />
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-3">
-        <Panel
-          title="Campaigns"
-          actions={
-            <Link className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline" href={w("/autopilot")}>
-              All campaigns <ArrowRight className="h-3 w-3" />
-            </Link>
-          }
-          className="lg:col-span-2"
-        >
-          {!campaigns.length ? (
-            <div className="flex flex-col items-center py-10 text-center">
-              <Bot className="h-8 w-8 text-primary" />
-              <p className="mt-3 text-sm font-medium text-gray-900 dark:text-foreground">Start your first autopilot campaign</p>
-              <p className="mt-1 max-w-sm text-xs text-gray-500">
-                Tell us your website and we&apos;ll suggest who to target, find them and email them for you.
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-gray-100 dark:divide-border">
-              {campaigns.slice(0, 6).map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <Link href={w(`/autopilot/${c.id}`)} className="truncate text-sm font-medium hover:underline">
-                      {c.name}
-                    </Link>
-                    <p className="text-xs text-gray-500">
-                      {c.stats?.sent ?? 0} sent · {c.stats?.replied ?? 0} replied · {c.stats?.meetings ?? 0} meetings
-                    </p>
-                  </div>
-                  <CampaignStatusBadge status={c.status} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        {allSetUp ? (
-          <Panel title="Shortcuts">
-            <ul className="space-y-2 text-sm">
-              <li>
-                <Link className="inline-flex items-center gap-2 hover:underline" href={w("/email-campaigns/inbox")}>
-                  <Inbox className="h-4 w-4 text-gray-400" /> Reply to prospects
-                </Link>
-              </li>
-              <li>
-                <Link className="inline-flex items-center gap-2 hover:underline" href={w("/settings/icp")}>
-                  <Target className="h-4 w-4 text-gray-400" /> Refine your ICPs
-                </Link>
-              </li>
-              <li>
-                <Link className="inline-flex items-center gap-2 hover:underline" href={w("/settings/integrations")}>
-                  <Mail className="h-4 w-4 text-gray-400" /> Manage mailboxes
-                </Link>
-              </li>
-            </ul>
-          </Panel>
-        ) : (
-          <Panel title="Get set up" description="Four steps to your first campaign.">
-            <ul className="divide-y divide-gray-100 dark:divide-border">
-              <SetupItem
-                done={setupDone.profile}
-                icon={Globe}
-                title="Analyse your website"
-                description="So emails describe what you sell"
-                href={w("/autopilot/setup")}
-                cta="Start"
-              />
-              <SetupItem
-                done={setupDone.icp}
-                icon={Target}
-                title="Define who to target"
-                description="Suggested from your site or your own"
-                href={w("/settings/icp")}
-                cta="Add ICP"
-              />
-              <SetupItem
-                done={setupDone.mailbox}
-                icon={Mail}
-                title="Connect a mailbox"
-                description="Gmail, Outlook or SMTP"
-                href={w("/settings/integrations")}
-                cta="Connect"
-              />
-              <SetupItem
-                done={setupDone.campaign}
-                icon={Bot}
-                title="Launch a campaign"
-                description="Set a budget or run until credits run out"
-                href={w("/autopilot/setup")}
-                cta="Launch"
-              />
-            </ul>
-          </Panel>
-        )}
-      </div>
-    </div>
+    <>
+      <Head>
+        <title>{pageTitle("Your team")}</title>
+      </Head>
+      {content}
+    </>
   );
 }
 

@@ -18,8 +18,9 @@ export function mailboxOAuthProviderId(mailbox: {
 export async function startMailboxOAuthConnect(
   workspaceId: string,
   providerId: string,
+  returnRel?: string,
 ): Promise<void> {
-  storeMailboxOAuthSession(providerId, workspaceId);
+  storeMailboxOAuthSession(providerId, workspaceId, returnRel);
   const redirectUri = mailboxOAuthRedirectUri();
   const { auth_url } = await apiClient.connectMailbox(workspaceId, {
     provider: providerId,

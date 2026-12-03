@@ -31,6 +31,8 @@ ACTION_COMPANY_ANALYZE = "outbound_company_analyze"
 ACTION_SEQUENCE_WRITE = "outbound_sequence_write"
 ACTION_PROSPECT_UNLOCK = "outbound_prospect_unlock"
 ACTION_AI_PERSONALIZE = "outbound_ai_personalize"
+ACTION_REPLY_AI = "outbound_reply_ai"
+ACTION_AGENT_COMMAND = "outbound_agent_command"
 
 
 class InsufficientCredits(Exception):

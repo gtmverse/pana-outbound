@@ -255,7 +255,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
         <div>
           <h2 className="text-base font-semibold text-gray-900">MCP</h2>
           <p className="mt-1 text-sm text-gray-500">
-            Connect Claude or ChatGPT to Pana Outbound to ask about your events, contacts and pipeline.{" "}
+            Connect Claude or ChatGPT to Pana Outbound to ask about your prospects, campaigns and pipeline.{" "}
             <a
               href="https://modelcontextprotocol.io"
               target="_blank"

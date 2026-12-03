@@ -26,6 +26,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { getAvatarToneFromSeed } from "@/lib/avatar-tone";
 import { refreshInboxUnread } from "@/lib/useInboxUnread";
+import { ReplyDecision } from "@/components/outbound/agent";
 
 function formatListTime(dt) {
   if (!dt) return "";
@@ -797,6 +798,29 @@ export function CampaignRepliesInbox({ workspaceId }) {
                 )}
               </div>
             </header>
+            {(() => {
+              // Reply agent decision, when the backend attaches one.
+              const t = thread?.triage || (thread?.intent ? thread : null);
+              if (!t || !(t.triage_id || t.id) || !workspaceId) return null;
+              return (
+                <ul className="border-b border-border/60 px-5">
+                  <ReplyDecision
+                    compact
+                    workspaceId={workspaceId}
+                    id={t.triage_id || t.id}
+                    name="Agent"
+                    intent={t.intent || ""}
+                    summary={t.summary || ""}
+                    action={t.action || "none"}
+                    draft={t.draft}
+                    sentBody={t.sent_body}
+                    onChanged={() => {
+                      mutateThread?.();
+                    }}
+                  />
+                </ul>
+              );
+            })()}
 
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
               <div className="mx-auto flex max-w-3xl flex-col gap-5">

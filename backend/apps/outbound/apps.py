@@ -6,3 +6,6 @@ class OutboundConfig(AppConfig):
     name = "apps.outbound"
     label = "outbound"
     verbose_name = "Outbound Autopilot"
+
+    def ready(self):
+        from apps.outbound import event_signals, reply_signals, signals  # noqa: F401

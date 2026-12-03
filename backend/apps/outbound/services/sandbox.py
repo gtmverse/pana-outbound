@@ -1,0 +1,378 @@
+"""Local sandbox: fake AI and fake Apollo so the whole flow runs without paid APIs.
+
+Enabled only when DEBUG is on and OUTBOUND_FAKE_AI / OUTBOUND_FAKE_APOLLO are set.
+Output is deterministic (seeded from the inputs) and realistic enough to click
+through every screen. Fake prospects get `.test` email domains, which can never
+be delivered on the real internet; pair this with the dev mail server.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import re
+from urllib.parse import urlparse
+
+from django.conf import settings
+
+
+def ai_enabled() -> bool:
+    return bool(settings.DEBUG and getattr(settings, "OUTBOUND_FAKE_AI", False))
+
+
+def apollo_enabled() -> bool:
+    return bool(settings.DEBUG and getattr(settings, "OUTBOUND_FAKE_APOLLO", False))
+
+
+def _rng(*parts) -> random.Random:
+    seed = hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+    return random.Random(int(seed[:16], 16))
+
+
+def _company_from_url(url: str) -> str:
+    host = (urlparse(url if "://" in url else f"https://{url}").hostname or "").removeprefix("www.")
+    base = host.split(".")[0] if host else "Your company"
+    return base.replace("-", " ").title()
+
+
+def _sentences(text: str, n: int) -> str:
+    parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text or "") if 30 <= len(s.strip()) <= 260]
+    return " ".join(parts[:n])
+
+
+# --------------------------------------------------------------------- AI
+
+SEGMENTS = [
+    ("Founders at seed-stage B2B startups", ["Founder", "Co-Founder", "CEO"], ["founder", "c_suite"],
+     ["11,20", "21,50"], ["saas", "b2b"], 92,
+     ["No time for prospecting", "Pipeline depends on the founder's network"],
+     "Get the first predictable pipeline without hiring an SDR."),
+    ("Heads of Sales at growth-stage SaaS", ["Head of Sales", "VP Sales"], ["vp", "head"],
+     ["51,100", "101,200"], ["saas"], 85,
+     ["Reps spend hours on research", "Outbound reply rates keep dropping"],
+     "Give reps researched, personal first emails at scale."),
+    ("Agency owners selling B2B services", ["Owner", "Managing Director"], ["owner", "partner"],
+     ["11,20", "21,50", "51,100"], ["marketing agency", "consulting"], 74,
+     ["Lumpy client pipeline", "Referrals dry up"],
+     "Keep a steady flow of new client conversations."),
+]
+
+
+def analyze_company(website_url: str, site_text: str, *, description: str = ""):
+    from apps.outbound.services import ai
+
+    name = _company_from_url(website_url) if website_url else "Your company"
+    summary = _sentences(site_text or description, 2) or f"{name} sells a product for B2B teams."
+    return ai.CompanyAnalysis(
+        company_name=name,
+        summary=summary,
+        offering=_sentences(site_text or description, 1) or summary,
+        value_props=["Saves the team hours every week", "Simple to set up", "Pays for itself quickly"],
+        proof_points=[f"[Sandbox] Placeholder proof point for {name}"],
+        target_customers=[s[0] for s in SEGMENTS],
+        competitors=["[Sandbox] Competitor A", "[Sandbox] Competitor B"],
+        tone="Friendly, direct, no hype",
+        icps=[_icp_draft(*s, exclude=urlparse(website_url).hostname if website_url else "") for s in SEGMENTS],
+    )
+
+
+def _icp_draft(name, titles, seniorities, sizes, tags, fit, pains, angle, *, exclude=""):
+    from apps.outbound.services import ai
+
+    return ai.ICPDraft(
+        name=name,
+        description=f"{', '.join(titles)} at companies with {' / '.join(s.replace(',', '–') for s in sizes)} employees.",
+        filters=ai.ApolloFilters(
+            person_titles=titles,
+            person_seniorities=seniorities,
+            organization_num_employees_ranges=sizes,
+            organization_locations=["United States"],
+            q_organization_keyword_tags=tags,
+        ),
+        persona=ai.Persona(pains=pains, angle=angle),
+        exclusions=ai.Exclusions(domains=[exclude] if exclude else [], company_names=[]),
+        fit_score=fit,
+    )
+
+
+def icp_from_text(text: str):
+    seg = SEGMENTS[_rng(text).randrange(len(SEGMENTS))]
+    draft = _icp_draft(*seg)
+    draft.name = (text.strip().split(".")[0] or draft.name)[:80]
+    draft.description = text.strip()[:500]
+    return draft
+
+
+def expand_icp(icp: dict):
+    base = SEGMENTS[_rng(icp.get("name")).randrange(len(SEGMENTS))]
+    draft = _icp_draft(*base)
+    draft.name = f"{icp.get('name') or base[0]} (lookalike)"[:255]
+    draft.filters.organization_locations = ["Canada", "United Kingdom"]
+    draft.fit_score = max(50, base[5] - 10)
+    return draft
+
+
+def write_sequence(profile: dict, icp: dict, steps: int = 3):
+    from apps.outbound.services import ai
+
+    company = profile.get("company_name") or "us"
+    angle = (icp.get("persona") or {}).get("angle") or "save your team time"
+    bodies = [
+        (0, "quick idea for {lead_company}",
+         "{personalized_line}\n\nWe built " + company + " to help teams like yours " + angle[0].lower() + angle[1:]
+         + "\n\nWorth a 15-minute look?\n\n{sender_name}"),
+        (3, "re: quick idea for {lead_company}",
+         "Hi {lead_first_name}, following up on my note. Happy to share how similar teams use " + company
+         + ".\n\nOpen to a quick call?\n\n{sender_name}"),
+        (4, "closing the loop",
+         "{lead_first_name}, should I stop reaching out? If now is not the right time, no problem.\n\n{sender_name}"),
+    ]
+    return ai.SequenceDraft(steps=[ai.SequenceStepDraft(delay_days=d, subject=s, body=b) for d, s, b in bodies[:steps]])
+
+
+def write_opener(prospect: dict) -> str:
+    rng = _rng(prospect.get("name"), prospect.get("company"))
+    company = prospect.get("company") or "your team"
+    first = (prospect.get("name") or "").split(" ")[0] or "there"
+    return rng.choice([
+        f"Saw {company} is hiring for growth roles, {first}, which caught my eye.",
+        f"Congrats on the recent momentum at {company}.",
+        f"Noticed {company} just expanded into a new market.",
+        f"Liked how {company} explains its product on the homepage, {first}.",
+    ])
+
+
+def classify_reply(*, reply_text: str, booking_url: str, prospect: dict, sender_name: str):
+    """Keyword rules standing in for the reply model."""
+    from apps.outbound.services.reply_ai import ReplyDecision
+
+    text = (reply_text or "").lower()
+    first = (prospect.get("first_name") or prospect.get("name") or "").split(" ")[0] or "there"
+    sign = f"\n\n{sender_name}" if sender_name else ""
+    link = f" Here is a link to grab a time: {booking_url}" if booking_url else " What time works for you this week?"
+
+    def decision(intent, summary, body="", confidence=90):
+        return ReplyDecision(intent=intent, confidence=confidence, summary=summary, reply_body=body)
+
+    if re.search(r"\b(not interested|no thanks|not a priority|pass)\b", text):
+        return decision("not_interested", "Not interested right now.")
+    if re.search(r"\b(monday|tuesday|wednesday|thursday|friday|tomorrow|\d{1,2}\s?(am|pm))\b", text):
+        return decision("meeting", "Proposed a time to meet.",
+                        f"Hi {first}, that works for me. I'll send a calendar invite shortly.{sign}")
+    if re.search(r"\b(already (use|have)|we built|too expensive|no budget)\b", text):
+        return decision("objection", "Raised an objection.",
+                        f"Makes sense, {first}. Many teams we work with started in the same place.{link}{sign}", 80)
+    if re.search(r"\b(talk to|reach out to|contact)\b.*@", text):
+        return decision("referral", "Referred someone else.", f"Thanks {first}, I'll reach out to them.{sign}", 80)
+    if "?" in text:
+        return decision("question", "Asked a question about the product.",
+                        f"Great question, {first}. Short answer: yes, it works for teams your size.{link}{sign}", 85)
+    if re.search(r"\b(interested|sounds good|tell me more|let's talk|keen)\b", text):
+        return decision("interested", "Interested and wants to learn more.",
+                        f"Great to hear, {first}.{link}{sign}")
+    return decision("other", "Replied without a clear intent.", "", 60)
+
+
+# ----------------------------------------------------------------- Apollo
+
+NAMES = {
+    "india": (
+        ["Aarav", "Priya", "Rohan", "Ananya", "Vikram", "Kavya", "Arjun", "Meera", "Rahul", "Sneha", "Karthik", "Divya"],
+        ["Sharma", "Iyer", "Reddy", "Nair", "Gupta", "Menon", "Patel", "Rao", "Kapoor", "Joshi", "Pillai", "Verma"],
+        ["Bengaluru", "Mumbai", "Delhi", "Chennai", "Hyderabad", "Pune", "Kochi", "Ahmedabad"],
+        "India",
+    ),
+    "uk": (
+        ["Oliver", "Amelia", "Harry", "Isla", "George", "Emily", "Jack", "Sophie", "Charlie", "Grace"],
+        ["Smith", "Taylor", "Brown", "Wilson", "Evans", "Thomas", "Roberts", "Walker", "Wright", "Hughes"],
+        ["London", "Manchester", "Bristol", "Leeds", "Edinburgh"],
+        "United Kingdom",
+    ),
+    "default": (
+        ["Jordan", "Priya", "Marcus", "Elena", "Sam", "Aisha", "Tom", "Mei", "Diego", "Hannah", "Omar", "Lena"],
+        ["Blake", "Shah", "Hale", "Ortiz", "Okafor", "Khan", "Reid", "Chen", "Silva", "Novak", "Farah", "Berg"],
+        ["Austin", "Denver", "Boston", "Seattle", "Chicago"],
+        "United States",
+    ),
+}
+ORG_A = ["North", "Bright", "Quanta", "Lumen", "Stack", "Blue", "Peak", "Core", "Nova", "Field", "Green", "Silver"]
+ORG_B = ["wind", "path", "line", "works", "labs", "metrics", "loop", "base", "forge", "stone"]
+# (keywords that pick the theme, org-name suffixes, industry, description)
+ORG_THEMES = [
+    (("school", "education", "k-12", "edtech", "academy", "university", "college", "learning"),
+     ["International School", "Public School", "Academy", "Vidyalaya", "High School"],
+     "Education Management", "{name} is a K-12 school focused on holistic learning."),
+    (("health", "clinic", "hospital", "medical", "pharma"),
+     ["Health", "Clinics", "Care", "Hospitals"], "Hospital & Health Care",
+     "{name} runs a network of clinics and care centres."),
+    (("retail", "ecommerce", "e-commerce", "d2c", "store"),
+     ["Retail", "Stores", "Commerce", "Brands"], "Retail", "{name} sells consumer products online and in stores."),
+    (("manufactur", "industrial", "factory"),
+     ["Industries", "Manufacturing", "Engineering"], "Industrial Automation", "{name} manufactures industrial components."),
+    (("real estate", "property", "construction"),
+     ["Realty", "Properties", "Builders"], "Real Estate", "{name} develops residential and commercial property."),
+]
+SANDBOX_TOTAL = 240
+
+
+def _region(filters: dict) -> str:
+    places = " ".join(
+        (filters.get("person_locations") or []) + (filters.get("organization_locations") or [])
+    ).lower()
+    if "india" in places or any(c.lower() in places for c in NAMES["india"][2]):
+        return "india"
+    if "united kingdom" in places or " uk" in f" {places}" or "london" in places:
+        return "uk"
+    return "default"
+
+
+def _city(filters: dict, region: str, rng) -> str:
+    # Use a city the segment names ("Pune, India"), else one from the region.
+    for loc in filters.get("person_locations") or []:
+        city = loc.split(",")[0].strip()
+        if city and city.lower() not in ("india", "united states", "united kingdom", "us", "uk"):
+            return city
+    return rng.choice(NAMES[region][2])
+
+
+def _employees(filters: dict, rng) -> int:
+    ranges = filters.get("organization_num_employees_ranges") or []
+    if ranges:
+        try:
+            low, high = (int(x) for x in rng.choice(ranges).split(","))
+            return rng.randint(low, min(high, low * 4 + 50))
+        except ValueError:
+            pass
+    return rng.choice([18, 35, 80, 140, 320])
+
+
+def _theme(filters: dict):
+    text = " ".join(
+        (filters.get("q_organization_keyword_tags") or [])
+        + (filters.get("organization_industries") or [])
+        + (filters.get("person_titles") or [])
+    ).lower()
+    for keys, suffixes, industry, blurb in ORG_THEMES:
+        if any(k in text for k in keys):
+            return suffixes, industry, blurb
+    if "head of school" in text or "principal" in text:
+        return ORG_THEMES[0][1:]
+    return None
+
+
+def _person(filters: dict, index: int) -> dict:
+    rng = _rng(filters, index)
+    region = _region(filters)
+    firsts, lasts, _cities, country = NAMES[region]
+    first, last = rng.choice(firsts), rng.choice(lasts)
+    theme = _theme(filters)
+    base = rng.choice(ORG_A) + rng.choice(ORG_B)
+    if theme:
+        suffixes, industry, blurb = theme
+        org_name = f"{base.title()} {rng.choice(suffixes)}"
+    else:
+        industries = filters.get("organization_industries") or ["Computer Software"]
+        industry, blurb = rng.choice(industries), "{name} builds software for modern teams."
+        org_name = base
+    domain = "".join(ch for ch in org_name.lower() if ch.isalnum()) + ".test"
+    titles = filters.get("person_titles") or ["Head of Sales"]
+    title = rng.choice(titles)
+    pid = "sbx_" + hashlib.sha1(json.dumps([filters, index], sort_keys=True, default=str).encode()).hexdigest()[:20]
+    return {
+        "id": pid,
+        "first_name": first,
+        "last_name": last,
+        "last_name_obfuscated": last[0] + "***",
+        "name": f"{first} {last}",
+        "title": title,
+        "headline": f"{title} at {org_name}",
+        "seniority": rng.choice(filters.get("person_seniorities") or ["director"]),
+        "email": f"{first.lower()}.{last.lower()}@{domain}",
+        "email_status": "verified",
+        "city": _city(filters, region, rng),
+        "country": country,
+        "linkedin_url": "",
+        "organization": {
+            "id": "sbxorg_" + hashlib.sha1(org_name.encode()).hexdigest()[:12],
+            "name": org_name,
+            "primary_domain": domain,
+            "website_url": f"https://{domain}",
+            "industry": industry,
+            "estimated_num_employees": _employees(filters, rng),
+            "short_description": blurb.format(name=org_name) + " [sandbox]",
+            "keywords": (filters.get("q_organization_keyword_tags") or ["saas"])[:5],
+        },
+    }
+
+
+def search_people(filters: dict, *, page: int, per_page: int) -> dict:
+    start = (page - 1) * per_page
+    end = min(start + per_page, SANDBOX_TOTAL)
+    people = [_person(filters, i) for i in range(start, end)]
+    # Store full records in the shared person cache so a later unlock (possibly
+    # in another process) finds them without calling Apollo.
+    from apps.outbound.models import ApolloPersonCache
+
+    for person in people:
+        ApolloPersonCache.objects.update_or_create(apollo_id=person["id"], defaults={"data": person})
+    masked = [{k: v for k, v in p.items() if k not in ("email", "last_name")} for p in people]
+    return {"total_entries": SANDBOX_TOTAL, "people": masked}
+
+
+def match_person(apollo_id: str) -> dict | None:
+    from apps.outbound.models import ApolloPersonCache
+
+    row = ApolloPersonCache.objects.filter(apollo_id=apollo_id).first()
+    return row.data if row else None
+
+
+# ----------------------------------------------------------------- agent command
+
+
+def interpret_command(context: dict, text: str):
+    """Keyword rules standing in for the command model."""
+    from apps.outbound.services.ai import AgentPlan, CommandAction
+
+    t = (text or "").lower()
+    segments = context.get("segments") or []
+
+    def find_segment():
+        for seg in segments:
+            name = (seg.get("name") or "").lower()
+            words = [w for w in re.findall(r"[a-z0-9]+", name) if len(w) > 3]
+            if name and (name in t or (words and sum(w in t for w in words) >= min(2, len(words)))):
+                return seg
+        return segments[0] if len(segments) == 1 else None
+
+    url = re.search(r"https?://\S+|calendly\.com/\S+|cal\.com/\S+", text or "")
+    if url and re.search(r"book|calendly|cal\.com|meeting|link", t):
+        return AgentPlan(reply="Done. I'll share that link when prospects want to meet.",
+                         actions=[CommandAction(type="set_booking_url", url=url.group(0))])
+    if re.search(r"draft|approv|review .*repl", t):
+        return AgentPlan(reply="From now on I'll draft replies and wait for your approval.",
+                         actions=[CommandAction(type="set_reply_mode", reply_mode="draft")])
+    if re.search(r"(stop|don't|do not|turn off).*(repl)", t):
+        return AgentPlan(reply="I'll stop answering replies and only sort them for you.",
+                         actions=[CommandAction(type="set_reply_mode", reply_mode="off")])
+    if re.search(r"auto.?repl|reply automatically|answer .*for me", t):
+        return AgentPlan(reply="I'll answer replies automatically.",
+                         actions=[CommandAction(type="set_reply_mode", reply_mode="auto")])
+    for verb, kind in (("pause", "pause_segment"), ("stop", "pause_segment"), ("resume", "resume_segment"), ("restart", "resume_segment")):
+        if verb in t:
+            seg = find_segment()
+            if not seg:
+                return AgentPlan(reply="Which segment do you mean? Name it and I'll do it.",
+                                 actions=[CommandAction(type="none")])
+            done = "Paused" if kind == "pause_segment" else "Resumed"
+            return AgentPlan(reply=f"{done} {seg['name']}.",
+                             actions=[CommandAction(type=kind, campaign_id=seg["campaign_id"])])
+    if re.search(r"\b(target|add|find|focus|go after|reach|try)\b", t):
+        return AgentPlan(reply="I've added that segment and I'm writing emails for it now.",
+                         actions=[CommandAction(type="add_segment", segment_text=text.strip())])
+    counts = context.get("counts") or {}
+    return AgentPlan(
+        reply=(f"So far I found {counts.get('prospects', 0)} prospects, sent {counts.get('emailed', 0)} emails "
+               f"and got {counts.get('hot_leads', 0)} hot leads. [sandbox]"),
+        actions=[CommandAction(type="none")],
+    )

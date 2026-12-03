@@ -33,6 +33,7 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
         fields = [
             "website_url", "company_name", "summary", "offering", "value_props",
             "proof_points", "target_customers", "competitors", "tone",
+            "description", "booking_url", "reply_mode",
             "status", "error", "analyzed_at",
         ]
         read_only_fields = ["status", "error", "analyzed_at"]
@@ -48,14 +49,35 @@ class AnalyzeSerializer(serializers.Serializer):
     website_url = serializers.CharField(max_length=500)
 
 
+class AutostartSerializer(serializers.Serializer):
+    website_url = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    description = serializers.CharField(max_length=4000, required=False, allow_blank=True)
+    booking_url = serializers.URLField(max_length=500, required=False, allow_blank=True)
+    restart = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        # A bare restart reuses the previous run's website/description (filled in by the view).
+        if attrs.get("restart") and not (attrs.get("website_url") or "").strip() and not (attrs.get("description") or "").strip():
+            return attrs
+        if not (attrs.get("website_url") or "").strip() and len((attrs.get("description") or "").strip()) < 20:
+            raise serializers.ValidationError(
+                "Enter your website, or describe what you sell in a sentence or two."
+            )
+        return attrs
+
+
 class ICPSerializer(serializers.ModelSerializer):
     class Meta:
         model = ICP
         fields = [
             "id", "name", "description", "source", "filters", "persona", "exclusions",
-            "estimated_total", "is_exhausted", "is_active", "created_at", "updated_at",
+            "estimated_total", "fit_score", "parent", "is_exhausted", "is_active",
+            "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "source", "estimated_total", "is_exhausted", "created_at", "updated_at"]
+        read_only_fields = [
+            "id", "source", "estimated_total", "fit_score", "parent", "is_exhausted",
+            "created_at", "updated_at",
+        ]
 
     def validate_filters(self, value):
         if not isinstance(value, dict):
@@ -102,6 +124,7 @@ class BudgetSerializer(serializers.Serializer):
 
 class CampaignSerializer(serializers.ModelSerializer):
     icp_name = serializers.CharField(source="icp.name", read_only=True)
+    fit_score = serializers.IntegerField(source="icp.fit_score", read_only=True, allow_null=True)
     mailbox_ids = serializers.SerializerMethodField()
     budget = serializers.SerializerMethodField()
     stats = serializers.SerializerMethodField()
@@ -111,7 +134,8 @@ class CampaignSerializer(serializers.ModelSerializer):
         fields = [
             "id", "name", "icp", "icp_name", "status", "pause_reason", "mode",
             "mailbox_ids", "email_sequence", "budget", "stats", "review_batch_size",
-            "review_approved", "last_run_at", "created_at", "updated_at",
+            "review_approved", "performance", "capacity_weight", "auto_created", "fit_score",
+            "last_run_at", "created_at", "updated_at",
         ]
         read_only_fields = fields
 

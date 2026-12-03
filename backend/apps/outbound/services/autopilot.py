@@ -44,6 +44,12 @@ PAUSE_BUDGET = "Campaign budget reached."
 PAUSE_NO_MAILBOX = "No healthy mailbox to send from."
 PAUSE_BOUNCES = "Bounce rate too high — check your list and mailbox health."
 PAUSE_APOLLO = "Prospect search is temporarily unavailable."
+PAUSE_APOLLO_KEY = "Prospect search is not enabled for the platform Apollo API key."
+WAITING_MAILBOX = "Connect a mailbox to start sending."
+
+# Without a mailbox, a campaign drafts this many sample prospects so the user
+# can see who will be emailed and what they will get, then waits.
+DRAFT_ONLY_CAP = 10
 
 
 @dataclass
@@ -73,10 +79,31 @@ def step_count(campaign: AutopilotCampaign) -> int:
     return max(1, seq.steps.filter(is_enabled=True).count())
 
 
+def mailbox_share(campaign: AutopilotCampaign, mailbox) -> Decimal:
+    """This campaign's share of one mailbox's daily sends.
+
+    A mailbox used by several active campaigns is split between them in
+    proportion to capacity_weight (set by the optimizer), so together they
+    never plan more sends than the mailbox allows.
+    """
+    weight = Decimal(campaign.capacity_weight or 0)
+    if weight <= 0:
+        return Decimal("0")
+    others = (
+        AutopilotCampaign.objects.filter(
+            mailboxes=mailbox, status=AutopilotCampaign.Status.ACTIVE
+        )
+        .exclude(pk=campaign.pk)
+        .aggregate(total=Sum("capacity_weight"))["total"]
+    )
+    total = weight + Decimal(others or 0)
+    return Decimal(mailbox.effective_daily_limit) * weight / total
+
+
 def daily_new_lead_capacity(campaign: AutopilotCampaign) -> int:
     """New prospects per day the mailboxes can carry, leaving room for follow-ups."""
-    total_limit = sum(m.effective_daily_limit for m in healthy_mailboxes(campaign))
-    return total_limit // step_count(campaign)
+    total_limit = sum(mailbox_share(campaign, m) for m in healthy_mailboxes(campaign))
+    return int(total_limit) // step_count(campaign)
 
 
 def credits_spent_since(campaign: AutopilotCampaign, since) -> Decimal:
@@ -86,7 +113,7 @@ def credits_spent_since(campaign: AutopilotCampaign, since) -> Decimal:
     return Decimal(spent or 0)
 
 
-def remaining_quota(campaign: AutopilotCampaign) -> tuple[int, str]:
+def remaining_quota(campaign: AutopilotCampaign, *, ignore_capacity: bool = False) -> tuple[int, str]:
     """How many new prospects this tick may take, and why it is zero if so."""
     cpl = credits.cost_per_lead() or Decimal("1")
     today = _today_start()
@@ -97,10 +124,11 @@ def remaining_quota(campaign: AutopilotCampaign) -> tuple[int, str]:
     limits = [int(getattr(settings, "OUTBOUND_MAX_LEADS_PER_TICK", 25))]
     reason = ""
 
-    capacity = daily_new_lead_capacity(campaign) - enrolled_today
-    limits.append(capacity)
-    if capacity <= 0:
-        reason = "Daily sending capacity used."
+    if not ignore_capacity:
+        capacity = daily_new_lead_capacity(campaign) - enrolled_today
+        limits.append(capacity)
+        if capacity <= 0:
+            reason = "Daily sending capacity used."
 
     if campaign.max_leads_per_day:
         left = campaign.max_leads_per_day - enrolled_today
@@ -357,10 +385,20 @@ def approve_review(campaign: AutopilotCampaign) -> int:
     return count
 
 
-def run_campaign(campaign: AutopilotCampaign) -> TickResult:
+def is_draft_only(campaign: AutopilotCampaign) -> bool:
+    """No mailbox attached at all: source and draft samples, never enroll."""
+    return not campaign.mailboxes.exists()
+
+
+def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickResult:
+    """One tick. force=True runs a campaign that is not ACTIVE yet (autostart's
+    first pass over a freshly built campaign)."""
     result = TickResult()
-    if campaign.status != AutopilotCampaign.Status.ACTIVE:
+    if campaign.status != AutopilotCampaign.Status.ACTIVE and not force:
         result.stopped = "not active"
+        return result
+    if campaign.status in (AutopilotCampaign.Status.STOPPED, AutopilotCampaign.Status.COMPLETED):
+        result.stopped = "ended"
         return result
 
     sync_stages(campaign)
@@ -372,7 +410,10 @@ def run_campaign(campaign: AutopilotCampaign) -> TickResult:
         complete(campaign, "End date reached.")
         result.stopped = "end_date"
         return result
-    if not healthy_mailboxes(campaign):
+
+    # A forced run of a campaign that is not live yet only drafts samples.
+    draft_only = is_draft_only(campaign) or campaign.status != AutopilotCampaign.Status.ACTIVE
+    if not draft_only and not healthy_mailboxes(campaign):
         pause(campaign, PAUSE_NO_MAILBOX)
         result.stopped = "no_mailbox"
         return result
@@ -382,18 +423,22 @@ def run_campaign(campaign: AutopilotCampaign) -> TickResult:
         result.stopped = "bounces"
         return result
 
-    gate_closed = review_gate_closed(campaign)
-    if gate_closed:
+    # Drafted leads wait (not enrolled) under review_first or without a mailbox.
+    hold = draft_only or review_gate_closed(campaign)
+    hold_cap = DRAFT_ONLY_CAP if draft_only else campaign.review_batch_size
+    if draft_only and review_gate_closed(campaign):
+        hold_cap = min(hold_cap, campaign.review_batch_size)
+    if hold:
         drafted = campaign.campaign_leads.filter(stage=Stage.DRAFTED).count()
-        if drafted >= campaign.review_batch_size:
-            result.stopped = "awaiting_review"
+        if drafted >= hold_cap:
+            result.stopped = "waiting_for_mailbox" if draft_only else "awaiting_review"
             return result
 
-    quota, reason = remaining_quota(campaign)
-    if gate_closed:
-        quota = min(quota, campaign.review_batch_size - campaign.campaign_leads.filter(stage=Stage.DRAFTED).count())
+    quota, reason = remaining_quota(campaign, ignore_capacity=draft_only)
+    if hold:
+        quota = min(quota, hold_cap - campaign.campaign_leads.filter(stage=Stage.DRAFTED).count())
     if quota <= 0:
-        if reason in (PAUSE_OUT_OF_CREDITS, PAUSE_BUDGET):
+        if reason in (PAUSE_OUT_OF_CREDITS, PAUSE_BUDGET) and campaign.status == AutopilotCampaign.Status.ACTIVE:
             pause(campaign, reason)
         result.stopped = reason or "no quota"
         return result
@@ -405,9 +450,13 @@ def run_campaign(campaign: AutopilotCampaign) -> TickResult:
         pages += 1
         try:
             people = apollo_sourcing.fetch_next_page(icp, per_page=SEARCH_PAGE_SIZE)
-        except apollo_sourcing.ApolloUnavailable:
-            logger.warning("Apollo unavailable for campaign %s", campaign.id)
-            result.stopped = PAUSE_APOLLO
+        except apollo_sourcing.ApolloUnavailable as exc:
+            if exc.forbidden:
+                logger.error("Apollo key not authorized for people search (status %s)", exc.status)
+                result.stopped = PAUSE_APOLLO_KEY
+            else:
+                logger.warning("Apollo unavailable for campaign %s", campaign.id)
+                result.stopped = PAUSE_APOLLO
             break
         for person in people:
             if result.processed >= quota:
@@ -415,7 +464,8 @@ def run_campaign(campaign: AutopilotCampaign) -> TickResult:
             try:
                 cl = process_person(campaign, person, profile)
             except credits.InsufficientCredits:
-                pause(campaign, PAUSE_OUT_OF_CREDITS)
+                if campaign.status == AutopilotCampaign.Status.ACTIVE:
+                    pause(campaign, PAUSE_OUT_OF_CREDITS)
                 result.stopped = "out_of_credits"
                 return result
             except apollo_sourcing.ApolloUnavailable:
@@ -427,18 +477,39 @@ def run_campaign(campaign: AutopilotCampaign) -> TickResult:
                 result.skipped += 1
                 continue
             result.processed += 1
-            if cl.stage == Stage.DRAFTED and not gate_closed:
+            if cl.stage == Stage.DRAFTED and not hold:
                 if enroll(campaign, cl, queue_index=result.enrolled):
                     result.enrolled += 1
         if result.stopped:
             break
 
-    if icp.is_exhausted and not campaign.campaign_leads.filter(stage=Stage.ENROLLED).exists() \
-            and not campaign.campaign_leads.filter(stage=Stage.DRAFTED).exists():
-        complete(campaign, "No more prospects match this ICP.")
-    elif icp.is_exhausted:
-        _notify(campaign, "autopilot.icp_exhausted", "No more new prospects match this ICP.")
+    if icp.is_exhausted:
+        handle_exhausted(campaign)
     return result
+
+
+def handle_exhausted(campaign: AutopilotCampaign) -> None:
+    """The ICP has no more new people. Autostart campaigns grow into a
+    lookalike segment so autopilot keeps going while credits last."""
+    expanded = None
+    if campaign.auto_created and campaign.status == AutopilotCampaign.Status.ACTIVE:
+        from apps.outbound.services.autostart import expand_campaign
+
+        try:
+            expanded = expand_campaign(campaign)
+        except Exception:
+            logger.exception("ICP expansion failed for campaign %s", campaign.id)
+    pending = campaign.campaign_leads.filter(stage__in=(Stage.ENROLLED, Stage.DRAFTED)).exists()
+    if expanded:
+        reason = f"No more prospects match this ICP; continuing with lookalike segment \"{expanded.name}\"."
+        if pending:
+            _notify(campaign, "autopilot.icp_exhausted", reason)
+        else:
+            complete(campaign, reason)
+    elif not pending:
+        complete(campaign, "No more prospects match this ICP.")
+    else:
+        _notify(campaign, "autopilot.icp_exhausted", "No more new prospects match this ICP.")
 
 
 def run_campaign_locked(campaign_id) -> TickResult | None:
@@ -459,8 +530,40 @@ def run_campaign_locked(campaign_id) -> TickResult | None:
         cache.delete(key)
 
 
+def resume_credit_paused(workspace_id=None) -> list:
+    """Resume campaigns paused for credits once the workspace can pay again."""
+    qs = AutopilotCampaign.objects.filter(
+        status=AutopilotCampaign.Status.PAUSED, pause_reason=PAUSE_OUT_OF_CREDITS
+    )
+    if workspace_id:
+        qs = qs.filter(workspace_id=workspace_id)
+    resumed = []
+    cpl = credits.cost_per_lead() or Decimal("1")
+    for campaign in qs:
+        if credits.available_credits(campaign.workspace_id) < cpl:
+            continue
+        campaign.status = AutopilotCampaign.Status.ACTIVE
+        campaign.pause_reason = ""
+        campaign.save(update_fields=["status", "pause_reason", "updated_at"])
+        ensure_sequence_active(campaign)
+        resumed.append(campaign.id)
+    return resumed
+
+
 def run_active_campaigns() -> dict:
+    from apps.outbound.services.optimizer import rebalance_workspace
+
     credits.release_stale_reservations()
+    resume_credit_paused()
+    workspace_ids = set(
+        AutopilotCampaign.objects.filter(status=AutopilotCampaign.Status.ACTIVE)
+        .values_list("workspace_id", flat=True)
+    )
+    for workspace_id in workspace_ids:
+        try:
+            rebalance_workspace(workspace_id)
+        except Exception:
+            logger.exception("Optimizer failed for workspace %s", workspace_id)
     summary = {}
     for campaign_id in AutopilotCampaign.objects.filter(
         status=AutopilotCampaign.Status.ACTIVE
@@ -482,7 +585,10 @@ def campaign_stats(campaign: AutopilotCampaign) -> dict:
         campaign.campaign_leads.values_list("stage").annotate(n=Count("id")).values_list("stage", "n")
     )
     sourced = sum(counts.values())
-    enrolled_like = sum(counts.get(s, 0) for s in (Stage.ENROLLED, Stage.REPLIED, Stage.BOUNCED, Stage.FINISHED))
+    enrolled_like = sum(counts.get(s, 0) for s in (
+        Stage.ENROLLED, Stage.REPLIED, Stage.INTERESTED, Stage.MEETING, Stage.NOT_INTERESTED,
+        Stage.BOUNCED, Stage.FINISHED,
+    ))
     sent = replied = positive = meetings = 0
     seq = campaign.email_sequence
     if seq:
@@ -496,8 +602,13 @@ def campaign_stats(campaign: AutopilotCampaign) -> dict:
     lead_ids = campaign.campaign_leads.exclude(lead=None).values("lead_id")
     from apps.leads.models import DemoBooking
 
-    meetings = DemoBooking.objects.filter(lead_id__in=lead_ids).count()
-    positive = meetings
+    from apps.outbound.services.optimizer import segment_stats
+
+    meetings = max(
+        DemoBooking.objects.filter(lead_id__in=lead_ids).count(),
+        counts.get(Stage.MEETING, 0),
+    )
+    positive = max(segment_stats(campaign).positive, meetings)
     return {
         "sourced": sourced,
         "enriched": sourced - counts.get(Stage.SKIPPED, 0) - counts.get(Stage.FAILED, 0) - counts.get(Stage.SOURCED, 0),

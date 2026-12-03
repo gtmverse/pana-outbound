@@ -27,6 +27,8 @@ NOTIFICATION_HANDLERS = {
     'whatsapp.config_error': (
         'apps.notifications.handlers.whatsapp.handle_whatsapp_config_error'
     ),
+    # Outbound
+    'outbound.hot_reply': 'apps.notifications.handlers.outbound.handle_outbound_hot_reply',
     # Admin / Workspace
     'admin.member_joined': 'apps.notifications.handlers.admin.handle_member_joined',
     'admin.role_changed': 'apps.notifications.handlers.admin.handle_role_changed',

@@ -1,3 +1,5 @@
+import { UserStar } from "lucide-react";
+import { AgentAvatar, AgentStack } from "@/components/outbound/agents";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/router";
 import { Download, Upload } from "lucide-react";
@@ -242,13 +244,13 @@ function buildLeadsUrlQuery(patch, router) {
 const LEAD_BASE_LIST_COLUMNS = [
   {
     id: "name",
-    label: "Lead",
+    label: "Prospect",
     sortField: "display_name",
     alwaysVisible: true,
     defaultVisible: true,
-    headClassName: "min-w-[9rem] whitespace-nowrap text-gray-700 font-semibold",
+    headClassName: "min-w-[9rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "company",
@@ -257,20 +259,20 @@ const LEAD_BASE_LIST_COLUMNS = [
     alwaysVisible: false,
     defaultVisible: true,
     headClassName:
-      "min-w-[11rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[11rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "job_title",
-    label: "Job Title",
+    label: "Title",
     sortField: "job_title",
     alwaysVisible: false,
-    defaultVisible: false,
+    defaultVisible: true,
     headClassName:
-      "min-w-[12rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[12rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "email",
@@ -279,86 +281,86 @@ const LEAD_BASE_LIST_COLUMNS = [
     alwaysVisible: false,
     defaultVisible: true,
     headClassName:
-      "min-w-[14rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[14rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "phone",
     label: "Phone",
     sortField: "phone",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     headClassName:
-      "min-w-[9.5rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[9.5rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "linkedin_url",
     label: "LinkedIn",
     sortField: "linkedin_url",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     headClassName:
-      "min-w-[9.5rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[9.5rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "consent_given",
     label: "Marketing consent",
     sortField: "consent_given",
     alwaysVisible: false,
-    defaultVisible: true,
-    headClassName: "whitespace-nowrap px-2 text-gray-700 font-semibold",
+    defaultVisible: false,
+    headClassName: "whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "notes",
     label: "Notes",
     sortField: "notes",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     headClassName:
-      "w-[13rem] min-w-[13rem] max-w-[16rem] whitespace-nowrap px-2 text-gray-700 font-semibold",
+      "w-[13rem] min-w-[13rem] max-w-[16rem] whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "tags",
     label: "Tags",
     sortField: "tags",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     headClassName:
-      "min-w-[12rem] whitespace-nowrap px-2 text-gray-700 font-semibold",
+      "min-w-[12rem] whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "activations_attended",
     label: "Activities",
     sortField: "activations_attended",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     columnGroup: "attribution",
     headClassName:
-      "min-w-[12rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[12rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "pana_lifecycle_stage",
     label: "Lifecycle",
     sortField: "pana_lifecycle_stage",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     headClassName:
-      "min-w-[8.5rem] whitespace-nowrap px-2 text-gray-700 font-semibold",
+      "min-w-[8.5rem] whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "status",
@@ -367,31 +369,31 @@ const LEAD_BASE_LIST_COLUMNS = [
     alwaysVisible: false,
     defaultVisible: true,
     headClassName:
-      "min-w-[8.5rem] whitespace-nowrap px-2 text-gray-700 font-semibold",
+      "min-w-[8.5rem] whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "event_interest_level",
     label: "Lead Type",
     sortField: "event_interest_level",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     headClassName:
-      "min-w-[8.5rem] whitespace-nowrap px-2 text-gray-700 font-semibold",
+      "min-w-[8.5rem] whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "next_follow_up_date",
     label: "Next Follow Up",
     sortField: "next_follow_up_date",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     headClassName:
-      "min-w-[10rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[10rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "source",
@@ -400,21 +402,21 @@ const LEAD_BASE_LIST_COLUMNS = [
     alwaysVisible: false,
     defaultVisible: true,
     headClassName:
-      "min-w-[8.5rem] whitespace-nowrap px-2 text-gray-700 font-semibold",
+      "min-w-[8.5rem] whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "assigned_to",
     label: "Assigned to",
     sortField: "assigned_to",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     columnGroup: "people",
     headClassName:
-      "min-w-[10rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[10rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "captured_by",
@@ -424,9 +426,9 @@ const LEAD_BASE_LIST_COLUMNS = [
     defaultVisible: false,
     columnGroup: "people",
     headClassName:
-      "min-w-[10rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[10rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   ...buildLeadAttributionListColumns(),
   ...buildLeadLocationListColumns(),
@@ -437,9 +439,9 @@ const LEAD_BASE_LIST_COLUMNS = [
     alwaysVisible: false,
     defaultVisible: false,
     headClassName:
-      "min-w-[10rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[10rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "created_at",
@@ -448,20 +450,20 @@ const LEAD_BASE_LIST_COLUMNS = [
     alwaysVisible: false,
     defaultVisible: true,
     headClassName:
-      "min-w-[10rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[10rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
   {
     id: "updated_at",
     label: "Last updated",
     sortField: "updated_at",
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
     headClassName:
-      "min-w-[12rem] whitespace-nowrap text-gray-700 font-semibold",
+      "min-w-[12rem] whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
   },
 ];
 
@@ -2703,8 +2705,30 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
   }
 
   return (
-    <div className="flex h-full min-w-0 w-full flex-col rounded-lg bg-white">
-      <div className="min-w-0 px-4 pb-4 pt-4 lg:px-6 lg:pb-6">
+    <div className="flex min-h-full min-w-0 w-full flex-col bg-[#fbfbfc] dark:bg-background">
+      <div className="mx-auto w-full min-w-0 max-w-7xl px-4 py-8 sm:px-8">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white shadow-sm">
+                <UserStar className="h-4 w-4" />
+              </span>
+              <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">
+                Prospects
+              </h1>
+              {totalCount ? (
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">
+                  {Number(totalCount).toLocaleString()}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <AgentAvatar id="scout" size="xs" />
+              Everyone Scout found for your segments, plus anyone you add. Click a person to see their emails and replies.
+            </p>
+          </div>
+          <AgentStack ids={["scout", "quill", "relay", "echo"]} size="sm" />
+        </div>
         {contactsLimitReached && workspaceId ? (
           <PlanQuotaBanner
             workspaceId={workspaceId}

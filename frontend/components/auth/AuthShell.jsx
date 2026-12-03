@@ -2,16 +2,17 @@ import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link";
 import {
   CalendarCheck,
-  CalendarDays,
   Check,
-  Compass,
   Eye,
   EyeOff,
-  ScanLine,
+  Globe,
   Send,
   Sparkles,
+  Target,
   Users,
 } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
+import { BRAND_NAME } from "@/lib/brand";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -32,11 +33,7 @@ export function AuthShell({ children, side }) {
       <AuthCarousel />
       <div className="flex w-full flex-col px-6 py-6 sm:px-10 lg:w-[48%] lg:shrink-0 lg:px-16 lg:py-10">
         <Link href="/" className="inline-flex w-fit items-center lg:hidden">
-          <img
-            src="/images/pana-space.svg"
-            alt="pana.space Logo"
-            className="h-7 w-auto"
-          />
+          <BrandLogo />
         </Link>
         <div className="flex flex-1 items-center justify-center py-10">
           <div
@@ -264,7 +261,7 @@ export function AuthLegal({ termsHref, privacyHref, termsLabel = "Terms of Servi
     "text-[#55554f] underline decoration-[#d6d6d3] underline-offset-2 transition-colors hover:text-[#111] hover:decoration-[#111]";
   return (
     <p className="mt-8 text-center text-xs leading-relaxed text-[#9a9a96]">
-      By continuing, you agree to Pana Outbound{" "}
+      By continuing, you agree to {BRAND_NAME}{" "}
       <Link href={termsHref} className={linkClass}>
         {termsLabel}
       </Link>{" "}
@@ -276,28 +273,6 @@ export function AuthLegal({ termsHref, privacyHref, termsLabel = "Terms of Servi
     </p>
   );
 }
-
-// Catmull-Rom → cubic Bézier, clamped so curves never dip below the baseline.
-function smoothPath(values, width, height, max) {
-  const pts = values.map((v, i) => [
-    (i / (values.length - 1)) * width,
-    height - (v / max) * height,
-  ]);
-  let d = `M${pts[0][0]},${pts[0][1]}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] || pts[i];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[i + 2] || p2;
-    const c1y = Math.min(height, p1[1] + (p2[1] - p0[1]) / 6);
-    const c2y = Math.min(height, p2[1] - (p3[1] - p1[1]) / 6);
-    d += ` C${p1[0] + (p2[0] - p0[0]) / 6},${c1y} ${p2[0] - (p3[0] - p1[0]) / 6},${c2y} ${p2[0]},${p2[1]}`;
-  }
-  return d;
-}
-
-
-const PIPELINE_SERIES = [1.4, 2.2, 2.6, 2.5, 3.1, 4.4, 3.8, 3.5, 4.2, 5.1, 5.6];
 
 function FloatChip({ icon: Icon, tone, children, className, delay = 0 }) {
   return (
@@ -319,79 +294,31 @@ function FloatChip({ icon: Icon, tone, children, className, delay = 0 }) {
 const floatCard =
   "absolute rounded-2xl bg-[#fff] shadow-[0_24px_48px_-16px_rgba(0,0,0,0.16),0_0_0_1px_rgba(0,0,0,0.04)]";
 
-function PipelineCard() {
-  const w = 236;
-  const h = 84;
-  const line = smoothPath(PIPELINE_SERIES, w, h, 6.4);
-  const mx = (5 / (PIPELINE_SERIES.length - 1)) * w;
-  const my = h - (PIPELINE_SERIES[5] / 6.4) * h;
-  return (
-    <div className={cn(floatCard, "left-0 top-[64px] w-[280px] -rotate-[7deg] p-5")}>
-      <p className="text-[12px] text-[#6b6b67]">Pipeline from events</p>
-      <p className="mt-1 text-[24px] font-semibold tracking-[-0.02em]">$1.25M</p>
-      <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-[84px] w-full overflow-visible">
-        <defs>
-          <linearGradient id="authPipelineFill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#f5c518" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#f5c518" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={`${line} L${w},${h} L0,${h} Z`} fill="url(#authPipelineFill)" />
-        <path d={line} fill="none" stroke="#f2bf0f" strokeWidth="2" />
-        <line x1={mx} x2={mx} y1={my} y2={h - 4} stroke="#c99a00" strokeWidth="1.2" />
-        <circle cx={mx} cy={my} r="3.5" fill="#c99a00" />
-      </svg>
-    </div>
-  );
-}
-
-function RoiCard() {
-  const r = 34;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className={cn(floatCard, "right-[18px] top-[150px] flex w-[168px] rotate-[8deg] flex-col items-center px-5 pb-5 pt-6")}>
-      <svg viewBox="0 0 96 96" className="h-[100px] w-[100px] -rotate-90">
-        <circle cx="48" cy="48" r={r} fill="none" stroke="#ede4ff" strokeWidth="22" />
-        <circle
-          cx="48"
-          cy="48"
-          r={r}
-          fill="none"
-          stroke="#a764f5"
-          strokeWidth="22"
-          strokeDasharray={`${c * 0.78} ${c}`}
-        />
-      </svg>
-      <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em]">312%</p>
-      <p className="text-[12px] text-[#6b6b67]">Event ROI</p>
-    </div>
-  );
-}
-
-const DISCOVER_EVENTS = [
-  ["SaaS Connect", "San Francisco · Mar 12", 94, "bg-orange-50 text-[#ff5400]"],
-  ["RevOps Summit", "Austin · Apr 3", 88, "bg-blue-50 text-blue-600"],
-  ["FinTech Week", "London · May 20", 76, "bg-emerald-50 text-emerald-600"],
+const SEGMENTS = [
+  ["Heads of Sales · SaaS 50–500", 92],
+  ["RevOps leaders · US", 85],
+  ["Founders · seed-stage B2B", 74],
 ];
 
-function DiscoverCard() {
+function WebsiteCard() {
   return (
-    <div className={cn(floatCard, "left-0 top-[52px] w-[284px] -rotate-[5deg] p-5")}>
-      <p className="text-[12px] text-[#6b6b67]">Recommended events</p>
-      <div className="mt-3 space-y-3">
-        {DISCOVER_EVENTS.map(([name, meta, score, tone]) => (
-          <div key={name} className="flex items-center gap-3">
-            <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", tone)}>
-              <CalendarDays className="h-4 w-4" />
-            </span>
-            <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-[13px] font-medium">{name}</p>
-              <p className="truncate text-[11px] text-[#8a8a85]">{meta}</p>
-              <div className="mt-1.5 h-1 rounded-full bg-[#f1f1ef]">
-                <div className="h-1 rounded-full bg-[#f2bf0f]" style={{ width: `${score}%` }} />
-              </div>
+    <div className={cn(floatCard, "left-0 top-[52px] w-[292px] -rotate-[5deg] p-5")}>
+      <p className="text-[12px] text-[#6b6b67]">Your website</p>
+      <div className="mt-2 flex items-center gap-2 rounded-xl border border-[#ededeb] px-3 py-2 text-[13px]">
+        <Globe className="h-3.5 w-3.5 text-[#9a9a96]" />
+        acme.com
+      </div>
+      <p className="mt-4 text-[12px] text-[#6b6b67]">Who buys it</p>
+      <div className="mt-2 space-y-2.5">
+        {SEGMENTS.map(([name, score]) => (
+          <div key={name}>
+            <div className="flex justify-between text-[12px]">
+              <span className="truncate font-medium">{name}</span>
+              <span className="font-semibold">{score}%</span>
             </div>
-            <span className="text-[12px] font-semibold">{score}%</span>
+            <div className="mt-1 h-1 rounded-full bg-[#f1f1ef]">
+              <div className="h-1 rounded-full bg-[#f2bf0f]" style={{ width: `${score}%` }} />
+            </div>
           </div>
         ))}
       </div>
@@ -399,58 +326,48 @@ function DiscoverCard() {
   );
 }
 
-function AudienceCard() {
+function ProspectsCard() {
   return (
-    <div className={cn(floatCard, "-right-[12px] top-[178px] w-[172px] rotate-[7deg] p-5")}>
-      <p className="text-[12px] text-[#6b6b67]">ICP attendees</p>
-      <p className="mt-1 text-[24px] font-semibold tracking-[-0.02em]">2,480</p>
+    <div className={cn(floatCard, "-right-[8px] top-[170px] w-[178px] rotate-[7deg] p-5")}>
+      <p className="text-[12px] text-[#6b6b67]">Prospects found</p>
+      <p className="mt-1 text-[24px] font-semibold tracking-[-0.02em]">1,240</p>
       <div className="mt-3 flex -space-x-2">
         {["bg-blue-100", "bg-violet-100", "bg-amber-100", "bg-emerald-100", "bg-rose-100"].map((tone) => (
           <span key={tone} className={cn("h-7 w-7 rounded-full ring-2 ring-white", tone)} />
         ))}
       </div>
-      <p className="mt-3 text-[11px] font-medium text-emerald-600">+38% vs last year</p>
+      <p className="mt-3 text-[11px] font-medium text-emerald-600">Verified emails</p>
     </div>
   );
 }
 
-function NotesCard() {
+function EmailCard() {
   return (
-    <div className={cn(floatCard, "left-0 top-[56px] w-[290px] -rotate-[6deg] p-5")}>
+    <div className={cn(floatCard, "left-0 top-[56px] w-[300px] -rotate-[6deg] p-5")}>
       <div className="flex items-center gap-2">
         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
           <Sparkles className="h-3.5 w-3.5" />
         </span>
-        <p className="text-[13px] font-medium">AI meeting notes</p>
+        <p className="text-[13px] font-medium">Written for Priya at Lumen</p>
       </div>
-      <div className="mt-4 space-y-2">
-        <div className="h-2 w-full rounded-full bg-[#f1f1ef]" />
-        <div className="h-2 w-[86%] rounded-full bg-[#f1f1ef]" />
-        <div className="h-2 w-[64%] rounded-full bg-[#f1f1ef]" />
-      </div>
-      <p className="mt-4 text-[11px] font-medium uppercase tracking-[0.06em] text-[#9a9a96]">
-        Next steps
+      <p className="mt-3 text-[12px] font-medium">quick idea for Lumen</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-[#6b6b67]">
+        Saw Lumen&apos;s new self-serve tier is pulling in trials. Most teams at your stage…
       </p>
-      <div className="mt-2 space-y-2 text-[12px]">
-        {["Send pricing deck", "Book technical demo"].map((item) => (
-          <div key={item} className="flex items-center gap-2">
-            <span className="flex h-4 w-4 items-center justify-center rounded bg-[#f2bf0f] text-white">
-              <Check className="h-3 w-3" strokeWidth={3} />
-            </span>
-            {item}
-          </div>
-        ))}
+      <div className="mt-3 space-y-2">
+        <div className="h-2 w-full rounded-full bg-[#f1f1ef]" />
+        <div className="h-2 w-[70%] rounded-full bg-[#f1f1ef]" />
       </div>
     </div>
   );
 }
 
-function CampaignCard() {
+function SendCard() {
   return (
     <div className={cn(floatCard, "right-[14px] top-[176px] w-[180px] rotate-[7deg] p-5")}>
-      <p className="text-[12px] text-[#6b6b67]">Follow-up campaign</p>
-      <p className="mt-1 text-[24px] font-semibold tracking-[-0.02em]">68%</p>
-      <p className="text-[11px] text-[#8a8a85]">open rate</p>
+      <p className="text-[12px] text-[#6b6b67]">Sent today</p>
+      <p className="mt-1 text-[24px] font-semibold tracking-[-0.02em]">120</p>
+      <p className="text-[11px] text-[#8a8a85]">from your mailboxes</p>
       <div className="mt-3 flex h-12 items-end gap-1.5">
         {[40, 55, 48, 72, 64, 90].map((v, i) => (
           <span
@@ -464,54 +381,79 @@ function CampaignCard() {
   );
 }
 
+function ReplyCard() {
+  return (
+    <div className={cn(floatCard, "left-0 top-[52px] w-[300px] -rotate-[5deg] p-5")}>
+      <p className="text-[12px] text-[#6b6b67]">Reply from Marcus · Stackline</p>
+      <div className="mt-2 rounded-xl bg-[#f6f6f4] px-3 py-2 text-[12px]">Interesting — can you do Tuesday 2pm?</div>
+      <div className="ml-6 mt-2 rounded-xl bg-[#fff5cc] px-3 py-2 text-[12px]">
+        Tuesday 2pm works. Sending the invite now.
+      </div>
+      <p className="mt-3 text-[11px] font-medium uppercase tracking-[0.06em] text-[#9a9a96]">Replied by your agent</p>
+    </div>
+  );
+}
+
+function HotLeadsCard() {
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className={cn(floatCard, "right-[18px] top-[160px] flex w-[168px] rotate-[8deg] flex-col items-center px-5 pb-5 pt-6")}>
+      <svg viewBox="0 0 96 96" className="h-[100px] w-[100px] -rotate-90">
+        <circle cx="48" cy="48" r={r} fill="none" stroke="#ede4ff" strokeWidth="22" />
+        <circle cx="48" cy="48" r={r} fill="none" stroke="#a764f5" strokeWidth="22" strokeDasharray={`${c * 0.64} ${c}`} />
+      </svg>
+      <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em]">18</p>
+      <p className="text-[12px] text-[#6b6b67]">Hot leads this week</p>
+    </div>
+  );
+}
+
 const AUTH_SLIDES = [
   {
-    title: "Capture. Sync. Follow up.",
-    body: "Scan any badge, card or QR code and send enriched leads to your CRM in seconds.",
+    title: "Type your website. That's it.",
+    body: "The agent learns what you sell and figures out exactly who buys it.",
     art: (
       <>
-        <PipelineCard />
-        <RoiCard />
-        <FloatChip icon={ScanLine} tone="bg-blue-50 text-blue-600" className="left-[150px] top-0" delay={0}>
-          Badge scanned
+        <WebsiteCard />
+        <ProspectsCard />
+        <FloatChip icon={Target} tone="bg-violet-50 text-primary" className="left-[170px] top-0" delay={0}>
+          92% fit
         </FloatChip>
-        <FloatChip icon={CalendarCheck} tone="bg-rose-50 text-rose-500" className="right-0 top-[86px]" delay={1.2}>
-          Demo booked
+        <FloatChip icon={Users} tone="bg-violet-50 text-violet-600" className="left-[30px] top-[288px]" delay={1.6}>
+          Decision makers only
+        </FloatChip>
+      </>
+    ),
+  },
+  {
+    title: "A personal email for every prospect.",
+    body: "Researched, written and sent from your own mailboxes, on autopilot.",
+    art: (
+      <>
+        <EmailCard />
+        <SendCard />
+        <FloatChip icon={Sparkles} tone="bg-violet-50 text-violet-600" className="left-[170px] top-0" delay={0}>
+          Personalized
+        </FloatChip>
+        <FloatChip icon={Send} tone="bg-emerald-100 text-emerald-600" className="left-[44px] top-[288px]" delay={1.4}>
+          Sequence running
+        </FloatChip>
+      </>
+    ),
+  },
+  {
+    title: "Replies handled. Meetings booked.",
+    body: "The agent answers replies, books demos and doubles down on what works.",
+    art: (
+      <>
+        <ReplyCard />
+        <HotLeadsCard />
+        <FloatChip icon={CalendarCheck} tone="bg-rose-50 text-rose-500" className="left-[170px] top-0" delay={0}>
+          Demo booked · Tue 14:00
         </FloatChip>
         <FloatChip icon={Check} tone="bg-emerald-100 text-emerald-600" className="left-[40px] top-[262px]" delay={2.4}>
           Synced to CRM
-        </FloatChip>
-      </>
-    ),
-  },
-  {
-    title: "Find events worth the trip.",
-    body: "Discover conferences where your buyers will be, ranked by ICP fit and expected pipeline.",
-    art: (
-      <>
-        <DiscoverCard />
-        <AudienceCard />
-        <FloatChip icon={Compass} tone="bg-orange-50 text-[#ff5400]" className="left-[170px] top-0" delay={0}>
-          94% ICP match
-        </FloatChip>
-        <FloatChip icon={Users} tone="bg-violet-50 text-violet-600" className="left-[30px] top-[280px]" delay={1.6}>
-          Team assigned
-        </FloatChip>
-      </>
-    ),
-  },
-  {
-    title: "Turn every meeting into revenue.",
-    body: "AI notes, demo bookings and follow-up campaigns, so no conversation goes cold.",
-    art: (
-      <>
-        <NotesCard />
-        <CampaignCard />
-        <FloatChip icon={Sparkles} tone="bg-violet-50 text-violet-600" className="left-[170px] top-0" delay={0}>
-          Notes summarized
-        </FloatChip>
-        <FloatChip icon={Send} tone="bg-emerald-100 text-emerald-600" className="left-[44px] top-[288px]" delay={1.4}>
-          Follow-up sent
         </FloatChip>
       </>
     ),
@@ -550,7 +492,7 @@ function AuthCarousel() {
       `}</style>
       <div className="relative flex w-full flex-col overflow-hidden rounded-[28px] bg-[#fffdf2] bg-[radial-gradient(120%_90%_at_100%_100%,#ffe78f_0%,#fff3c4_38%,rgba(255,251,234,0)_72%)] px-10 pb-10 pt-9">
         <Link href="/" className="relative z-10 inline-flex w-fit items-center">
-          <img src="/images/pana-space.svg" alt="Pana Outbound" className="h-7 w-auto" />
+          <BrandLogo />
         </Link>
 
         <div className="relative flex flex-1 items-center justify-center" aria-hidden="true">

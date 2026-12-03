@@ -9,8 +9,8 @@ export const DEMO_BOOKINGS_DESC_FIRST_FIELDS = [
 ] as const;
 
 export const DEMO_BOOKINGS_SORT_OPTIONS: readonly SortOption[] = [
-  { value: "-start_time", label: "Demo time: newest" },
-  { value: "start_time", label: "Demo time: oldest" },
+  { value: "-start_time", label: "Meeting time: newest" },
+  { value: "start_time", label: "Meeting time: oldest" },
   { value: "lead_name", label: "Lead: A–Z" },
   { value: "-lead_name", label: "Lead: Z–A" },
   { value: "event_name", label: "Event: A–Z" },
@@ -22,8 +22,8 @@ export const DEMO_BOOKINGS_SORT_OPTIONS: readonly SortOption[] = [
 ];
 
 export const LEAD_DEMOS_SORT_OPTIONS: readonly SortOption[] = [
-  { value: "-start_time", label: "Demo time: newest" },
-  { value: "start_time", label: "Demo time: oldest" },
+  { value: "-start_time", label: "Meeting time: newest" },
+  { value: "start_time", label: "Meeting time: oldest" },
   { value: "status", label: "Status: A–Z" },
   { value: "-status", label: "Status: Z–A" },
   { value: "event_name", label: "Event: A–Z" },

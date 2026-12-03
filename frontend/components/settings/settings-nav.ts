@@ -4,20 +4,13 @@ import {
   MessageSquare,
   Settings as SettingsIcon,
   Users,
-  CreditCard,
-  Tag,
   Target,
-  CircleDot,
-  FileText,
-  Lock,
-  Plug,
-  Globe,
   Mail,
   MailX,
   Bell,
-  Code2,
   Layers,
   Building2,
+  Sparkles,
 } from "lucide-react";
 
 export type SettingsNavItem = {
@@ -47,21 +40,78 @@ export type SettingsNavGroup = {
 
 const feedbackUrl = process.env.NEXT_PUBLIC_FEEDBACK_URL;
 
+/**
+ * Kept deliberately short: the agent does the work, so settings only cover what
+ * it needs from you. Older pages (tags, custom fields, templates, roles,
+ * developers, …) still open by URL but are not listed.
+ */
 export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
   {
+    id: "agent",
+    label: "Agent",
+    sections: [
+      {
+        id: "agent",
+        label: "Agent",
+        items: [
+          { id: "agent", label: "Agent behaviour", icon: Sparkles, path: "/settings/agent" },
+          { id: "company-profile", label: "Company & offer", icon: Building2, path: "/settings/company-profile" },
+          { id: "icp", label: "Targeting", icon: Target, path: "/settings/icp" },
+          { id: "integrations", label: "Mailboxes", icon: Mail, path: "/settings/integrations" },
+          {
+            id: "email-unsubscribes",
+            label: "Do-not-contact",
+            icon: MailX,
+            path: "/settings/email-unsubscribes",
+            adminOnly: true,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "workspace",
+    label: "Workspace",
+    sections: [
+      {
+        id: "workspace",
+        label: "Workspace",
+        items: [
+          {
+            id: "general",
+            label: "General",
+            icon: SettingsIcon,
+            path: "/settings/general",
+            relatedPaths: ["/settings/general", "/email-signature", "/email-signature/editor"],
+          },
+          {
+            id: "team",
+            label: "Team",
+            icon: Users,
+            path: "/settings/team",
+            relatedPaths: ["/settings/team", "/settings/roles-permissions"],
+            teamOnly: true,
+          },
+          {
+            id: "plans",
+            label: "Plan & credits",
+            icon: Layers,
+            path: "/settings/plans",
+            relatedPaths: ["/settings/plans", "/settings/billing"],
+          },
+        ],
+      },
+    ],
+  },
+  {
     id: "personal",
-    label: "Personal",
+    label: "You",
     sections: [
       {
         id: "account",
-        label: "Account",
+        label: "You",
         items: [
-          {
-            id: "profile",
-            label: "Profile",
-            icon: User,
-            path: "/settings/profile",
-          },
+          { id: "profile", label: "Profile", icon: User, path: "/settings/profile" },
           {
             id: "notifications",
             label: "Notifications",
@@ -84,144 +134,6 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       },
     ],
   },
-  {
-    id: "workspace",
-    label: "Workspace",
-    sections: [
-      {
-        id: "general",
-        label: "Organization",
-        items: [
-          {
-            id: "general",
-            label: "General",
-            icon: SettingsIcon,
-            path: "/settings/general",
-            relatedPaths: [
-              "/settings/general",
-              "/email-signature",
-              "/email-signature/editor",
-            ],
-          },
-          {
-            id: "company-profile",
-            label: "Company profile",
-            icon: Building2,
-            path: "/settings/company-profile",
-          },
-          {
-            id: "icp",
-            label: "Ideal customer profiles",
-            icon: Target,
-            path: "/settings/icp",
-          },
-          {
-            id: "team",
-            label: "Teams",
-            icon: Users,
-            path: "/settings/team",
-            teamOnly: true,
-          },
-          {
-            id: "roles-permissions",
-            label: "Roles & Permissions",
-            icon: Lock,
-            path: "/settings/roles-permissions",
-            adminOnly: true,
-            teamOnly: true,
-          },
-        ],
-      },
-      {
-        id: "billing",
-        label: "Billing",
-        items: [
-          {
-            id: "plans",
-            label: "Plans",
-            icon: Layers,
-            path: "/settings/plans",
-          },
-          {
-            id: "billing",
-            label: "Billing",
-            icon: CreditCard,
-            path: "/settings/billing",
-            adminOnly: true,
-          },
-        ],
-      },
-      {
-        id: "data",
-        label: "Data model",
-        items: [
-          { id: "tags", label: "Tags", icon: Tag, path: "/settings/tags" },
-          {
-            id: "lead-statuses",
-            label: "Prospect statuses",
-            icon: CircleDot,
-            path: "/settings/lead-statuses",
-            teamOnly: true,
-          },
-          {
-            id: "custom-fields",
-            label: "Custom Fields",
-            icon: FileText,
-            path: "/settings/custom-fields",
-          },
-        ],
-      },
-      {
-        id: "content",
-        label: "Content",
-        items: [
-          {
-            id: "email-templates",
-            label: "Email Templates",
-            icon: Mail,
-            path: "/settings/email-templates",
-            teamOnly: true,
-          },
-          {
-            id: "email-unsubscribes",
-            label: "Unsubscribed emails",
-            icon: MailX,
-            path: "/settings/email-unsubscribes",
-            adminOnly: true,
-            teamOnly: true,
-          },
-          {
-            id: "domains",
-            label: "Public domains",
-            icon: Globe,
-            path: "/settings/domains",
-            adminOnly: true,
-            teamOnly: true,
-          },
-        ],
-      },
-      {
-        id: "integrations",
-        label: "Integrations",
-        items: [
-          {
-            id: "integrations",
-            label: "Integrations",
-            icon: Plug,
-            path: "/settings/integrations",
-          },
-          {
-            id: "developers",
-            label: "Developers",
-            icon: Code2,
-            path: "/settings/developers",
-            adminOnly: true,
-            teamOnly: true,
-          },
-        ],
-      },
-    ],
-  },
 ];
 
 export function flattenSettingsNav(groups: SettingsNavGroup[]): SettingsNavItem[] {
@@ -230,6 +142,7 @@ export function flattenSettingsNav(groups: SettingsNavGroup[]): SettingsNavItem[
 
 /** Settings an individual workspace can open. Everything else is team-only. */
 const INDIVIDUAL_SETTINGS_PREFIXES = [
+  "/settings/agent",
   "/settings/profile",
   "/settings/general",
   "/settings/team",

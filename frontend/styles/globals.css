@@ -32,15 +32,15 @@
   --card-foreground: 222.2 47.4% 11.2%;
   --border: 214.3 31.8% 91.4%;
   --input: 214.3 31.8% 91.4%;
-  --primary: 25 95% 53%;
-  --primary-foreground: 210 40% 98%;
+  --primary: 245 78% 60%;
+  --primary-foreground: 0 0% 100%;
   --secondary: 210 40% 96.1%;
   --secondary-foreground: 222.2 47.4% 11.2%;
   --accent: 210 40% 96.1%;
   --accent-foreground: 222.2 47.4% 11.2%;
   --destructive: 0 84.2% 60.2%;
   --destructive-foreground: 210 40% 98%;
-  --ring: 25 95% 53%;
+  --ring: 245 78% 60%;
   --radius: 0.75rem;
 }
 
@@ -55,15 +55,15 @@
   --card-foreground: 210 40% 98%;
   --border: 217.2 32.6% 16%;
   --input: 217.2 32.6% 16%;
-  --primary: 25 95% 53%;
-  --primary-foreground: 210 40% 98%;
+  --primary: 245 90% 70%;
+  --primary-foreground: 0 0% 100%;
   --secondary: 217.2 32.6% 14%;
   --secondary-foreground: 210 40% 98%;
   --accent: 217.2 32.6% 14%;
   --accent-foreground: 210 40% 98%;
   --destructive: 0 62.8% 30.6%;
   --destructive-foreground: 0 85.7% 97.3%;
-  --ring: 25 95% 53%;
+  --ring: 245 90% 70%;
 }
 
 @layer base {
@@ -89,23 +89,23 @@
   :root {
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 25 95% 53%;
+    --sidebar-primary: 245 78% 60%;
     --sidebar-primary-foreground: 0 0% 98%;
     --sidebar-accent: 240 4.8% 95.9%;
     --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 25 95% 53%;
+    --sidebar-ring: 245 78% 60%;
   }
 
   .dark {
     --sidebar-background: 224 71% 6%;
     --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 25 95% 53%;
+    --sidebar-primary: 245 90% 70%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 217.2 32.6% 14%;
     --sidebar-accent-foreground: 210 40% 98%;
     --sidebar-border: 217.2 32.6% 16%;
-    --sidebar-ring: 25 95% 53%;
+    --sidebar-ring: 245 90% 70%;
   }
 }
 
@@ -650,4 +650,10 @@ a {
 
 .email-template-editor.ProseMirror h3 {
   font-size: 1rem;
+}
+
+/* Agent cards: a light sweeping across the top bar while an agent works. */
+@keyframes agentscan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(400%); }
 }

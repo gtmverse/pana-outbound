@@ -1,8 +1,15 @@
 from django.urls import path
 
-from apps.outbound.api import views
+from apps.outbound.api import reply_views, views
 
 urlpatterns = [
+    path("autostart/", views.AutostartView.as_view(), name="outbound-autostart"),
+    path("agent/command/", views.AgentCommandView.as_view(), name="outbound-agent-command"),
+    path("overview/", views.OverviewView.as_view(), name="outbound-overview"),
+    path("insights/", views.InsightsView.as_view(), name="outbound-insights"),
+    path("activity/", views.ActivityView.as_view(), name="outbound-activity"),
+    path("replies/", reply_views.ReplyListView.as_view(), name="outbound-replies"),
+    path("replies/<uuid:triage_id>/<str:action>/", reply_views.ReplyActionView.as_view(), name="outbound-reply-action"),
     path("company-profile/", views.CompanyProfileView.as_view(), name="outbound-company-profile"),
     path("company-profile/analyze/", views.CompanyProfileAnalyzeView.as_view(), name="outbound-company-analyze"),
     path("icps/", views.ICPListCreateView.as_view(), name="outbound-icps"),
@@ -21,4 +28,5 @@ urlpatterns = [
     ),
     path("accounts/", views.AccountListView.as_view(), name="outbound-accounts"),
     path("accounts/<uuid:account_id>/", views.AccountDetailView.as_view(), name="outbound-account-detail"),
+    path("prospects/<uuid:lead_id>/emails/", views.ProspectEmailsView.as_view(), name="outbound-prospect-emails"),
 ]

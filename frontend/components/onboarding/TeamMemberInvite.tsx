@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronRight, ChevronLeft, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { onboardingService } from "@/lib/onboardingService";
+import { BrandLogo } from "@/components/brand-logo";
 
 /**
  * TeamMemberInvite Component
@@ -146,11 +147,7 @@ export default function TeamMemberInvite({
           {/* Logo */}
           <div className="flex gap-1 items-center px-2 py-1 rounded-lg">
             <div className="relative w-[186px] h-auto flex items-center justify-center">
-              <img
-                src="/images/pana-space.svg"
-                alt="pana.space Logo"
-                className="w-full h-full object-contain"
-              />
+              <BrandLogo size="lg" />
             </div>
           </div>
 
@@ -186,9 +183,9 @@ export default function TeamMemberInvite({
 
           {/* Stepper */}
           <div className="flex gap-3 items-center justify-center w-full">
-            <div className="flex-1 bg-[#ff5400] h-1.5 rounded-2xl" />
-            <div className="flex-1 bg-[#ff5400] h-1.5 rounded-2xl" />
-            <div className="flex-1 bg-[#ff5400] h-1.5 rounded-2xl" />
+            <div className="flex-1 bg-primary h-1.5 rounded-2xl" />
+            <div className="flex-1 bg-primary h-1.5 rounded-2xl" />
+            <div className="flex-1 bg-primary h-1.5 rounded-2xl" />
           </div>
         </div>
       </div>
@@ -279,7 +276,7 @@ export default function TeamMemberInvite({
                   disabled={
                     isSubmitting || loading || !emailInput.trim() || !role
                   }
-                  className="bg-[#ff5400] px-6 py-4 rounded-lg text-sm font-medium text-white hover:bg-[#e64d00] disabled:opacity-50 disabled:cursor-not-allowed transition-all whitespace-nowrap"
+                  className="bg-primary px-6 py-4 rounded-lg text-sm font-medium text-white hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all whitespace-nowrap"
                 >
                   Add Member
                 </button>
@@ -349,7 +346,7 @@ export default function TeamMemberInvite({
                 type="button"
                 onClick={handleSubmit}
                 disabled={isSubmitting || loading || teamMembers.length === 0}
-                className="bg-[#ff5400] flex gap-1 items-center justify-center px-4 py-3 rounded-lg hover:bg-[#e64d00] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                className="bg-primary flex gap-1 items-center justify-center px-4 py-3 rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
               >
                 <span className="font-medium text-white text-sm pl-2">
                   {isSubmitting || loading

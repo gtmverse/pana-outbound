@@ -77,11 +77,27 @@ def _is_blocked_ip(ip: ipaddress._BaseAddress) -> bool:
     )
 
 
+_LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
+
+
+def _local_dev_host_allowed(normalized: str) -> bool:
+    """Local dev only: let mailboxes point at the dev mail server on this machine."""
+    from django.conf import settings as dj_settings
+
+    return bool(
+        dj_settings.DEBUG
+        and getattr(dj_settings, 'SMTP_ALLOW_LOCAL_HOSTS', False)
+        and normalized in _LOCAL_HOSTS
+    )
+
+
 def validate_smtp_host(host: str) -> str:
     """Reject empty, localhost, and private/link-local destinations (SSRF guard)."""
     normalized = (host or '').strip().lower().rstrip('.')
     if not normalized:
         raise SmtpValidationError('SMTP host is required')
+    if _local_dev_host_allowed(normalized):
+        return normalized
     if normalized in {'localhost', '127.0.0.1', '0.0.0.0', '::1'} or normalized.endswith(
         '.localhost'
     ):
@@ -124,6 +140,8 @@ def trust_configured_host(host: str) -> str:
     normalized = (host or '').strip().lower().rstrip('.')
     if not normalized:
         raise SmtpValidationError('Host is required')
+    if _local_dev_host_allowed(normalized):
+        return normalized
     if normalized in {'localhost', '127.0.0.1', '0.0.0.0', '::1'} or normalized.endswith(
         '.localhost'
     ):

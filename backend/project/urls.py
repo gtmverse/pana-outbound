@@ -55,3 +55,8 @@ if settings.DEBUG:
         path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     ]
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+if settings.DEBUG and getattr(settings, 'SMTP_ALLOW_LOCAL_HOSTS', False):
+    from apps.outbound.api.dev_views import simulate_inbound_reply
+
+    urlpatterns += [path('api/dev/mail/inbound/', simulate_inbound_reply, name='dev-mail-inbound')]

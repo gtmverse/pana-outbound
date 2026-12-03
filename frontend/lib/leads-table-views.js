@@ -8,7 +8,7 @@ import {
 
 export const DEFAULT_LEADS_VIEW_ID = "__default__";
 /** Display label for the built-in “all rows” table view (toolbar + dropdown). */
-export const DEFAULT_LEADS_VIEW_LABEL = "All Leads";
+export const DEFAULT_LEADS_VIEW_LABEL = "All prospects";
 
 export const PREDEFINED_LEADS_VIEW_IDS = {
   ALL: DEFAULT_LEADS_VIEW_ID,
@@ -22,13 +22,13 @@ export const PREDEFINED_LEADS_VIEW_IDS = {
 
 /** Product-defined views shown for every workspace member (not user-editable). */
 export const PREDEFINED_LEADS_VIEWS = [
-  { id: PREDEFINED_LEADS_VIEW_IDS.ALL, title: "All Leads" },
+  { id: PREDEFINED_LEADS_VIEW_IDS.ALL, title: "All prospects" },
   { id: PREDEFINED_LEADS_VIEW_IDS.NEW_THIS_WEEK, title: "New This Week" },
   { id: PREDEFINED_LEADS_VIEW_IDS.THIS_MONTH, title: "This Month" },
-  { id: PREDEFINED_LEADS_VIEW_IDS.MY_LEADS, title: "My Leads" },
-  { id: PREDEFINED_LEADS_VIEW_IDS.HOT_LEADS, title: "Hot Leads" },
-  { id: PREDEFINED_LEADS_VIEW_IDS.SCANNED_LEADS, title: "Scanned Leads" },
-  { id: PREDEFINED_LEADS_VIEW_IDS.UNASSIGNED, title: "Unassigned Leads" },
+  { id: PREDEFINED_LEADS_VIEW_IDS.MY_LEADS, title: "My prospects" },
+  { id: PREDEFINED_LEADS_VIEW_IDS.HOT_LEADS, title: "Hot prospects" },
+  { id: PREDEFINED_LEADS_VIEW_IDS.SCANNED_LEADS, title: "Scanned prospects" },
+  { id: PREDEFINED_LEADS_VIEW_IDS.UNASSIGNED, title: "Unassigned prospects" },
 ];
 
 const PREDEFINED_LEADS_VIEW_ID_SET = new Set(

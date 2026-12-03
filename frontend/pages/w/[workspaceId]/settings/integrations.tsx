@@ -1419,7 +1419,7 @@ export default function IntegrationsPage() {
         name: "MCP (Model Context Protocol)",
         provider: "MCP",
         description:
-          "Connect Claude Desktop and ChatGPT to interact with your Pana Outbound workspace, leads, and events.",
+          "Connect Claude Desktop and ChatGPT to interact with your Pana Outbound workspace, prospects and campaigns.",
         icon: "⚡",
         logoUrl: "",
         category: "mcp",

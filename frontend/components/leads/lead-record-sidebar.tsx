@@ -218,7 +218,7 @@ export default function LeadRecordSidebar({
   const [showAllDetails, setShowAllDetails] = useState(false);
 
   return (
-    <RecordSidebarShell className="self-stretch lg:overflow-y-auto">
+    <RecordSidebarShell className="overflow-hidden rounded-2xl border border-gray-200/80 dark:border-border lg:h-auto lg:w-80 lg:self-start lg:border">
       <div className="px-4 py-3">
           <RecordSidebarDetailsTitle />
 
@@ -579,7 +579,7 @@ export default function LeadRecordSidebar({
           <button
             type="button"
             onClick={() => setShowAllDetails((open) => !open)}
-            className="mt-2 text-xs font-medium text-[#8061FF] hover:underline"
+            className="mt-2 text-xs font-medium text-primary hover:underline"
           >
             {showAllDetails ? "Show less" : "View more"}
           </button>

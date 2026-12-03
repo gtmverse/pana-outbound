@@ -19,7 +19,13 @@ export type CompanyProfile = {
   status: CompanyProfileStatus;
   error?: string | null;
   analyzed_at?: string | null;
+  /** Used instead of a website when the customer has none. */
+  description?: string;
+  booking_url?: string;
+  reply_mode?: ReplyMode;
 };
+
+export type ReplyMode = "auto" | "draft" | "off";
 
 export type IcpFilters = {
   person_titles: string[];
@@ -100,6 +106,10 @@ export type Campaign = {
   stats: CampaignStats;
   review_batch_size?: number;
   review_approved?: boolean;
+  performance?: SegmentPerformance;
+  capacity_weight?: number | string;
+  auto_created?: boolean;
+  fit_score?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -118,6 +128,9 @@ export type CampaignLeadStage =
   | "drafted"
   | "enrolled"
   | "replied"
+  | "interested"
+  | "meeting"
+  | "not_interested"
   | "bounced"
   | "finished"
   | "skipped"
@@ -193,6 +206,276 @@ export const EMPTY_BUDGET: CampaignBudget = {
   end_date: null,
 };
 
+/* ---------- Autostart: website in, running agent out ---------- */
+
+export type AutostartStepKey = "learn" | "segments" | "prospects" | "emails" | "send";
+export type AutostartStepStatus = "pending" | "running" | "done" | "failed" | "blocked";
+export type AutostartJobStatus = "running" | "waiting" | "done" | "failed";
+export type AutostartBlocker = "" | "mailbox" | "credits";
+
+export type AutostartStep = {
+  key: AutostartStepKey;
+  label: string;
+  status: AutostartStepStatus;
+  detail?: string;
+};
+
+export type AutostartJob = {
+  id: string;
+  status: AutostartJobStatus;
+  blocker: AutostartBlocker;
+  error?: string;
+  website_url?: string;
+  description?: string;
+  started_at: string;
+  finished_at?: string | null;
+  campaign_ids: string[];
+  steps: AutostartStep[];
+};
+
+export type AutostartInput = {
+  website_url?: string;
+  description?: string;
+  booking_url?: string;
+  restart?: boolean;
+};
+
+export const AUTOSTART_STEPS: { key: AutostartStepKey; label: string }[] = [
+  { key: "learn", label: "Learning what you sell" },
+  { key: "segments", label: "Figuring out who buys it" },
+  { key: "prospects", label: "Finding those exact people" },
+  { key: "emails", label: "Writing each a personal email" },
+  { key: "send", label: "Sending and handling replies" },
+];
+
+/* ---------- Overview (agent dashboard) ---------- */
+
+export type SegmentPerformance = "learning" | "scaling" | "working" | "underperforming";
+
+export type OverviewSegment = {
+  campaign_id: string;
+  icp_id: string;
+  name: string;
+  description?: string;
+  fit_score: number | null;
+  status: CampaignStatus;
+  pause_reason?: string;
+  performance: SegmentPerformance;
+  capacity_weight?: number | string;
+  prospects: number;
+  sent: number;
+  replies: number;
+  hot_leads: number;
+  reply_rate: number | null;
+  credits_spent: number | string;
+};
+
+export type ReplyIntent =
+  | "interested"
+  | "meeting"
+  | "question"
+  | "objection"
+  | "referral"
+  | "not_interested"
+  | "unsubscribe"
+  | "out_of_office"
+  | "auto_reply"
+  | "other";
+
+export type ReplyAction =
+  | "pending"
+  | "auto_replied"
+  | "draft_ready"
+  | "sent"
+  | "stopped"
+  | "rescheduled"
+  | "dismissed"
+  | "none"
+  | "failed";
+
+export type HotLead = {
+  triage_id: string;
+  lead_id: string | null;
+  name: string;
+  title: string;
+  company: string;
+  email: string;
+  intent: ReplyIntent;
+  summary: string;
+  received_at: string | null;
+  action: ReplyAction;
+  campaign_id?: string | null;
+  campaign_name?: string | null;
+};
+
+export type Overview = {
+  profile: Pick<
+    CompanyProfile,
+    "company_name" | "website_url" | "status" | "booking_url" | "reply_mode"
+  > | null;
+  job: AutostartJob | null;
+  credits: { available: number | string; spent_7d: number | string; spent_total: number | string };
+  counts: { prospects: number; emailed: number; replies: number; hot_leads: number; meetings: number };
+  cost_per_hot_lead: number | string | null;
+  blocker: AutostartBlocker;
+  mailboxes_connected: number;
+  segments: OverviewSegment[];
+  hot_leads: HotLead[];
+  activity: { at: string; text: string; agent?: string }[];
+};
+
+export type AgentCommandAction = {
+  type: "add_segment" | "pause_segment" | "resume_segment" | "set_reply_mode" | "set_booking_url" | "none";
+  label: string;
+  ok: boolean;
+  campaign_id?: string | null;
+};
+
+export type AgentCommandResult = { reply: string; actions: AgentCommandAction[] };
+
+export type ActivityItem = {
+  id?: string;
+  at: string;
+  text: string;
+  agent?: string;
+  kind?: string;
+  campaign_id?: string | null;
+  lead_id?: string | null;
+};
+
+export type ActivityPage = { results: ActivityItem[]; next: string | null };
+
+export type ProspectEmail = {
+  id: string;
+  direction: "out" | "in";
+  kind: "sequence" | "agent_reply" | "reply" | "manual";
+  /** Who on the team wrote a manual email. */
+  author?: string;
+  new_thread?: boolean;
+  agent: "quill" | "echo" | null;
+  step: number | null;
+  at: string | null;
+  status: string;
+  from: string;
+  to: string;
+  subject: string;
+  body_html: string;
+  body_text: string;
+  opened_at?: string | null;
+  replied_at?: string | null;
+  bounced?: boolean;
+  error?: string;
+  intent?: ReplyIntent | "";
+  summary?: string;
+  action?: ReplyAction | "";
+  segment: { id: string; name: string } | null;
+};
+
+export type ProspectEmails = {
+  messages: ProspectEmail[];
+  upcoming: { step: number; subject: string; at: string; segment: { id: string; name: string } | null }[];
+  summary: { sent: number; opened: number; replies: number; answered: number; by_you?: number };
+};
+
+/* ---------- Insights ---------- */
+
+export type InsightsTotals = {
+  found: number;
+  sent: number;
+  replies: number;
+  hot_leads: number;
+  meetings: number;
+  credits: number;
+  reply_rate: number | null;
+  cost_per_hot_lead: number | null;
+};
+
+export type InsightsSegment = {
+  id: string;
+  name: string;
+  status: CampaignStatus;
+  performance: SegmentPerformance;
+  fit_score: number | null;
+  found: number;
+  sent: number;
+  replies: number;
+  hot: number;
+  meetings: number;
+  reply_rate: number | null;
+  credits: number;
+  cost_per_hot: number | null;
+};
+
+export type Insights = {
+  days: number;
+  start: string;
+  end: string;
+  totals: InsightsTotals;
+  previous: InsightsTotals;
+  daily: { date: string; sent: number; replies: number; hot_leads: number }[];
+  segments: InsightsSegment[];
+  agents: { agent: string; total: number; kinds: { kind: string; count: number }[] }[];
+  intents: { intent: ReplyIntent; count: number }[];
+};
+
+/* ---------- Reply agent ---------- */
+
+export type TriagedReply = {
+  id: string;
+  thread_id: string | null;
+  intent: ReplyIntent | "";
+  confidence: number | null;
+  summary: string;
+  action: ReplyAction;
+  draft: string;
+  sent_body: string;
+  error?: string;
+  received_at: string | null;
+  snippet: string;
+  lead: { id: string | null; slug?: string; name: string; title: string; company: string; email: string };
+  campaign: { id: string; name: string } | null;
+};
+
+export const INTENT_LABEL: Record<ReplyIntent, string> = {
+  interested: "Interested",
+  meeting: "Wants to meet",
+  question: "Question",
+  objection: "Objection",
+  referral: "Referral",
+  not_interested: "Not interested",
+  unsubscribe: "Unsubscribe",
+  out_of_office: "Out of office",
+  auto_reply: "Auto-reply",
+  other: "Other",
+};
+
+export const ACTION_LABEL: Record<ReplyAction, string> = {
+  pending: "Analyzing",
+  auto_replied: "AI replied",
+  draft_ready: "Draft ready",
+  sent: "Sent",
+  stopped: "Sequence stopped",
+  rescheduled: "Follow-ups rescheduled",
+  dismissed: "Dismissed",
+  none: "No action",
+  failed: "Failed",
+};
+
+export const PERFORMANCE_LABEL: Record<SegmentPerformance, string> = {
+  learning: "Learning",
+  scaling: "Scaling",
+  working: "Working",
+  underperforming: "Underperforming",
+};
+
+/** Hot = a reply worth a human's attention. */
+export const HOT_INTENTS: ReplyIntent[] = ["interested", "meeting", "question", "referral"];
+
+function isNotFound(err: unknown): boolean {
+  const e = err as { status?: number; response?: { status?: number } } | null;
+  return e?.status === 404 || e?.response?.status === 404;
+}
+
 const base = (workspaceId: string) => `/v1/${workspaceId}/outbound`;
 
 /** Lists come back paginated or as a bare array depending on the endpoint. */
@@ -264,8 +547,8 @@ export const outbound = {
   listCampaignLeads: (
     ws: string,
     id: string,
-    params: { stage?: string; page?: number },
-  ): Promise<Paginated<CampaignLead>> =>
+    params: { stage?: string; page?: number; q?: string },
+  ): Promise<Paginated<CampaignLead> & { stage_counts?: Partial<Record<CampaignLeadStage, number>> }> =>
     apiClient.get(`${base(ws)}/campaigns/${id}/leads/`, {
       params: Object.fromEntries(
         Object.entries(params).filter(([, v]) => v !== undefined && v !== "" && v !== "all"),
@@ -283,6 +566,79 @@ export const outbound = {
     }),
   getAccount: (ws: string, id: string): Promise<Account> =>
     apiClient.get(`${base(ws)}/accounts/${id}/`),
+
+  /** Current autostart job, or null when none has run (404 also maps to null). */
+  getAutostart: async (ws: string): Promise<AutostartJob | null> => {
+    try {
+      const data = await apiClient.get(`${base(ws)}/autostart/`);
+      return data && (data as AutostartJob).id ? (data as AutostartJob) : null;
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  },
+  startAutostart: (ws: string, data: AutostartInput): Promise<AutostartJob> =>
+    apiClient.post(`${base(ws)}/autostart/`, data),
+  getOverview: async (ws: string): Promise<Overview | null> => {
+    try {
+      return await apiClient.get(`${base(ws)}/overview/`);
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  },
+  /** Team activity, newest first, keyset-paginated (pass the previous page's `next`). */
+  listActivity: (
+    ws: string,
+    cursor?: string | null,
+    limit = 15,
+    filters: { lead?: string; campaign?: string } = {},
+  ): Promise<ActivityPage> =>
+    apiClient.get(`${base(ws)}/activity/`, {
+      params: {
+        limit,
+        ...(cursor ? { cursor } : {}),
+        ...(filters.lead ? { lead: filters.lead } : {}),
+        ...(filters.campaign ? { campaign: filters.campaign } : {}),
+      },
+    }),
+  /** Every email between the team and one prospect (Emails tab). */
+  getProspectEmails: (ws: string, leadId: string): Promise<ProspectEmails> =>
+    apiClient.get(`${base(ws)}/prospects/${leadId}/emails/`),
+  /** Send an email to the prospect: a reply in the latest thread, or a new email (needs a subject). */
+  sendProspectEmail: (
+    ws: string,
+    leadId: string,
+    data: { body: string; subject?: string; new_thread?: boolean },
+  ): Promise<ProspectEmails> => apiClient.post(`${base(ws)}/prospects/${leadId}/emails/`, data),
+  /** Outreach analytics for the last 7, 30 or 90 days. */
+  getInsights: (ws: string, days: 7 | 30 | 90 = 30): Promise<Insights> =>
+    apiClient.get(`${base(ws)}/insights/`, { params: { days } }),
+  /** Natural-language instruction to the agent ("target schools in Pune", "pause UK"). */
+  agentCommand: (ws: string, text: string): Promise<AgentCommandResult> =>
+    apiClient.post(`${base(ws)}/agent/command/`, { text }),
+  listReplies: async (
+    ws: string,
+    params: { intent?: string; action?: string; campaign?: string } = {},
+  ): Promise<TriagedReply[]> => {
+    try {
+      const data = await apiClient.get(`${base(ws)}/replies/`, {
+        params: Object.fromEntries(
+          Object.entries(params).filter(([, v]) => v !== undefined && v !== "" && v !== "all"),
+        ),
+      });
+      return listResults<TriagedReply>(data as Paginated<TriagedReply> | TriagedReply[]);
+    } catch (err) {
+      if (isNotFound(err)) return [];
+      throw err;
+    }
+  },
+  sendReply: (ws: string, id: string, body?: string): Promise<TriagedReply> =>
+    apiClient.post(`${base(ws)}/replies/${id}/send/`, body ? { body } : {}),
+  dismissReply: (ws: string, id: string): Promise<TriagedReply> =>
+    apiClient.post(`${base(ws)}/replies/${id}/dismiss/`, {}),
+  retriageReply: (ws: string, id: string): Promise<TriagedReply> =>
+    apiClient.post(`${base(ws)}/replies/${id}/retriage/`, {}),
 
   listMailboxes: async (ws: string): Promise<Mailbox[]> => {
     const data = await apiClient.getMailboxConnections(ws);
@@ -316,6 +672,9 @@ export const STAGE_LABEL: Record<CampaignLeadStage, string> = {
   drafted: "Drafted",
   enrolled: "Enrolled",
   replied: "Replied",
+  interested: "Interested",
+  meeting: "Meeting booked",
+  not_interested: "Not interested",
   bounced: "Bounced",
   finished: "Finished",
   skipped: "Skipped",

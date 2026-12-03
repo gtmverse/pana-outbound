@@ -250,7 +250,7 @@ export default function TagForm({
         <SheetDescription>
           {editingTag
             ? "Update tag details"
-            : "Add a new tag to organize your events and leads"}
+            : "Add a new tag to organize your prospects"}
         </SheetDescription>
       </SheetHeader>
       <div className="mt-6">{formContent}</div>

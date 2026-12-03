@@ -682,7 +682,7 @@ export default function PlansPage() {
         <div className="mx-auto w-full max-w-5xl px-8 py-8">
           <SettingsEntityPageHeader
             title="Plans"
-            subtitle="Teams pricing that grows with your events."
+            subtitle="Pay for what the agent does. Top up any time."
           />
 
           {isLoading ? (

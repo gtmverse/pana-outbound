@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
-import { Search, ArrowLeft, X } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import useSWR from "swr";
 import apiClient from "@/lib/apiClient";
@@ -17,7 +17,6 @@ import { workspacePath, workspaceSuffixFromAsPath } from "@/lib/workspacePath";
 import { getPlanSegmentFromMe } from "@/lib/authConfig";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import WorkspaceRouteGuard from "@/components/WorkspaceRouteGuard";
-import { Input } from "@/components/ui/input";
 import {
   isIndividualSettingsPath,
   SETTINGS_NAV_GROUPS,
@@ -33,8 +32,8 @@ interface SettingsLayoutProps {
   contentClassName?: string;
 }
 
-const SIDEBAR_WIDTH = "w-[260px]";
-const HEADER_H = "h-12";
+const SIDEBAR_WIDTH = "w-[232px]";
+const HEADER_H = "h-14";
 const SIDEBAR_SCROLL_KEY = "settings_sidebar_scroll_top";
 let memorySidebarScrollTop = 0;
 
@@ -105,7 +104,7 @@ export default function SettingsLayout({
 
   useEffect(() => {
     if (!router.isReady || !blockedForIndividual || !hrefWs) return;
-    router.replace(workspacePath(hrefWs, "/settings/profile"));
+    router.replace(workspacePath(hrefWs, "/settings/agent"));
   }, [blockedForIndividual, hrefWs, router]);
 
   const { data: accessReqCountData } = useSWR(
@@ -196,10 +195,10 @@ export default function SettingsLayout({
         onClick={saveScrollPos}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors",
+          "group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors",
           active
-            ? "bg-gray-900 text-white dark:bg-primary dark:text-primary-foreground shadow-2xs"
-            : "text-gray-700 dark:text-gray-300 hover:bg-gray-200/70 dark:hover:bg-slate-800 hover:text-gray-950 dark:hover:text-white",
+            ? "bg-white text-gray-950 shadow-sm ring-1 ring-black/[0.06] dark:bg-sidebar-accent dark:text-white dark:ring-white/10"
+            : "text-gray-600 dark:text-gray-300 hover:bg-black/[0.04] dark:hover:bg-sidebar-accent hover:text-gray-950 dark:hover:text-white",
         )}
       >
         {Icon ? (
@@ -207,7 +206,7 @@ export default function SettingsLayout({
             className={cn(
               "h-4 w-4 shrink-0 transition-colors",
               active
-                ? "text-white dark:text-primary-foreground"
+                ? "text-primary"
                 : "text-gray-500 dark:text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200",
             )}
             aria-hidden
@@ -218,9 +217,7 @@ export default function SettingsLayout({
           <span
             className={cn(
               "inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none",
-              active
-                ? "bg-white/20 text-white"
-                : "bg-primary text-white",
+              "bg-primary text-white",
             )}
           >
             {item.badgeCount > 99 ? "99+" : item.badgeCount}
@@ -238,57 +235,32 @@ export default function SettingsLayout({
           <aside
             className={cn(
               SIDEBAR_WIDTH,
-              "flex shrink-0 flex-col border-r border-gray-200 dark:border-border bg-[#f0f0f2] dark:bg-card transition-colors",
+              "flex shrink-0 flex-col border-r border-black/[0.06] dark:border-sidebar-border bg-[#f7f7f8] dark:bg-sidebar transition-colors",
             )}
           >
             <div
               className={cn(
                 HEADER_H,
-                "flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 dark:border-border px-3",
+                "flex shrink-0 items-center justify-between gap-2 px-3",
               )}
             >
               <div className="flex items-center gap-2 min-w-0">
                 <Link
                   href={dashboardHref}
-                  className="rounded-md p-1.5 text-gray-600 dark:text-gray-400 transition-colors hover:bg-white dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white"
-                  aria-label="Back to dashboard"
+                  className="group flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-gray-600 transition-colors hover:bg-black/[0.05] hover:text-gray-950 dark:text-gray-300 dark:hover:bg-sidebar-accent dark:hover:text-white"
+                  aria-label="Back to agent"
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                </Link>
-                <h1 className="text-[15px] font-semibold tracking-tight text-gray-900 dark:text-gray-100">
+                  <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
                   Settings
-                </h1>
+                </Link>
               </div>
               <ThemeToggle align="start" />
-            </div>
-
-            <div className="shrink-0 px-3 pb-2 pt-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500" />
-                <Input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search settings…"
-                  className="h-8 border-gray-300 dark:border-border bg-white dark:bg-card pl-8 pr-8 text-[13px] text-gray-900 dark:text-gray-100 shadow-none placeholder:text-gray-500 focus-visible:ring-gray-400"
-                />
-                {search ? (
-                  <button
-                    type="button"
-                    onClick={() => setSearch("")}
-                    className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-                    aria-label="Clear search"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
-              </div>
             </div>
 
             <nav
               ref={navRef}
               onScroll={handleNavScroll}
-              className="custom-sidebar-scrollbar flex flex-1 flex-col gap-5 overflow-y-auto px-2 pb-4 pt-1"
+              className="custom-sidebar-scrollbar flex flex-1 flex-col gap-5 overflow-y-auto px-2 pb-4 pt-2"
             >
               {navGroups.flatMap((group) =>
                 group.sections.map((section) => {
@@ -297,7 +269,7 @@ export default function SettingsLayout({
 
                   return (
                     <div key={`${group.id}-${section.id}`} className="flex flex-col gap-1">
-                      <p className="px-2.5 pb-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+                      <p className="px-2.5 pb-0.5 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 dark:text-muted-foreground">
                         {heading}
                       </p>
                       <div className="flex flex-col gap-0.5">

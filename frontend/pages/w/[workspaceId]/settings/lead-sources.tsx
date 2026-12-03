@@ -9,7 +9,7 @@ export default function LeadSourcesPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Lead Sources</h1>
           <p className="text-sm text-gray-600 mt-1">
-            Manage lead sources for your events
+            Manage where your prospects come from
           </p>
         </div>
         <Card className="p-6">

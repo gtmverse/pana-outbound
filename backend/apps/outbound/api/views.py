@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
@@ -15,6 +17,7 @@ from apps.outbound.api.serializers import (
     AccountSerializer,
     AnalyzeSerializer,
     AutoCreateSerializer,
+    AutostartSerializer,
     CampaignLeadSerializer,
     CampaignSerializer,
     CampaignUpdateSerializer,
@@ -22,7 +25,7 @@ from apps.outbound.api.serializers import (
     ICPFromTextSerializer,
     ICPSerializer,
 )
-from apps.outbound.models import Account, AutopilotCampaign, CampaignLead, CompanyProfile, ICP
+from apps.outbound.models import Account, AutopilotCampaign, AutostartJob, CampaignLead, CompanyProfile, ICP
 from apps.outbound.services import ai, apollo_sourcing, autopilot, credits
 from apps.outbound.services.campaign_builder import CampaignBuildError, auto_create_campaign
 from apps.outbound.services.website import block_reason, normalize_url
@@ -44,8 +47,9 @@ class OutboundView(WorkspaceModulePermissionMixin):
         return get_object_or_404(Workspace, pk=self.kwargs["workspace_id"])
 
 
-def _error(message: str, code: int = status.HTTP_400_BAD_REQUEST, **extra):
-    return Response({"error": message, **extra}, status=code)
+def _error(message: str, http_status: int = status.HTTP_400_BAD_REQUEST, /, **extra):
+    # http_status is positional-only so callers can pass code="insufficient_credits" in the body.
+    return Response({"error": message, **extra}, status=http_status)
 
 
 # ------------------------------------------------------------------ profile
@@ -88,6 +92,125 @@ class CompanyProfileAnalyzeView(OutboundView, APIView):
         user_id = str(request.user.id)
         transaction.on_commit(lambda: analyze_company_profile.delay(str(workspace_id), user_id))
         return Response({"status": profile.status}, status=status.HTTP_202_ACCEPTED)
+
+
+# ---------------------------------------------------------------- autostart
+
+
+class AutostartView(OutboundView, APIView):
+    """POST: website or description in, the agent does the rest. GET: progress."""
+
+    def get(self, request, workspace_id):
+        from django.http import HttpResponse
+
+        from apps.outbound.services.autostart import job_payload, latest_job
+
+        payload = job_payload(latest_job(workspace_id))
+        if payload is None:  # DRF renders None as an empty body
+            return HttpResponse("null", content_type="application/json")
+        return Response(payload)
+
+    def post(self, request, workspace_id):
+        from apps.outbound.services import autostart
+
+        serializer = AutostartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        url = (data.get("website_url") or "").strip()
+        description = (data.get("description") or "").strip()
+        if data.get("restart") and not url and not description:
+            previous = autostart.latest_job(workspace_id)
+            profile = CompanyProfile.objects.filter(workspace_id=workspace_id).first()
+            url = (previous.website_url if previous else "") or (profile.website_url if profile else "")
+            description = (previous.description if previous else "") or (profile.description if profile else "")
+            if not url and not description:
+                return _error("Enter your website, or describe what you sell in a sentence or two.")
+        if url:
+            url = normalize_url(url)
+            reason = block_reason(url)
+            if reason:
+                return _error(reason)
+        running = AutostartJob.objects.filter(workspace_id=workspace_id, status=AutostartJob.Status.RUNNING)
+        if running.exists():
+            if not data.get("restart"):
+                return _error(
+                    "Autopilot setup is already running.",
+                    status.HTTP_409_CONFLICT,
+                    job=autostart.job_payload(running.first()),
+                )
+            running.update(status=AutostartJob.Status.FAILED, error="Restarted.")
+        job = autostart.start(
+            self.workspace(),
+            user=request.user,
+            website_url=url,
+            description=description,
+            booking_url=(data.get("booking_url") or "").strip(),
+        )
+        return Response(autostart.job_payload(job), status=status.HTTP_202_ACCEPTED)
+
+
+class AgentCommandView(OutboundView, APIView):
+    """POST {"text": ...}: one plain-language instruction for the agent."""
+
+    def post(self, request, workspace_id):
+        from apps.outbound.services import agent_command
+
+        text = request.data.get("text") if isinstance(request.data, dict) else ""
+        if not isinstance(text, str) or not text.strip():
+            return _error("Tell the agent what to do.")
+        try:
+            result = agent_command.run(self.workspace(), request.user, text)
+        except agent_command.CommandError as exc:
+            extra = {"code": "insufficient_credits"} if exc.status == 402 else {}
+            return _error(str(exc), exc.status, **extra)
+        return Response(result)
+
+
+class OverviewView(OutboundView, APIView):
+    def get(self, request, workspace_id):
+        from apps.outbound.services.overview import build_overview
+
+        return Response(build_overview(workspace_id))
+
+
+class InsightsView(OutboundView, APIView):
+    """Outreach analytics for the last N days: ?days=7|30|90 (default 30)."""
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services import insights
+
+        days = insights.parse_days(request.query_params.get("days"))
+        if days is None:
+            return _error("days must be 7, 30 or 90.")
+        return Response(insights.build_insights(workspace_id, days))
+
+
+class ActivityView(OutboundView, APIView):
+    """The team's activity log, newest first: ?cursor=<next>&limit=1..50[&lead=<id>][&campaign=<id>]."""
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services import agent_events
+
+        try:
+            limit = int(request.query_params.get("limit") or 15)
+        except ValueError:
+            return _error("limit must be a number.")
+        filters = {}
+        for param, key in (("lead", "lead_id"), ("campaign", "campaign_id")):
+            value = request.query_params.get(param)
+            if value:
+                try:
+                    filters[key] = uuid.UUID(value)
+                except ValueError:
+                    return _error(f"{param} must be an id.")
+        try:
+            return Response(
+                agent_events.page(
+                    workspace_id, cursor=request.query_params.get("cursor") or None, limit=limit, **filters
+                )
+            )
+        except agent_events.BadCursor:
+            return _error("Invalid cursor.")
 
 
 # --------------------------------------------------------------------- ICPs
@@ -301,11 +424,65 @@ class CampaignLeadsView(OutboundView, generics.ListAPIView):
         campaign = get_object_or_404(
             AutopilotCampaign, pk=self.kwargs["campaign_id"], workspace_id=self.kwargs["workspace_id"]
         )
-        qs = CampaignLead.objects.filter(campaign=campaign).select_related("lead")
-        stage = (self.request.query_params.get("stage") or "").strip()
-        if stage and stage != "all":
-            qs = qs.filter(stage=stage)
-        return qs
+        base = CampaignLead.objects.filter(campaign=campaign).select_related("lead")
+        q = (self.request.query_params.get("q") or "").strip()
+        if q:
+            from django.db.models import Q
+
+            base = base.filter(
+                Q(lead__first_name__icontains=q)
+                | Q(lead__last_name__icontains=q)
+                | Q(lead__email__icontains=q)
+                | Q(lead__company__icontains=q)
+                | Q(lead__job_title__icontains=q)
+                | Q(preview__first_name__icontains=q)
+                | Q(preview__company__icontains=q)
+                | Q(preview__title__icontains=q)
+            )
+        # Counts per stage for the filter bar (after search, before the stage filter).
+        self._stage_counts = dict(base.order_by().values_list("stage").annotate(n=Count("id")))
+        stages = [s.strip() for s in (self.request.query_params.get("stage") or "").split(",") if s.strip()]
+        stages = [s for s in stages if s != "all"]
+        if stages:
+            base = base.filter(stage__in=stages)
+        return base
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        if isinstance(response.data, dict):
+            response.data["stage_counts"] = getattr(self, "_stage_counts", {})
+        return response
+
+
+class ProspectEmailsView(OutboundView, APIView):
+    """Every email between the team and one prospect: GET .../prospects/<lead_id>/emails/."""
+
+    def get(self, request, workspace_id, lead_id):
+        from apps.leads.models import Lead
+        from apps.outbound.services import prospect_emails
+
+        lead = get_object_or_404(Lead.objects.select_related("workspace"), pk=lead_id, workspace_id=workspace_id)
+        return Response(prospect_emails.thread(workspace_id, lead))
+
+    def post(self, request, workspace_id, lead_id):
+        """Send an email to the prospect: {"body", "subject"?, "new_thread"?: bool}."""
+        from apps.leads.models import Lead
+        from apps.outbound.services import prospect_emails
+
+        lead = get_object_or_404(Lead.objects.select_related("workspace"), pk=lead_id, workspace_id=workspace_id)
+        data = request.data or {}
+        try:
+            result = prospect_emails.send(
+                workspace_id,
+                lead,
+                body=str(data.get("body") or ""),
+                subject=str(data.get("subject") or ""),
+                new_thread=bool(data.get("new_thread")),
+                user=request.user,
+            )
+        except prospect_emails.SendError as exc:
+            return _error(str(exc), exc.status)
+        return Response(result, status=status.HTTP_201_CREATED)
 
 
 # ----------------------------------------------------------------- accounts

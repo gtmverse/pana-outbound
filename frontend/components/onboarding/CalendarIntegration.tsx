@@ -11,6 +11,7 @@ import {
   storeOAuthSession,
 } from "@/lib/integrations";
 import { getMeUserId } from "@/lib/meProfile";
+import { BrandLogo } from "@/components/brand-logo";
 
 /**
  * CalendarIntegration Component
@@ -206,11 +207,7 @@ export default function CalendarIntegration({
           {/* Logo */}
           <div className="flex gap-1 items-center px-2 py-1 rounded-lg">
             <div className="relative w-[186px] h-auto flex items-center justify-center">
-              <img
-                src="/images/pana-space.svg"
-                alt="pana.space Logo"
-                className="w-full h-full object-contain"
-              />
+              <BrandLogo size="lg" />
             </div>
           </div>
 
@@ -239,17 +236,17 @@ export default function CalendarIntegration({
                 Connect Your Calendar
               </h2>
               <p className="font-normal text-[#4a4a4a] text-sm leading-[1.25]">
-                Sync your events and never miss a meeting.
+                Sync your calendar so the agent can book meetings.
               </p>
             </div>
           </div>
 
           {/* Stepper */}
           <div className="flex gap-3 items-center justify-center w-full">
-            <div className="flex-1 bg-[#ff5400] h-1.5 rounded-2xl" />
-            <div className="flex-1 bg-[#ff5400] h-1.5 rounded-2xl" />
-            <div className="flex-1 bg-[#ff5400] h-1.5 rounded-2xl" />
-            <div className="flex-1 bg-[#ff5400] h-1.5 rounded-2xl" />
+            <div className="flex-1 bg-primary h-1.5 rounded-2xl" />
+            <div className="flex-1 bg-primary h-1.5 rounded-2xl" />
+            <div className="flex-1 bg-primary h-1.5 rounded-2xl" />
+            <div className="flex-1 bg-primary h-1.5 rounded-2xl" />
             <div className="flex-1 bg-[#b2b2b2] h-1.5 rounded-2xl" />
           </div>
         </div>
@@ -266,8 +263,8 @@ export default function CalendarIntegration({
                 Calendar Integration
               </h2>
               <p className="font-normal text-[#4a4a4a] text-sm leading-[1.25]">
-                Connect Google Calendar or Microsoft Outlook to automatically sync
-                your events.
+                Connect Google Calendar or Microsoft Outlook so meetings the agent
+                books land on your calendar.
               </p>
             </div>
 
@@ -300,7 +297,7 @@ export default function CalendarIntegration({
                 )}
 
                 {/* Google Calendar Card */}
-                <div className="border-2 border-[#e5e7eb] transition-all hover:border-[#ff5400] rounded-lg p-6">
+                <div className="border-2 border-[#e5e7eb] transition-all hover:border-primary rounded-lg p-6">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
                       <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-white shadow-sm">
@@ -363,7 +360,7 @@ export default function CalendarIntegration({
                 </div>
 
                 {/* Microsoft Outlook Card */}
-                <div className="border-2 border-[#e5e7eb] transition-all hover:border-[#ff5400] rounded-lg p-6">
+                <div className="border-2 border-[#e5e7eb] transition-all hover:border-primary rounded-lg p-6">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
                       <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-white shadow-sm">
@@ -425,7 +422,7 @@ export default function CalendarIntegration({
                 <div className="rounded-lg bg-orange-50 p-4">
                   <div className="flex gap-3">
                     <svg
-                      className="h-5 w-5 flex-shrink-0 text-[#ff5400]"
+                      className="h-5 w-5 flex-shrink-0 text-primary"
                       fill="currentColor"
                       viewBox="0 0 20 20"
                     >
@@ -477,7 +474,7 @@ export default function CalendarIntegration({
                 type="button"
                 onClick={handleContinue}
                 disabled={isConnecting || loading}
-                className="bg-[#ff5400] flex gap-1 items-center justify-center px-4 py-3 rounded-lg hover:bg-[#e64d00] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                className="bg-primary flex gap-1 items-center justify-center px-4 py-3 rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
               >
                 <span className="font-medium text-white text-sm pl-2">
                   {isConnecting || loading ? "Processing..." : "Continue"}

@@ -18,7 +18,7 @@ import {
 } from "@/components/reports/module-report-sub-nav";
 import LayoutHeaderTitle from "@/components/layout-header-title";
 import { NavUser } from "@/components/nav-user";
-import { TopbarSearch } from "@/components/topbar-search";
+import { AskAgentBar } from "@/components/ask-agent-bar";
 
 export default function LayoutHeader({ title: defaultTitle = "" }) {
   const { title, subtitle, actions, suppressTitle, hideBorder } = useHeader();
@@ -29,6 +29,13 @@ export default function LayoutHeader({ title: defaultTitle = "" }) {
   const hidePageTitle =
     suppressTitle || Boolean(moduleTabConfig?.suppressTitle);
   const isRecordDetailPage = isRecordDetailPath(router.pathname);
+  // These detail pages draw their own "← Back" link above the title.
+  const hasInPageBack = [
+    "/w/[workspaceId]/leads/[id]",
+    "/w/[workspaceId]/demo-bookings/[id]",
+    "/w/[workspaceId]/autopilot/[id]",
+    "/w/[workspaceId]/accounts/[id]",
+  ].includes(router.pathname);
 
   const handleBack = () => {
     navigateToRecordList(router);
@@ -54,7 +61,7 @@ export default function LayoutHeader({ title: defaultTitle = "" }) {
           ) : null
         ) : (
           <>
-            {title && (
+            {title && !hasInPageBack && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -83,9 +90,9 @@ export default function LayoutHeader({ title: defaultTitle = "" }) {
         )}
       </div>
 
-      {/* Center Search Bar */}
+      {/* Ask your agent (⌘K) */}
       <div className="flex flex-1 items-center justify-center max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl mx-4">
-        <TopbarSearch />
+        <AskAgentBar />
       </div>
 
       {/* Right Section */}

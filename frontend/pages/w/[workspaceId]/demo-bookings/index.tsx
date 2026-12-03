@@ -28,7 +28,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { QRCodeCanvas } from "qrcode.react";
 import MainLayout from "@/components/main-layout";
-import { Card } from "@/components/ui/card";
+import { AgentAvatar } from "@/components/outbound/agents";
 import {
   Table,
   TableBody,
@@ -1541,7 +1541,7 @@ export default function DemoBookingsPage() {
         <div className="flex items-center justify-end gap-2">
           <Button size="sm" className="gap-1.5" onClick={() => setNewDemoOpen(true)}>
             <Plus className="h-4 w-4" />
-            New demo
+            New meeting
           </Button>
           <DemoBookingsMoreMenu
             syncing={syncing}
@@ -1573,7 +1573,7 @@ export default function DemoBookingsPage() {
           onClick={() => setNewDemoOpen(true)}
         >
           <Plus className="h-4 w-4" />
-          New demo
+          New meeting
         </Button>
         <DemoBookingsMoreMenu
           syncing={syncing}
@@ -1628,8 +1628,8 @@ export default function DemoBookingsPage() {
     }
     return (
       <>
-        <div className="flex h-full min-h-0 w-full flex-col bg-white">
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-4 lg:px-6 lg:pb-6">
+        <div className="flex h-full min-h-0 w-full flex-col bg-[#fbfbfc] dark:bg-background">
+          <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-y-auto px-4 py-8 sm:px-8">
             <DemoBookingsReports workspaceId={workspaceId} />
           </div>
         </div>
@@ -1646,27 +1646,48 @@ export default function DemoBookingsPage() {
 
   return (
     <>
-      <div className="flex h-full min-h-0 w-full flex-col bg-white">
-        {showConnectEmptyState ? (
-          <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-4 lg:px-6 lg:pb-6">
-            <Card className="mt-2 border border-dashed border-gray-200 bg-white shadow-sm">
-            <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-              <div className="mb-4 rounded-full bg-primary/10 p-4">
-                <Calendar className="h-8 w-8 text-primary" />
+      <div className="min-h-full w-full bg-[#fbfbfc] dark:bg-background">
+        <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white shadow-sm">
+                  <Calendar className="h-4 w-4" />
+                </span>
+                <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">
+                  Meetings
+                </h1>
               </div>
-              <h2 className="text-lg font-semibold text-gray-900">
-                No demo bookings yet
-              </h2>
-              <p className="mt-2 max-w-md text-sm text-gray-500">
-                Demos you create or sync from Calendly show up here.
-              </p>
+              <div className="mt-3 flex items-start gap-2.5">
+                <AgentAvatar id="echo" size="sm" />
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Calls booked with prospects. <span className="font-semibold text-pink-700 dark:text-pink-300">Echo</span>{" "}
+                  shares your booking link with interested replies, and every booked call lands here.
+                </p>
+              </div>
             </div>
-          </Card>
+            {!showConnectEmptyState && totalCount > 0 ? (
+              <div className="rounded-2xl border border-gray-200/80 bg-white px-4 py-3 dark:border-border dark:bg-card">
+                <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">Meetings</p>
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums tracking-tight text-gray-950 dark:text-foreground">
+                  {totalCount.toLocaleString()}
+                </p>
+              </div>
+            ) : null}
+          </div>
+        {showConnectEmptyState ? (
+          <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-white px-6 py-16 text-center dark:border-border dark:bg-card">
+            <AgentAvatar id="echo" size="lg" />
+            <h2 className="mt-4 text-base font-semibold text-gray-900 dark:text-foreground">No meetings yet</h2>
+            <p className="mt-1 max-w-md text-sm text-muted-foreground">
+              When an interested prospect books a call through your booking link, Echo files it here. You can also
+              add one yourself or sync your calendar.
+            </p>
           </div>
         ) : awaitingConnectEmpty ? (
           <SectionLoader className="min-h-[40vh] flex-1" />
         ) : (
-        <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-4 lg:px-6 lg:pb-6">
+        <div className="mt-6 flex min-w-0 flex-col">
         <TooltipProvider delayDuration={200}>
         <div className="flex w-full min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1674,11 +1695,11 @@ export default function DemoBookingsPage() {
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <Input
                 type="search"
-                placeholder="Search bookings..."
+                placeholder="Search meetings…"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 autoComplete="off"
-                className="h-9 w-full rounded-md border border-[#e5e7eb] bg-white pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-300 focus:outline-none focus:ring-1 focus:ring-gray-200"
+                className="h-9 w-full rounded-xl border border-gray-200/80 bg-white pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/10 dark:border-border dark:bg-card"
               />
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1706,7 +1727,7 @@ export default function DemoBookingsPage() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="flex h-9 max-w-[11rem] items-center gap-2 rounded-md border border-[#e5e7eb] bg-white px-3 text-sm font-medium text-gray-700 shadow-none transition-colors hover:bg-gray-50"
+                    className="flex h-9 max-w-[11rem] items-center gap-2 rounded-xl border border-gray-200/80 bg-white px-3 text-sm font-medium text-gray-700 shadow-none transition-colors hover:bg-gray-50 dark:border-border dark:bg-card"
                     aria-label="Table views"
                   >
                     <span className="truncate">{activeViewLabel}</span>
@@ -1826,7 +1847,7 @@ export default function DemoBookingsPage() {
                 />
                 <button
                   type="button"
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-[#e5e7eb] bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-gray-200/80 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-border dark:bg-card"
                   onClick={handleAddCondition}
                 >
                   <Filter className="h-4 w-4" />
@@ -1930,7 +1951,7 @@ export default function DemoBookingsPage() {
             </div>
           ) : null}
 
-          <div className="relative min-w-0 w-full overflow-x-auto">
+          <div className="relative min-w-0 w-full overflow-x-auto rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-border dark:bg-card">
             {swrLoading && bookings.length > 0 ? (
               <div className="absolute inset-0 z-40 flex items-center justify-center bg-white/75 backdrop-blur-[1px]">
                 <InlineLoader className="scale-150" />
@@ -1941,10 +1962,10 @@ export default function DemoBookingsPage() {
                 swrLoading && bookings.length > 0 && "pointer-events-none select-none opacity-50",
               )}
             >
-              <TableHeader className="bg-gray-50">
+              <TableHeader className="bg-transparent [&_th]:h-11 [&_th]:border-b [&_th]:border-gray-100 [&_th]:text-[11px] [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-[0.06em] [&_th]:text-gray-400 [&_th_button]:text-[11px] [&_th_button]:uppercase [&_th_button]:tracking-[0.06em] [&_th_button]:text-gray-400 dark:[&_th]:border-border">
                 <TableRow>
                   {showSelection && (
-                    <TableHead className="sticky left-0 z-20 w-10 bg-gray-50 px-3">
+                    <TableHead className="sticky left-0 z-20 w-10 bg-white px-3 dark:bg-card">
                       <Checkbox
                         className={LEAD_TABLE_CHECKBOX_CLASS}
                         checked={
@@ -2020,7 +2041,7 @@ export default function DemoBookingsPage() {
                     </TableHead>
                   ))}
                   {showRowActions && (
-                    <TableHead className="sticky right-0 z-30 w-[4.5rem] bg-gray-50 px-2 text-right">
+                    <TableHead className="sticky right-0 z-30 w-[4.5rem] bg-white px-2 text-right dark:bg-card">
                       <span className="sr-only">Actions</span>
                     </TableHead>
                   )}
@@ -2033,7 +2054,7 @@ export default function DemoBookingsPage() {
                       colSpan={tableColSpan}
                       className="p-8 text-center text-gray-500"
                     >
-                      Loading bookings...
+                      Loading meetings…
                     </TableCell>
                   </TableRow>
                 ) : totalCount === 0 ? (
@@ -2043,7 +2064,7 @@ export default function DemoBookingsPage() {
                         {hasActiveFilters || debouncedSearch ? (
                           <>
                             <p className="text-sm font-medium text-gray-600">
-                              No bookings match your filters.
+                              No meetings match your filters.
                             </p>
                             <p className="text-xs text-gray-500">
                               Try adjusting search or filters.
@@ -2051,12 +2072,13 @@ export default function DemoBookingsPage() {
                           </>
                         ) : (
                           <>
-                            <p className="text-sm text-gray-600">
-                              No demo bookings yet.
+                            <AgentAvatar id="echo" size="lg" />
+                            <p className="text-sm font-medium text-gray-900 dark:text-foreground">
+                              No meetings yet
                             </p>
-                            <p className="text-sm text-gray-500">
-                              Connect Calendly to sync your demo bookings, or
-                              create one manually.
+                            <p className="max-w-sm text-sm text-muted-foreground">
+                              Echo files calls here as interested prospects book them. Sync your
+                              calendar or add one yourself.
                             </p>
                             <div className="flex flex-wrap items-center justify-center gap-2">
                               <Button
@@ -2065,7 +2087,7 @@ export default function DemoBookingsPage() {
                                 onClick={() => setNewDemoOpen(true)}
                               >
                                 <Plus className="h-4 w-4" />
-                                New demo
+                                New meeting
                               </Button>
                               <Link href={integrationsHref}>
                                 <Button size="sm" variant="outline">
@@ -2091,7 +2113,7 @@ export default function DemoBookingsPage() {
                                 LEAD_TABLE_SELECTED_ROW_BG,
                                 "hover:bg-[color-mix(in_srgb,hsl(var(--primary))_6%,white)]",
                               )
-                            : "hover:bg-gray-50",
+                            : "hover:bg-gray-50/70 dark:hover:bg-muted/30",
                         )}
                         onClick={() =>
                           navigateToDemoBookingDetail(
@@ -2145,7 +2167,7 @@ export default function DemoBookingsPage() {
                                       <Pencil className="h-4 w-4" />
                                     </button>
                                   </TooltipTrigger>
-                                  <TooltipContent side="top">Edit demo</TooltipContent>
+                                  <TooltipContent side="top">Edit meeting</TooltipContent>
                                 </Tooltip>
                               )}
                               {demoPermissions.canDelete && (
@@ -2160,7 +2182,7 @@ export default function DemoBookingsPage() {
                                       <Trash2 className="h-4 w-4" />
                                     </button>
                                   </TooltipTrigger>
-                                  <TooltipContent side="top">Delete demo</TooltipContent>
+                                  <TooltipContent side="top">Delete meeting</TooltipContent>
                                 </Tooltip>
                               )}
                             </div>
@@ -2180,7 +2202,7 @@ export default function DemoBookingsPage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 rounded-md text-gray-600 hover:bg-gray-50 hover:text-gray-900 disabled:opacity-40"
+                    className="h-8 w-8 rounded-lg text-gray-600 hover:bg-white hover:text-gray-900 hover:shadow-sm disabled:opacity-40"
                     disabled={currentPage <= 1 || swrLoading}
                     onClick={() => pushQuery({ page: Math.max(1, currentPage - 1) })}
                     aria-label="Previous page"
@@ -2204,7 +2226,7 @@ export default function DemoBookingsPage() {
                         <span className="font-medium tabular-nums text-gray-900">
                           {totalCount}
                         </span>{" "}
-                        bookings
+                        meetings
                       </>
                     )}
                   </span>
@@ -2212,7 +2234,7 @@ export default function DemoBookingsPage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 rounded-md text-gray-600 hover:bg-gray-50 hover:text-gray-900 disabled:opacity-40"
+                    className="h-8 w-8 rounded-lg text-gray-600 hover:bg-white hover:text-gray-900 hover:shadow-sm disabled:opacity-40"
                     disabled={
                       swrLoading ||
                       currentPage * PAGE_SIZE >= totalCount ||
@@ -2230,6 +2252,7 @@ export default function DemoBookingsPage() {
         </TooltipProvider>
         </div>
         )}
+        </div>
       </div>
 
       {workspaceId && (
@@ -2263,13 +2286,13 @@ export default function DemoBookingsPage() {
           if (!open) setBookingPendingDelete(null);
         }}
         onConfirm={confirmDeleteBooking}
-        title="Delete this demo booking?"
+        title="Delete this meeting?"
         description={
           bookingPendingDelete
             ? `"${bookingPendingDelete.lead_name || bookingPendingDelete.event_name || "This booking"}" will be permanently removed.`
             : "This booking will be permanently removed."
         }
-        confirmText="Delete booking"
+        confirmText="Delete meeting"
       />
 
       <DeleteDialog

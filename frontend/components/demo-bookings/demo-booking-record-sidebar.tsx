@@ -178,7 +178,7 @@ export default function DemoBookingRecordSidebar({
 
   if (!booking) return null;
 
-  const displayName = booking.lead_name || booking.lead_email || "Demo booking";
+  const displayName = booking.lead_name || booking.lead_email || "Meeting";
   const leadPill = leadData?.status
     ? statusPillClass(leadData.status, statusMap)
     : null;
@@ -204,7 +204,7 @@ export default function DemoBookingRecordSidebar({
       : leadData?.display_name || booking.lead_name || "—";
 
   return (
-    <RecordSidebarShell className="lg:overflow-y-auto">
+    <RecordSidebarShell className="lg:h-auto lg:self-stretch">
       <div className="flex min-h-10 items-center gap-3 border-b border-[rgb(242,239,237)] px-4 pb-2 pt-[7px]">
         <UserAvatar
           name={displayName}
@@ -228,7 +228,7 @@ export default function DemoBookingRecordSidebar({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className="px-4 py-3">
         <RecordSidebarDetailsTitle />
         <div>
           <RecordDetailRow icon={HiOutlineTag} label="Status">
@@ -239,7 +239,7 @@ export default function DemoBookingRecordSidebar({
             />
           </RecordDetailRow>
 
-          <RecordDetailRow icon={HiOutlineCalendarDays} label="Demo time">
+          <RecordDetailRow icon={HiOutlineCalendarDays} label="Meeting time">
             <RecordDetailText
               value={formatWhen(booking.start_time, booking.end_time)}
               empty="—"

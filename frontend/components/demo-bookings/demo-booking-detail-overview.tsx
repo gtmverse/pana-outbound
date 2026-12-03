@@ -285,7 +285,7 @@ export default function DemoBookingDetailOverview({
           </div>
           <InfoRow
             icon={HiOutlineClock}
-            label="Demo time"
+            label="Meeting time"
             value={
               booking.start_time
                 ? format(parseISO(booking.start_time), "d MMM yyyy · h:mm a")

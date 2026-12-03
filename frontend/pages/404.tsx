@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { ArrowLeft, Home, SearchX } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BrandLogo } from "@/components/brand-logo";
 
 export default function Custom404() {
   const router = useRouter();
@@ -36,11 +37,7 @@ export default function Custom404() {
             href="/"
             className="mb-10 flex items-center justify-center opacity-90 transition-opacity hover:opacity-100"
           >
-            <img
-              src="/images/pana-space.svg"
-              alt=""
-              className="h-8 w-auto object-contain sm:h-9"
-            />
+            <BrandLogo size="lg" />
           </Link>
 
           <div className="w-full max-w-lg text-center">
