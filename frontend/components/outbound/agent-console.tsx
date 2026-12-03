@@ -530,7 +530,25 @@ export function AgentConsole({
     () => outbound.listReplies(workspaceId, { action: "draft_ready" }),
     { shouldRetryOnError: false, refreshInterval: 30000 },
   );
-  const crew = agentStates(overview, { drafts: drafts?.length ?? 0, job: overview.job });
+  // Live state (what each agent is doing this second) refines the summary cards.
+  const { data: live } = useSWR(
+    ["outbound-agents-live", workspaceId],
+    () => outbound.getAgentsLive(workspaceId),
+    { refreshInterval: 5000, shouldRetryOnError: false },
+  );
+  const LIVE_STATUS = { running: "working", idle: "idle", waiting: "waiting", blocked: "blocked" } as const;
+  const crew: AgentState[] = agentStates(overview, { drafts: drafts?.length ?? 0, job: overview.job }).map((st) => {
+    const l = live?.agents?.find((a) => a.id === st.id);
+    if (!l) return st;
+    return {
+      ...st,
+      status: LIVE_STATUS[l.status] ?? st.status,
+      doing: l.current
+        ? [l.current.label, l.current.detail].filter(Boolean).join(": ")
+        : l.note || st.doing,
+      lastAt: l.recent?.[0]?.at ?? st.lastAt,
+    };
+  });
 
   return (
     <div className="min-h-full bg-[#fbfbfc] dark:bg-background">
@@ -573,7 +591,9 @@ export function AgentConsole({
           {/* The crew */}
           <div className="relative mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {crew.map((st) => (
-              <AgentCard key={st.id} state={st} />
+              <Link key={st.id} href={workspacePath(workspaceId, "/live")} className="block">
+                <AgentCard state={st} />
+              </Link>
             ))}
           </div>
 

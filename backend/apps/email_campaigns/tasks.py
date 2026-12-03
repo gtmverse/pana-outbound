@@ -81,10 +81,68 @@ def send_sequence_step_task(self, enrollment_id: str):
     except SequenceEnrollment.DoesNotExist:
         return
 
+    relay = _relay_run(enrollment)
     try:
-        return send_sequence_step_email(enrollment)
+        result = send_sequence_step_email(enrollment)
     except TransientProviderError as exc:
+        _close_relay(relay, failed=True, text="Mailbox busy; will retry")
         raise self.retry(exc=exc)
+    except Exception:
+        _close_relay(relay, failed=True, text="Send failed")
+        raise
+    _close_relay(relay, result=result)
+    return result
+
+
+def _relay_run(enrollment):
+    """Show Relay sending this step on the live agents view (autopilot sequences only)."""
+    try:
+        from apps.outbound.models import AutopilotCampaign
+        from apps.outbound.services import agent_runs
+
+        campaign = AutopilotCampaign.objects.filter(email_sequence_id=enrollment.sequence_id).only("id").first()
+        if campaign is None:
+            return None
+        lead = enrollment.lead
+        who = (
+            " ".join(x for x in (getattr(lead, 'first_name', ''), getattr(lead, 'last_name', '')) if x)
+            or getattr(lead, 'email', '')
+            or 'a prospect'
+        )
+        run = agent_runs.start(
+            enrollment.sequence.workspace_id, "relay", "Sending emails",
+            detail=f"Sending step {enrollment.current_step_order} to {who}", total=1, campaign=campaign,
+        )
+        if run is not None:
+            run._who = who
+            run._step = enrollment.current_step_order
+        return run
+    except Exception:
+        return None
+
+
+def _close_relay(run, *, result=None, failed=False, text=""):
+    if run is None:
+        return
+    from apps.outbound.services import agent_runs
+
+    if failed:
+        agent_runs.close(run, status="failed", result=text)
+        return
+    status = (result or {}).get("status") if isinstance(result, dict) else None
+    who, step = getattr(run, "_who", "a prospect"), getattr(run, "_step", "")
+    if status == "sent":
+        agent_runs.close(run, result=f"Sent step {step} to {who}")
+    elif status == "deferred":
+        # Nothing was sent (no capacity yet): not work worth showing.
+        try:
+            run.delete()
+        except Exception:
+            agent_runs.close(run, result=f"Holding step {step} for {who} until there's sending capacity")
+    elif status == "failed":
+        agent_runs.close(run, status="failed", result=f"Couldn't send step {step} to {who}")
+    else:
+        agent_runs.close(run, result=f"Skipped step {step} for {who}")
 
 
 @shared_task

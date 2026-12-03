@@ -61,6 +61,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
       "/w/[workspaceId]/home": "Your team",
       "/w/[workspaceId]/replies": "Replies",
       "/w/[workspaceId]/for-you": "For you",
+      "/w/[workspaceId]/live": "Live",
       "/w/[workspaceId]/insights": "Insights",
       "/w/[workspaceId]/profile": "Profile",
       "/w/[workspaceId]/leads": "Prospects",

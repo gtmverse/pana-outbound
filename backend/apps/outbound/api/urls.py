@@ -29,4 +29,6 @@ urlpatterns = [
     path("accounts/", views.AccountListView.as_view(), name="outbound-accounts"),
     path("accounts/<uuid:account_id>/", views.AccountDetailView.as_view(), name="outbound-account-detail"),
     path("prospects/<uuid:lead_id>/emails/", views.ProspectEmailsView.as_view(), name="outbound-prospect-emails"),
+    path("agents/live/", views.AgentsLiveView.as_view(), name="outbound-agents-live"),
+    path("agents/pause/", views.AgentsPauseView.as_view(), name="outbound-agents-pause"),
 ]

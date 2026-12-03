@@ -9,6 +9,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 from django.db.models import Q
 
 
@@ -509,3 +510,45 @@ class ProspectMessage(models.Model):
     class Meta:
         db_table = "outbound_prospect_messages"
         ordering = ["created_at"]
+
+
+class AgentRun(models.Model):
+    """One stretch of work by an agent (a sourcing pass, writing an opener,
+    sending a step, reading a reply). Feeds the live "what is each agent doing
+    now" view: a running row is what the agent is doing this second.
+    """
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE, related_name="agent_runs")
+    agent = models.CharField(max_length=8, choices=AgentEvent.Agent.choices)
+    label = models.CharField(max_length=120)
+    detail = models.CharField(max_length=300, blank=True, default="")
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.RUNNING)
+    progress_done = models.PositiveIntegerField(default=0)
+    progress_total = models.PositiveIntegerField(null=True, blank=True)
+    result = models.CharField(max_length=300, blank=True, default="")
+    campaign = models.ForeignKey(
+        AutopilotCampaign, on_delete=models.SET_NULL, null=True, blank=True, related_name="agent_runs"
+    )
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "outbound_agent_runs"
+        indexes = [models.Index(fields=["workspace", "agent", "-started_at"], name="outbound_ar_ws_agent_idx")]
+
+
+class AgentSchedulerTick(models.Model):
+    """Heartbeat of the scheduler that wakes the agents (single row, key "outbound")."""
+
+    key = models.CharField(max_length=32, primary_key=True)
+    last_tick_at = models.DateTimeField(null=True, blank=True)
+    interval_seconds = models.PositiveIntegerField(default=900)
+
+    class Meta:
+        db_table = "outbound_scheduler_ticks"

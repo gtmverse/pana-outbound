@@ -35,6 +35,10 @@ class Command(BaseCommand):
         from apps.outbound.reply_tasks import resume_out_of_office
         from apps.outbound.tasks import run_active_autopilot_campaigns
 
+        from apps.outbound.services import agent_runs
+
+        # The live agents view counts down to the next tick using this interval.
+        agent_runs.SCHEDULER_INTERVAL_OVERRIDE = max(1, opts["interval"])
         self.stdout.write(f"dev_scheduler: ticking every {opts['interval']}s (Ctrl+C to stop)")
         while True:
             started = timezone.now()

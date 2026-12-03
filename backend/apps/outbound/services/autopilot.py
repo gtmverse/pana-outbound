@@ -28,7 +28,7 @@ from apps.email_campaigns.models import (
     SequenceStatus,
 )
 from apps.outbound.models import AutopilotCampaign, CampaignLead, CompanyProfile
-from apps.outbound.services import ai, apollo_sourcing, credits
+from apps.outbound.services import agent_runs, ai, apollo_sourcing, credits
 from apps.outbound.services.campaign_builder import profile_payload
 
 logger = logging.getLogger(__name__)
@@ -326,8 +326,14 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
     except credits.InsufficientCredits:
         res = None
     if res:
+        org = full.get("organization") or {}
+        who = " ".join(x for x in (full.get("first_name"), full.get("last_name")) if x) or full.get("name") or "a prospect"
+        quill = agent_runs.start(
+            campaign.workspace_id, "quill", "Writing openers",
+            detail=f"Writing an opener for {who}" + (f" at {org.get('name')}" if org.get("name") else ""),
+            total=1, campaign=campaign,
+        )
         try:
-            org = full.get("organization") or {}
             opener = ai.write_opener(profile=profile, prospect={
                 "name": full.get("name"),
                 "title": full.get("title"),
@@ -340,8 +346,10 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
                 "location": ", ".join(p for p in (full.get("city"), full.get("country")) if p),
             })
             _add_spend(campaign, cl, credits.confirm(res))
+            agent_runs.close(quill, result=f"Wrote an opener for {who}")
         except Exception:
             credits.release(res)
+            agent_runs.close(quill, status="failed", result="Couldn't write the opener; sending without it")
             logger.exception("Opener generation failed for lead %s", lead.id)
     payload = dict(lead.raw_payload or {})
     payload["outbound"] = {**(payload.get("outbound") or {}), "opener": opener, "campaign_id": str(campaign.id)}
@@ -445,6 +453,25 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
 
     profile = profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first())
     icp = campaign.icp
+    with agent_runs.track(
+        campaign.workspace_id, "scout", "Finding prospects",
+        detail=f'for "{campaign.name}"', total=quota, campaign=campaign,
+    ) as scout:
+        _source(campaign, icp, profile, quota, hold, result, scout)
+        scout.finish(
+            f"Found {result.processed} prospect{'s' if result.processed != 1 else ''}"
+            + (f", skipped {result.skipped}" if result.skipped else "")
+        )
+    if result.stopped == "out_of_credits":
+        return result
+
+    if icp.is_exhausted:
+        handle_exhausted(campaign)
+    return result
+
+
+def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> None:
+    """Search Apollo page by page and process each person (Scout's pass)."""
     pages = 0
     while result.processed < quota and pages < MAX_PAGES_PER_TICK and not icp.is_exhausted:
         pages += 1
@@ -461,13 +488,18 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
         for person in people:
             if result.processed >= quota:
                 break
+            org = (person.get("organization") or {}).get("name") or ""
+            scout.step(
+                f"Checking {person.get('first_name') or 'a prospect'}" + (f" at {org}" if org else ""),
+                done=result.processed,
+            )
             try:
                 cl = process_person(campaign, person, profile)
             except credits.InsufficientCredits:
                 if campaign.status == AutopilotCampaign.Status.ACTIVE:
                     pause(campaign, PAUSE_OUT_OF_CREDITS)
                 result.stopped = "out_of_credits"
-                return result
+                return
             except apollo_sourcing.ApolloUnavailable:
                 result.stopped = PAUSE_APOLLO
                 break
@@ -482,10 +514,6 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
                     result.enrolled += 1
         if result.stopped:
             break
-
-    if icp.is_exhausted:
-        handle_exhausted(campaign)
-    return result
 
 
 def handle_exhausted(campaign: AutopilotCampaign) -> None:
