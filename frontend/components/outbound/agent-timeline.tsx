@@ -76,6 +76,7 @@ export function AgentTimeline({
   live = false,
   fallback,
   emptyText = "Nothing yet. The team's work shows up here as it happens.",
+  refreshMs = 30000,
 }: {
   workspaceId: string;
   lead?: string;
@@ -89,6 +90,8 @@ export function AgentTimeline({
   /** Shown if the activity endpoint isn't available. */
   fallback?: ActivityItem[];
   emptyText?: string;
+  /** How often to re-check the newest page (the Live page uses a few seconds). */
+  refreshMs?: number;
 }) {
   const getKey = (index: number, prev: ActivityPage | null) => {
     if (prev && !prev.next) return null;
@@ -97,7 +100,7 @@ export function AgentTimeline({
   const { data, error, size, setSize, isValidating } = useSWRInfinite<ActivityPage>(
     getKey,
     ([, ws, l, c, cursor]) => outbound.listActivity(ws as string, cursor as string | null, pageSize, { lead: (l as string) || undefined, campaign: (c as string) || undefined }),
-    { refreshInterval: 30000, shouldRetryOnError: false, revalidateFirstPage: true },
+    { refreshInterval: refreshMs, shouldRetryOnError: false, revalidateFirstPage: true },
   );
 
   const [, tick] = useState(0);
