@@ -665,3 +665,11 @@ a {
   85% { opacity: 1; }
   100% { transform: translateX(20px); opacity: 0; }
 }
+
+/* Live page: dots flowing along the line between two agents. */
+@keyframes flow {
+  0% { left: -6px; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
