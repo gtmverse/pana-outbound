@@ -392,12 +392,13 @@ class MeSerializer(serializers.Serializer):
                 None
             )
             if active_membership:
-                permissions['workspace_role'] = active_membership.role
-                workspace = obj['active_workspace']
-                permissions['is_workspace_admin'] = (
-                    active_membership.role == 'admin'
-                    or workspace.owner_id == user.id
-                )
+                from common.permissions_service import effective_role, get_role_permissions
+
+                role = effective_role(active_membership)
+                permissions['workspace_role'] = role
+                permissions['is_workspace_admin'] = role == 'admin'
+                # Resolved {area: {read, create, edit, delete}} for this role.
+                permissions['modules'] = get_role_permissions(active_membership)
         return permissions
 
     def get_platform_access(self, obj):

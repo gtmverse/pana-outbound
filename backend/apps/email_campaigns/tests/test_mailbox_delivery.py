@@ -210,9 +210,10 @@ class MailboxApiTests(TestCase):
         )
         self.base = f'/api/v1/{self.workspace.id}/mailbox-connections/'
 
-    def test_member_cannot_list_mailboxes(self):
+    def test_member_can_list_but_not_connect_mailboxes(self):
         self.client.force_authenticate(user=self.member)
-        resp = self.client.get(self.base)
+        self.assertEqual(self.client.get(self.base).status_code, status.HTTP_200_OK)
+        resp = self.client.post(f"{self.base}smtp/", {}, format="json")
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_admin_lists_workspace_mailboxes(self):

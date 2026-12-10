@@ -189,10 +189,22 @@ class WorkspaceMembershipSerializer(serializers.ModelSerializer):
         return obj.invite_token is not None and not obj.is_active
 
 
+def _validate_workspace_role(value):
+    from apps.roles.permissions_defaults import ROLES
+
+    role = (value or "").strip().lower()
+    if role not in ROLES:
+        raise serializers.ValidationError("Role must be admin, member or viewer.")
+    return role
+
+
 class WorkspaceMembershipRoleUpdateSerializer(serializers.Serializer):
     """PATCH body for updating a member's workspace role."""
 
     role = serializers.CharField()
+
+    def validate_role(self, value):
+        return _validate_workspace_role(value)
 
 
 class WorkspaceMembershipAdminUpdateSerializer(serializers.Serializer):
@@ -200,6 +212,10 @@ class WorkspaceMembershipAdminUpdateSerializer(serializers.Serializer):
 
     role = serializers.CharField(required=False)
     first_name = serializers.CharField(required=False, allow_blank=True)
+
+    def validate_role(self, value):
+        return _validate_workspace_role(value)
+
     last_name = serializers.CharField(required=False, allow_blank=True)
     phone = serializers.CharField(required=False, allow_blank=True)
     profile_picture = serializers.URLField(required=False, allow_blank=True)
@@ -214,8 +230,11 @@ class WorkspaceMembershipAdminUpdateSerializer(serializers.Serializer):
 
 class InviteSerializer(serializers.Serializer):
     email = serializers.EmailField()
-    role = serializers.CharField(default='viewer')
+    role = serializers.CharField(default='member')
     workspace_id = serializers.UUIDField()
+
+    def validate_role(self, value):
+        return _validate_workspace_role(value)
 
     def validate_workspace_id(self, value):
         try:

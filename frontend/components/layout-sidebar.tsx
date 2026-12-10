@@ -42,6 +42,7 @@ import { tryLeaveRecordDetailToPath } from "@/lib/record-detail-ui";
 import { formatBadgeCount } from "@/lib/useInboxUnread";
 import { listResults, outbound } from "@/lib/outbound";
 import { useForYouCount } from "@/lib/useForYou";
+import { useAccess } from "@/lib/permissions";
 import { AgentAvatar, AgentStack, agentStates } from "@/components/outbound/agents";
 
 /**
@@ -255,6 +256,7 @@ export default function LayoutSidebar() {
   const creditCount = formatCreditCount(creditBalance?.balance);
 
   const w = (p) => (workspaceId ? workspacePath(workspaceId, p) : "/");
+  const access = useAccess();
   const prospectsPath = workspaceId ? resolveListReturnUrl(workspaceId, "/leads") : w("/leads");
 
   const workspaceLogo =
@@ -311,7 +313,9 @@ export default function LayoutSidebar() {
     {
       id: "targeting",
       label: "Targeting",
-      action: { label: "New segment", icon: Plus, path: w("/autopilot/setup") },
+      action: access.can("segments", "create")
+        ? { label: "New segment", icon: Plus, path: w("/autopilot/setup") }
+        : null,
       items: [
         { id: "segments", label: "Segments", icon: Target, path: w("/autopilot") },
       ],

@@ -12,6 +12,7 @@ import { PerformanceBadge } from "@/components/outbound/agent";
 import { AgentAvatar, AgentStack } from "@/components/outbound/agents";
 import { useHeader } from "@/lib/HeaderContext";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
+import { useAccess } from "@/lib/permissions";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
 import {
@@ -58,9 +59,12 @@ function SegmentsPage() {
     { refreshInterval: 30000 },
   );
   const campaigns = useMemo(() => listResults<Campaign>(data), [data]);
+  const access = useAccess();
+  const canCreate = access.can("segments", "create");
+  const canChange = access.can("segments", "edit");
 
   useEffect(() => {
-    if (!workspaceId) return;
+    if (!workspaceId || !canCreate) return;
     setActions(
       <Button asChild size="sm" className="gap-1.5">
         <Link href={workspacePath(workspaceId, "/autopilot/setup")}>
@@ -69,7 +73,7 @@ function SegmentsPage() {
       </Button>,
     );
     return () => clearHeader();
-  }, [workspaceId, setActions, clearHeader]);
+  }, [workspaceId, canCreate, setActions, clearHeader]);
 
   const toggle = async (e: MouseEvent, c: Campaign) => {
     e.stopPropagation();
@@ -102,6 +106,7 @@ function SegmentsPage() {
           Give the team your website and Atlas picks who to target. Scout finds the people, Quill writes the emails and
           Relay sends them within your budget.
         </p>
+        {canCreate ? (
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Button asChild className="gap-1.5">
             <Link href={workspacePath(workspaceId, "/home")}>
@@ -114,6 +119,9 @@ function SegmentsPage() {
             </Link>
           </Button>
         </div>
+        ) : (
+          <p className="mt-4 text-xs text-gray-400">An admin or member can start the first segment.</p>
+        )}
       </div>
     );
   }
@@ -311,7 +319,7 @@ function SegmentsPage() {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex items-center justify-end gap-1">
-                            {canToggle ? (
+                            {canToggle && canChange ? (
                               <button
                                 type="button"
                                 onClick={(e) => void toggle(e, c)}

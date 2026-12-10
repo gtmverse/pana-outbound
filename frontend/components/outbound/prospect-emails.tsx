@@ -14,6 +14,7 @@ import { workspacePath } from "@/lib/workspacePath";
 import { errorMessage, outbound, type ProspectEmail, type ProspectEmails as ProspectEmailsData } from "@/lib/outbound";
 import { IntentBadge } from "@/components/outbound/agent";
 import { AGENTS, AgentAvatar } from "@/components/outbound/agents";
+import { useAccess } from "@/lib/permissions";
 
 function htmlToText(html: string): string {
   return html
@@ -316,6 +317,7 @@ export function ProspectEmails({
 }) {
   const [mode, setMode] = useState<ComposeMode>("reply");
   const [focusKey, setFocusKey] = useState(0);
+  const canSend = useAccess().can("replies", "create");
   const { data, error, isLoading, mutate } = useSWR(
     ["prospect-emails", workspaceId, leadId],
     () => outbound.getProspectEmails(workspaceId, leadId),
@@ -345,11 +347,13 @@ export function ProspectEmails({
 
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
-        <Button size="sm" variant="outline" className="gap-1.5 bg-white dark:bg-card" onClick={() => compose("new")}>
-          <PenSquare className="h-3.5 w-3.5" /> New email
-        </Button>
-      </div>
+      {canSend ? (
+        <div className="flex justify-end">
+          <Button size="sm" variant="outline" className="gap-1.5 bg-white dark:bg-card" onClick={() => compose("new")}>
+            <PenSquare className="h-3.5 w-3.5" /> New email
+          </Button>
+        </div>
+      ) : null}
       {/* Summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
@@ -416,13 +420,14 @@ export function ProspectEmails({
                 m={m}
                 prospectName={prospectName}
                 defaultOpen={i === lastIndex || (i === 0 && messages.length <= 3)}
-                onReply={m.direction === "in" ? () => compose("reply") : undefined}
+                onReply={canSend && m.direction === "in" ? () => compose("reply") : undefined}
               />
             ))}
           </ol>
         </div>
       )}
 
+      {canSend ? (
       <Composer
         workspaceId={workspaceId}
         leadId={leadId}
@@ -433,6 +438,9 @@ export function ProspectEmails({
         focusKey={focusKey}
         onSent={(fresh) => void mutate(fresh, false)}
       />
+      ) : (
+        <p className="text-center text-xs text-muted-foreground">You have view-only access, so you can&apos;t send emails.</p>
+      )}
     </div>
   );
 }

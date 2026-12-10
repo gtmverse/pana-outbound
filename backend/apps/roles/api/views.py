@@ -6,6 +6,8 @@ from apps.roles.models import Role
 from apps.workspaces.models import WorkspaceMembership, Workspace
 from .serializers import RoleSerializer
 from apps.roles.permissions_defaults import (
+    ROLE_DESCRIPTIONS,
+    ROLES,
     get_default_permissions_for_role,
     get_permission_template,
 )
@@ -13,7 +15,7 @@ from common.mixins import WorkspaceMemberMixin
 
 
 class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
-    DEFAULT_ROLE_NAMES = ['admin', 'event_manager', 'sales_rep', 'finance', 'viewer']
+    DEFAULT_ROLE_NAMES = list(ROLES)
     SIMPLE_MODULES = ['event', 'lead', 'demo']
     SIMPLE_ACTIONS = ['read', 'create', 'edit', 'delete']
     EVENT_SCOPED_SUBMODULES = ['leads', 'tasks', 'assets']
@@ -24,9 +26,11 @@ class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         """Filter roles by workspace_id from URL."""
         workspace_id = self.kwargs.get('workspace_id')
+        # Only the three fixed roles (admin, member, viewer) are offered.
         return Role.objects.filter(
             workspace_id=workspace_id,
-            is_active=True
+            is_active=True,
+            name__in=self.DEFAULT_ROLE_NAMES,
         ).select_related('workspace', 'created_by')
 
     def get_serializer_context(self):
@@ -65,9 +69,11 @@ class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
         for role in self.get_queryset():
             if role.is_system_role:
                 defaults = get_default_permissions_for_role(role.name)
-                if role.permissions != defaults:
+                description = ROLE_DESCRIPTIONS.get(role.name, role.description)
+                if role.permissions != defaults or role.description != description:
                     role.permissions = defaults
-                    role.save(update_fields=['permissions', 'updated_at'])
+                    role.description = description
+                    role.save(update_fields=['permissions', 'description', 'updated_at'])
             elif self._needs_default_backfill(role.permissions):
                 role.permissions = get_default_permissions_for_role(role.name)
                 role.save(update_fields=['permissions', 'updated_at'])
@@ -115,6 +121,10 @@ class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
             .values_list('name', flat=True)
         )
         missing = [name for name in self.DEFAULT_ROLE_NAMES if name not in existing]
+        # Retire the old event-era roles; members holding them were migrated.
+        Role.objects.filter(workspace_id=workspace_id, is_active=True).exclude(
+            name__in=self.DEFAULT_ROLE_NAMES
+        ).update(is_active=False)
         if not missing:
             return
 
@@ -126,7 +136,7 @@ class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
         for role_name in missing:
             Role.objects.create(
                 name=role_name,
-                description=f"Default {role_name.replace('_', ' ').title()} role",
+                description=ROLE_DESCRIPTIONS[role_name],
                 workspace=workspace,
                 created_by=creator,
                 permissions=get_default_permissions_for_role(role_name),
@@ -146,13 +156,11 @@ class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
         workspace = get_object_or_404(Workspace, id=workspace_id)
 
         self._require_admin()
-        serializer.save(workspace=workspace, created_by=self.request.user)
+        raise ValidationError("Roles are fixed: Admin, Member and Viewer.")
 
     def perform_update(self, serializer):
         self._require_admin()
-        if serializer.instance.is_system_role:
-            raise ValidationError("System roles cannot be modified")
-        serializer.save()
+        raise ValidationError("Roles are fixed: Admin, Member and Viewer.")
 
     def perform_destroy(self, instance):
         """Prevent deletion of system roles."""
@@ -170,8 +178,7 @@ class RoleViewSet(WorkspaceMemberMixin, viewsets.ModelViewSet):
     def update_permissions(self, request, workspace_id=None, pk=None):
         self._require_admin()
         role = self.get_object()
-        if role.is_system_role:
-            raise ValidationError("Cannot update permissions for system roles")
+        raise ValidationError("Roles are fixed: Admin, Member and Viewer.")
         payload = request.data.get('permissions')
         if not isinstance(payload, dict):
             raise ValidationError("permissions must be a JSON object")

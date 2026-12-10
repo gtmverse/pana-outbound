@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from apps.roles.models import Role
-from apps.roles.permissions_defaults import get_default_permissions_for_role
+from apps.roles.permissions_defaults import ROLES, ROLE_LABELS, get_default_permissions_for_role
 from apps.roles.models import Role
 import re
 
@@ -12,17 +12,25 @@ class RoleSerializer(serializers.ModelSerializer):
     created_by_name = serializers.SerializerMethodField()
     created_by_email = serializers.SerializerMethodField()
     created_by_avatar = serializers.SerializerMethodField()
+    label = serializers.SerializerMethodField()
+    order = serializers.SerializerMethodField()
     
     class Meta:
         model = Role
         fields = [
-            'role_id', 'name', 'description', 'workspace', 'workspace_name',
+            'role_id', 'name', 'label', 'order', 'description', 'workspace', 'workspace_name',
             'permissions', 'is_system_role', 'is_active',
             'created_by', 'created_by_name', 'created_by_email', 'created_by_avatar',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['role_id', 'workspace', 'created_by', 'created_at', 'updated_at']
     
+    def get_label(self, obj):
+        return ROLE_LABELS.get(obj.name, obj.name.replace('_', ' ').title())
+
+    def get_order(self, obj):
+        return ROLES.index(obj.name) if obj.name in ROLES else len(ROLES)
+
     def get_created_by_name(self, obj):
         if obj.created_by:
             return obj.created_by.name or obj.created_by.email

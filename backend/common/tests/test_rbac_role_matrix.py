@@ -31,12 +31,12 @@ class RbacRoleMatrixTests(TestCase):
         self.client = APIClient()
         self.wid = str(self.workspace.id)
 
-    def test_leads_report_follows_lead_read_permission(self):
+    def test_leads_report_readable_by_every_role(self):
+        # Viewers (and the legacy finance role, now a viewer) can read everything.
         url = f'/api/v1/{self.wid}/dashboard/reports/leads/'
-        self.client.force_authenticate(user=self.roles['sales_rep'])
-        self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
-        self.client.force_authenticate(user=self.roles['finance'])
-        self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
+        for role in ('sales_rep', 'finance', 'viewer'):
+            self.client.force_authenticate(user=self.roles[role])
+            self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK, role)
 
     def test_manager_can_list_tasks_viewer_cannot_create(self):
         task_url = f'/api/v1/{self.wid}/tasks/'

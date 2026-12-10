@@ -33,6 +33,7 @@ import { PerformanceBadge } from "@/components/outbound/agent";
 import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents";
 import { useHeader } from "@/lib/HeaderContext";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
+import { useAccess } from "@/lib/permissions";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
 import {
@@ -158,6 +159,7 @@ function SegmentDetailPage() {
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState<CampaignBudget>(EMPTY_BUDGET);
   const [savingBudget, setSavingBudget] = useState(false);
+  const canChange = useAccess().can("segments", "edit");
 
   const ready = Boolean(workspaceId && campaignId);
   const { data: campaign, error, isLoading, mutate } = useSWR(
@@ -310,7 +312,7 @@ function SegmentDetailPage() {
               ) : null}
             </div>
           </div>
-          {done ? null : (
+          {done || !canChange ? null : (
             <Button
               size="sm"
               variant={campaign.status === "active" ? "outline" : "default"}
@@ -341,13 +343,15 @@ function SegmentDetailPage() {
                 Relay start sending.
               </span>
             </div>
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={() => void runAction(() => outbound.approveCampaign(ws, campaign.id), "Approved — sending has started")}
-            >
-              Approve and start sending
-            </Button>
+            {canChange ? (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => void runAction(() => outbound.approveCampaign(ws, campaign.id), "Approved — sending has started")}
+              >
+                Approve and start sending
+              </Button>
+            ) : null}
           </div>
         ) : null}
 
@@ -392,7 +396,7 @@ function SegmentDetailPage() {
               hint="Budget, limits and who it targets."
               agent="atlas"
               action={
-                editingBudget ? null : (
+                editingBudget || !canChange ? null : (
                   <Button
                     size="sm"
                     variant="ghost"

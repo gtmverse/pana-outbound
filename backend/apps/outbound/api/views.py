@@ -40,8 +40,25 @@ class OutboundPagination(PageNumberPagination):
 
 
 class OutboundView(WorkspaceModulePermissionMixin):
-    permission_module = "lead"
+    """Base for outbound endpoints.
+
+    `area` is the permission area (see apps.roles.permissions_defaults.AREAS).
+    `method_areas` / `method_actions` override the area or the action
+    (read/create/edit/delete) for one HTTP method, e.g. a POST that only
+    changes state is an "edit", not a "create".
+    """
+
+    area = "segments"
+    method_areas: dict[str, str] = {}
+    method_actions: dict[str, str] = {}
     permission_classes = [permissions.IsAuthenticated]
+
+    def initial(self, request, *args, **kwargs):
+        self.permission_module = self.method_areas.get(request.method, self.area)
+        super().initial(request, *args, **kwargs)
+
+    def get_required_permission_action(self) -> str:
+        return self.method_actions.get(self.request.method) or super().get_required_permission_action()
 
     def workspace(self) -> Workspace:
         return get_object_or_404(Workspace, pk=self.kwargs["workspace_id"])
@@ -56,6 +73,8 @@ def _error(message: str, http_status: int = status.HTTP_400_BAD_REQUEST, /, **ex
 
 
 class CompanyProfileView(OutboundView, APIView):
+    area = "agent"
+
     def get(self, request, workspace_id):
         profile, _ = CompanyProfile.objects.get_or_create(workspace_id=workspace_id)
         return Response(CompanyProfileSerializer(profile).data)
@@ -69,6 +88,9 @@ class CompanyProfileView(OutboundView, APIView):
 
 
 class CompanyProfileAnalyzeView(OutboundView, APIView):
+    area = "agent"
+    method_actions = {"POST": "edit"}
+
     def post(self, request, workspace_id):
         serializer = AnalyzeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -99,6 +121,7 @@ class CompanyProfileAnalyzeView(OutboundView, APIView):
 
 class AutostartView(OutboundView, APIView):
     """POST: website or description in, the agent does the rest. GET: progress."""
+    area = "segments"
 
     def get(self, request, workspace_id):
         from django.http import HttpResponse
@@ -151,6 +174,9 @@ class AutostartView(OutboundView, APIView):
 
 class AgentCommandView(OutboundView, APIView):
     """POST {"text": ...}: one plain-language instruction for the agent."""
+    area = "segments"
+    # Commands can create, pause or resume segments.
+    method_actions = {"POST": "edit"}
 
     def post(self, request, workspace_id):
         from apps.outbound.services import agent_command
@@ -167,6 +193,8 @@ class AgentCommandView(OutboundView, APIView):
 
 
 class OverviewView(OutboundView, APIView):
+    area = "segments"
+
     def get(self, request, workspace_id):
         from apps.outbound.services.overview import build_overview
 
@@ -175,6 +203,7 @@ class OverviewView(OutboundView, APIView):
 
 class InsightsView(OutboundView, APIView):
     """Outreach analytics for the last N days: ?days=7|30|90 (default 30)."""
+    area = "segments"
 
     def get(self, request, workspace_id):
         from apps.outbound.services import insights
@@ -187,6 +216,7 @@ class InsightsView(OutboundView, APIView):
 
 class ActivityView(OutboundView, APIView):
     """The team's activity log, newest first: ?cursor=<next>&limit=1..50[&lead=<id>][&campaign=<id>]."""
+    area = "segments"
 
     def get(self, request, workspace_id):
         from apps.outbound.services import agent_events
@@ -217,6 +247,7 @@ class ActivityView(OutboundView, APIView):
 
 
 class ICPListCreateView(OutboundView, generics.ListCreateAPIView):
+    area = "segments"
     serializer_class = ICPSerializer
     pagination_class = None
 
@@ -232,6 +263,7 @@ class ICPListCreateView(OutboundView, generics.ListCreateAPIView):
 
 
 class ICPDetailView(OutboundView, generics.RetrieveUpdateDestroyAPIView):
+    area = "segments"
     serializer_class = ICPSerializer
     lookup_url_kwarg = "icp_id"
 
@@ -246,6 +278,8 @@ class ICPDetailView(OutboundView, generics.RetrieveUpdateDestroyAPIView):
 
 
 class ICPFromTextView(OutboundView, APIView):
+    area = "segments"
+
     def post(self, request, workspace_id):
         serializer = ICPFromTextSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -259,6 +293,9 @@ class ICPFromTextView(OutboundView, APIView):
 
 
 class ICPPreviewView(OutboundView, APIView):
+    area = "segments"
+    method_actions = {"POST": "read"}
+
     def post(self, request, workspace_id, icp_id):
         icp = get_object_or_404(ICP, pk=icp_id, workspace_id=workspace_id)
         try:
@@ -313,6 +350,8 @@ def _create_campaign(request, workspace_id):
 
 
 class CampaignListView(OutboundView, APIView):
+    area = "segments"
+
     def get(self, request, workspace_id):
         return Response(CampaignSerializer(_campaigns(workspace_id), many=True).data)
 
@@ -321,11 +360,15 @@ class CampaignListView(OutboundView, APIView):
 
 
 class CampaignAutoCreateView(OutboundView, APIView):
+    area = "segments"
+
     def post(self, request, workspace_id):
         return _create_campaign(request, workspace_id)
 
 
 class CampaignDetailView(OutboundView, APIView):
+    area = "segments"
+
     def get_campaign(self, workspace_id, campaign_id):
         return get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
 
@@ -376,6 +419,9 @@ class CampaignDetailView(OutboundView, APIView):
 
 class CampaignActionView(OutboundView, APIView):
     """POST .../campaigns/<id>/<action>/ with action in launch|pause|resume|approve."""
+    area = "segments"
+    # pause / resume / approve change an existing segment.
+    method_actions = {"POST": "edit"}
 
     def post(self, request, workspace_id, campaign_id, action):
         campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
@@ -411,12 +457,15 @@ class CampaignActionView(OutboundView, APIView):
 
 
 class CampaignEstimateView(OutboundView, APIView):
+    area = "segments"
+
     def get(self, request, workspace_id, campaign_id):
         campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
         return Response(autopilot.campaign_estimate(campaign))
 
 
 class CampaignLeadsView(OutboundView, generics.ListAPIView):
+    area = "prospects"
     serializer_class = CampaignLeadSerializer
     pagination_class = OutboundPagination
 
@@ -456,6 +505,9 @@ class CampaignLeadsView(OutboundView, generics.ListAPIView):
 
 class ProspectEmailsView(OutboundView, APIView):
     """Every email between the team and one prospect: GET .../prospects/<lead_id>/emails/."""
+    area = "prospects"
+    # Sending an email to a prospect is a replies permission.
+    method_areas = {"POST": "replies"}
 
     def get(self, request, workspace_id, lead_id):
         from apps.leads.models import Lead
@@ -487,6 +539,7 @@ class ProspectEmailsView(OutboundView, APIView):
 
 class AgentsLiveView(OutboundView, APIView):
     """GET .../agents/live/: what each agent is doing right now."""
+    area = "segments"
 
     def get(self, request, workspace_id):
         from apps.outbound.services import agents_live
@@ -496,6 +549,8 @@ class AgentsLiveView(OutboundView, APIView):
 
 class AgentsPauseView(OutboundView, APIView):
     """POST .../agents/pause/ {"paused": bool}: pause or resume the whole team."""
+    area = "segments"
+    method_actions = {"POST": "edit"}
 
     def post(self, request, workspace_id):
         from apps.outbound.services import agents_live
@@ -513,6 +568,7 @@ class AgentsPauseView(OutboundView, APIView):
 
 
 class AccountListView(OutboundView, generics.ListAPIView):
+    area = "prospects"
     serializer_class = AccountSerializer
     pagination_class = OutboundPagination
 
@@ -527,6 +583,7 @@ class AccountListView(OutboundView, generics.ListAPIView):
 
 
 class AccountDetailView(OutboundView, generics.RetrieveAPIView):
+    area = "prospects"
     serializer_class = AccountSerializer
     lookup_url_kwarg = "account_id"
 

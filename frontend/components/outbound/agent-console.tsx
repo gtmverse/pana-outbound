@@ -54,6 +54,7 @@ import {
   type AgentState,
 } from "@/components/outbound/agents";
 import { AgentTimeline } from "@/components/outbound/agent-timeline";
+import { useAccess } from "@/lib/permissions";
 
 /* ------------------------------------------------------------------ */
 /* Orb                                                                 */
@@ -117,6 +118,7 @@ export function AgentCommand({
       return next;
     });
   const [busy, setBusy] = useState(false);
+  const canCommand = useAccess().can("segments", "edit");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
@@ -140,6 +142,14 @@ export function AgentCommand({
       inputRef.current?.focus();
     }
   };
+
+  if (!canCommand) {
+    return (
+      <p className="rounded-xl border border-dashed border-gray-200 px-4 py-3 text-sm text-muted-foreground dark:border-border">
+        You have view-only access. Ask a member or admin to give the team instructions.
+      </p>
+    );
+  }
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
