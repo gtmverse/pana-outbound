@@ -7,6 +7,8 @@ import { AgentSettingsPanel } from "@/components/outbound/agent";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { workspacePath } from "@/lib/workspacePath";
 import { outbound, type ReplyMode } from "@/lib/outbound";
+import { useAccess } from "@/lib/permissions";
+import { ViewOnlyNotice } from "@/components/settings/view-only-notice";
 
 const SHORTCUTS = [
   { href: "/settings/company-profile", icon: Building2, title: "Company & offer", text: "What the agent says you sell, and to whom." },
@@ -16,6 +18,7 @@ const SHORTCUTS = [
 
 function AgentSettingsPage() {
   const workspaceId = useWorkspaceId();
+  const canEdit = useAccess().can("agent", "edit");
   const { data: profile, mutate } = useSWR(
     workspaceId ? ["outbound-company-profile", workspaceId] : null,
     () => outbound.getCompanyProfile(workspaceId as string),
@@ -32,13 +35,16 @@ function AgentSettingsPage() {
           </p>
         </div>
 
+        {!canEdit ? <ViewOnlyNotice /> : null}
         {workspaceId ? (
+          <fieldset disabled={!canEdit} className="min-w-0 disabled:opacity-80">
           <AgentSettingsPanel
             workspaceId={workspaceId}
             bookingUrl={profile?.booking_url || ""}
             replyMode={(profile?.reply_mode as ReplyMode) || "auto"}
             onSaved={() => mutate()}
           />
+          </fieldset>
         ) : null}
 
         <div className="grid gap-3 sm:grid-cols-3">

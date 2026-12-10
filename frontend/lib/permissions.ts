@@ -58,11 +58,13 @@ export function usePermissions(workspaceId: string | undefined) {
   const isWorkspaceAdmin = userData?.permissions?.is_workspace_admin === true;
   const userIsWorkspaceOwner = isWorkspaceOwner(userData);
 
+  // The profile carries the resolved permissions for the active workspace.
   const permissions =
-    userData && rolesData?.results
+    userData?.permissions?.modules ??
+    (userData && rolesData?.results
       ? rolesData.results.find((r: { name?: string }) => r.name === roleName)
           ?.permissions
-      : {};
+      : {});
 
   const isLoading =
     userLoading || (Boolean(workspaceId) && rolesLoading && !rolesData);
@@ -141,5 +143,42 @@ export function useWorkspaceAdminSettingsAccess(
       isWorkspaceAdmin ||
       hookIsWorkspaceOwner,
     isLoading,
+  };
+}
+
+/** Outbound permission areas (backend apps/roles/permissions_defaults.AREAS). */
+export type OutboundArea =
+  | "segments"
+  | "prospects"
+  | "replies"
+  | "meetings"
+  | "agent"
+  | "mailboxes"
+  | "billing"
+  | "members";
+
+export type WorkspaceRole = "admin" | "member" | "viewer";
+
+/**
+ * What the signed-in user may do in the active workspace.
+ * `can(area)` asks for edit access; pass an action for anything else.
+ * Hides actions only: the backend enforces every permission regardless.
+ */
+export function useAccess() {
+  const { data } = useSWR("user-profile", () => apiClient.getMe());
+  const perms = data?.permissions as
+    | { modules?: Record<string, Record<string, boolean>>; workspace_role?: string; is_superuser?: boolean }
+    | undefined;
+  const role = (perms?.workspace_role ?? null) as WorkspaceRole | null;
+  const can = (area: OutboundArea, action: PermissionAction = "edit") => {
+    if (perms?.is_superuser) return true;
+    return perms?.modules?.[area]?.[action] === true;
+  };
+  return {
+    role,
+    can,
+    loaded: Boolean(perms),
+    isAdmin: role === "admin",
+    isViewer: role === "viewer",
   };
 }

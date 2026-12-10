@@ -7,9 +7,7 @@ from django.utils import timezone
 
 from apps.workspaces.models import WorkspaceAccessRequest, WorkspaceMembership
 
-ACCESS_REQUEST_INVITE_ROLES = frozenset(
-    {"admin", "event_manager", "sales_rep", "finance", "viewer"}
-)
+ACCESS_REQUEST_INVITE_ROLES = frozenset({"admin", "member", "viewer"})
 
 
 def expire_access_request_if_needed(req: WorkspaceAccessRequest) -> bool:

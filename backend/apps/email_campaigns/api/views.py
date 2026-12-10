@@ -91,8 +91,8 @@ def _check_billing(workspace):
     return None
 
 
-class MailboxConnectionViewSet(WorkspaceAdminMixin, viewsets.ViewSet):
-    """Admin-only workspace mailbox management (no campaigns billing gate)."""
+class MailboxConnectionViewSet(WorkspaceAdminWriteMixin, viewsets.ViewSet):
+    """Workspace mailboxes: every member can see them, only admins can change them."""
 
     permission_classes = [IsAuthenticated]
 

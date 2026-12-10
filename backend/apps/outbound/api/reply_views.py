@@ -56,6 +56,7 @@ def serialize_triage(t: ReplyTriage) -> dict:
 
 class ReplyListView(OutboundView, APIView):
     """GET ?intent=a,b&action=x,y&campaign=<id> — newest first, paginated."""
+    area = "replies"
 
     def get(self, request, workspace_id):
         qs = ReplyTriage.objects.filter(workspace_id=workspace_id).select_related(
@@ -81,6 +82,8 @@ class ReplyListView(OutboundView, APIView):
 
 class ReplyActionView(OutboundView, APIView):
     """POST send {body?} | dismiss | retriage."""
+    area = "replies"
+    method_actions = {"POST": "edit"}
 
     ACTIONS = {"send", "dismiss", "retriage"}
 

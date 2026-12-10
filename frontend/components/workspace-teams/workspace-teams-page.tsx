@@ -18,6 +18,7 @@ import {
   UserPlus,
   Crown,
   Info,
+  ShieldCheck,
 } from "lucide-react";
 import { InlineLoader, ButtonLoader } from "@/components/ui/loader";
 import { LogoUpload } from "@/components/settings/logo-upload";
@@ -54,6 +55,7 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
 import toast from "react-hot-toast";
 import { formatRoleName } from "../settings/permissions/RoleTable";
+import { RolesMatrix } from "../settings/permissions/roles-matrix";
 import { useWorkspaceBilling } from "@/lib/useWorkspaceBilling";
 import { formatUsagePair } from "@/lib/planUsage";
 import { PlanQuotaBanner } from "@/components/billing/PlanUpgradePanel";
@@ -95,15 +97,15 @@ const teamDialogTextareaClass =
 
 function normalizeWorkspaceRoles(data) {
   if (!data) return [];
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data.results)) return data.results;
-  return [];
+  const rows = Array.isArray(data) ? data : Array.isArray(data.results) ? data.results : [];
+  // Admin, Member, Viewer in that order.
+  return [...rows].sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 }
 
 function pickDefaultWorkspaceRoleName(roles) {
   if (!roles?.length) return "";
-  const viewer = roles.find((role) => role.name === "viewer");
-  return viewer?.name || roles[0]?.name || "";
+  const member = roles.find((role) => role.name === "member");
+  return member?.name || roles[0]?.name || "";
 }
 
 function resolveWorkspaceRoleName(roleName, roles) {
@@ -344,10 +346,8 @@ const TEAM_ROLE_OPTIONS = [
 
 const getRoleBadgeColor = (role) => {
   const colors = {
-    admin: "border border-orange-200 bg-orange-50 text-orange-900 shadow-sm",
-    event_manager: "border border-blue-100 bg-blue-50 text-blue-900",
-    sales_rep: "border border-emerald-100 bg-emerald-50 text-emerald-900",
-    finance: "border border-amber-100 bg-amber-50 text-amber-900",
+    admin: "border border-violet-200 bg-violet-50 text-violet-800",
+    member: "border border-indigo-200 bg-indigo-50 text-indigo-800",
     viewer: "border border-gray-200 bg-gray-50 text-gray-800",
   };
   return colors[role] || "border border-gray-200 bg-gray-50 text-gray-800";
@@ -358,6 +358,7 @@ const TEAM_TABS = [
   { id: "pending", label: "Pending", icon: Clock },
   { id: "access_requests", label: "Access requests", icon: UserPlus },
   { id: "subteams", label: "Sub-teams", icon: Network },
+  { id: "roles", label: "Roles", icon: ShieldCheck },
 ];
 
 function teamTabCount(tabId, counts) {
@@ -1140,7 +1141,9 @@ export default function WorkspaceTeamsPage() {
         ? "Invitations that have not been accepted yet."
         : activeTab === "access_requests"
           ? "People who asked to join using your company email domain."
-          : "Groups inside your workspace for handoffs and reporting.";
+          : activeTab === "roles"
+            ? "What admins, members and viewers can do."
+            : "Groups inside your workspace for handoffs and reporting.";
 
   const showInviteAction =
     isAdmin &&
@@ -1161,7 +1164,8 @@ export default function WorkspaceTeamsPage() {
       <div className="mb-6 flex gap-2.5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden />
         <p>
-          Manage workspace members, invitations, and sub-teams from this page.
+          Invite people to this workspace and give each one a role: Admin,
+          Member or Viewer. See the Roles tab for what each can do.
         </p>
       </div>
 
@@ -1755,6 +1759,10 @@ export default function WorkspaceTeamsPage() {
             </>
           )}
         </div>
+      )}
+
+      {activeTab === "roles" && (
+        <RolesMatrix currentRole={userProfile?.permissions?.workspace_role} />
       )}
 
       {activeTab === "subteams" && (

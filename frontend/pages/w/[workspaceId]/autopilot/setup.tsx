@@ -16,6 +16,7 @@ import {
   Panel,
 } from "@/components/outbound/outbound-ui";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
+import { useAccess } from "@/lib/permissions";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
 import {
@@ -71,6 +72,23 @@ function Stepper({ current }: { current: Step }) {
 }
 
 function AutopilotSetupPage() {
+  const access = useAccess();
+  const workspaceId = useWorkspaceId();
+  if (access.loaded && !access.can("segments", "create")) {
+    return (
+      <div className="mx-auto max-w-md px-6 py-20 text-center">
+        <h1 className="text-lg font-semibold text-gray-900 dark:text-foreground">You have view-only access</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Ask an admin or member to start a new segment.</p>
+        <Button asChild variant="outline" className="mt-5">
+          <Link href={workspaceId ? workspacePath(workspaceId, "/autopilot") : "/"}>Back to segments</Link>
+        </Button>
+      </div>
+    );
+  }
+  return <SetupFlow canEditCompany={access.can("agent", "edit")} />;
+}
+
+function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
   const router = useRouter();
   const workspaceId = useWorkspaceId();
   const [step, setStep] = useState<Step>("website");
@@ -85,6 +103,11 @@ function AutopilotSetupPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // Members can't edit the company profile, so they start from the saved one.
+  useEffect(() => {
+    if (!canEditCompany && savedProfile?.status === "ready" && step === "website") setStep("icp");
+  }, [canEditCompany, savedProfile, step]);
 
   useEffect(() => {
     if (!savedProfile) return;
@@ -119,6 +142,10 @@ function AutopilotSetupPage() {
 
   const startAnalyze = async () => {
     if (!workspaceId) return;
+    if (!canEditCompany) {
+      toast.error("Only an admin can set up the company profile. Ask an admin to add your website first.");
+      return;
+    }
     const url = websiteUrl.trim();
     if (!url) {
       toast.error("Enter your website");
@@ -135,6 +162,10 @@ function AutopilotSetupPage() {
 
   const saveProfileAndContinue = async () => {
     if (!workspaceId || !profile) return;
+    if (!canEditCompany) {
+      setStep("icp");
+      return;
+    }
     setSavingProfile(true);
     try {
       const saved = await outbound.saveCompanyProfile(workspaceId, profile);

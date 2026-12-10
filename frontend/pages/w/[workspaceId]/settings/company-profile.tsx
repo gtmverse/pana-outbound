@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { ListInput, Panel } from "@/components/outbound/outbound-ui";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { errorMessage, outbound, type CompanyProfile } from "@/lib/outbound";
+import { useAccess } from "@/lib/permissions";
+import { ViewOnlyNotice } from "@/components/settings/view-only-notice";
 
 const EMPTY: CompanyProfile = {
   website_url: "",
@@ -25,6 +27,7 @@ const EMPTY: CompanyProfile = {
 };
 
 function CompanyProfileSettingsPage() {
+  const canEdit = useAccess().can("agent", "edit");
   const workspaceId = useWorkspaceId();
   const { data, error, isLoading, mutate } = useSWR(
     workspaceId ? ["outbound-company-profile", workspaceId] : null,
@@ -91,6 +94,8 @@ function CompanyProfileSettingsPage() {
             What you sell and how you talk about it. Autopilot uses this to suggest ICPs and write emails.
           </p>
         </div>
+        {!canEdit ? <ViewOnlyNotice /> : null}
+        <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
 
         {error ? (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -176,6 +181,7 @@ function CompanyProfileSettingsPage() {
             </div>
           </>
         )}
+        </fieldset>
       </div>
     </SettingsLayout>
   );

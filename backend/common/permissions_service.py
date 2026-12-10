@@ -1,16 +1,15 @@
 """
 Backend RBAC — resolve Role.permissions for workspace members.
 
-Policy (Option A): every member including admin is checked against Role.permissions
-(stored on Role row or ROLE_PRESETS fallback). Django is_superuser bypasses all checks.
+Every member is checked against their role's preset (admin, member, viewer).
+Django is_superuser bypasses all checks.
 """
 
 from __future__ import annotations
 
 from rest_framework.exceptions import PermissionDenied
 
-from apps.roles.models import Role
-from apps.roles.permissions_defaults import get_default_permissions_for_role
+from apps.roles.permissions_defaults import get_default_permissions_for_role, normalize_role
 from apps.workspaces.models import WorkspaceMembership
 
 VALID_ACTIONS = frozenset({'read', 'create', 'edit', 'delete'})
@@ -23,27 +22,29 @@ def get_membership(user, workspace_id) -> WorkspaceMembership | None:
         workspace_id=workspace_id,
         user=user,
         is_active=True,
-    ).first()
+    ).select_related('workspace').first()
 
 
 def get_role_permissions(membership: WorkspaceMembership | None) -> dict:
-    """Load Role.permissions JSON for membership.role in the workspace.
+    """Permissions for the member's role (admin, member or viewer).
 
-    System roles always use ROLE_PRESETS so preset updates apply without
-    requiring a per-workspace backfill.
+    Roles are fixed, so these always come from ROLE_PRESETS. The workspace
+    owner is always treated as an admin.
     """
     if not membership:
         return {}
-    role = Role.objects.filter(
-        workspace_id=membership.workspace_id,
-        name__iexact=membership.role,
-        is_active=True,
-    ).first()
-    if role and role.is_system_role:
-        return get_default_permissions_for_role(role.name)
-    if role and role.permissions:
-        return role.permissions
+    if membership.workspace.owner_id and membership.workspace.owner_id == membership.user_id:
+        return get_default_permissions_for_role('admin')
     return get_default_permissions_for_role(membership.role)
+
+
+def effective_role(membership: WorkspaceMembership | None) -> str | None:
+    """'admin', 'member' or 'viewer' (legacy names mapped; the owner is an admin)."""
+    if not membership:
+        return None
+    if membership.workspace.owner_id and membership.workspace.owner_id == membership.user_id:
+        return 'admin'
+    return normalize_role(membership.role)
 
 
 def _is_allowed(module_perms: dict | None, action: str) -> bool:

@@ -34,6 +34,7 @@ import { startMailboxOAuthConnect } from "@/lib/mailboxConnect";
 import { clearMailboxOAuthSession } from "@/lib/mailboxOAuth";
 import { cn } from "@/lib/utils";
 import { workspacePath } from "@/lib/workspacePath";
+import { useAccess } from "@/lib/permissions";
 import {
   ACTION_LABEL,
   AUTOSTART_STEPS,
@@ -177,7 +178,8 @@ export function AutostartHero({
     }
   }, [initialWebsite]);
 
-  const canSubmit = noWebsite ? description.trim().length >= 20 : website.trim().includes(".");
+  const canStart = useAccess().can("segments", "create");
+  const canSubmit = canStart && (noWebsite ? description.trim().length >= 20 : website.trim().includes("."));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -216,6 +218,11 @@ export function AutostartHero({
           email, sends from your mailbox and handles the replies.
         </p>
 
+        {!canStart ? (
+          <p className="mx-auto mt-6 max-w-md rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-muted-foreground dark:border-border dark:bg-card">
+            You have view-only access. An admin or member can brief the team.
+          </p>
+        ) : null}
         <form onSubmit={submit} className="mx-auto mt-8 max-w-xl text-left">
           {noWebsite ? (
             <div className="space-y-2">
@@ -386,6 +393,7 @@ export function AgentTimeline({ job }: { job: AutostartJob }) {
 
 export function ConnectMailboxCard({ workspaceId }: { workspaceId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const canConnect = useAccess().can("mailboxes", "edit");
   const connect = async (provider: "gmail" | "outlook") => {
     setBusy(provider);
     try {
@@ -410,6 +418,9 @@ export function ConnectMailboxCard({ workspaceId }: { workspaceId: string }) {
             Emails go out from your own address, a few at a time, within safe daily limits. Replies land
             back here and the agent answers them.
           </p>
+          {!canConnect ? (
+            <p className="mt-3 text-sm font-medium text-amber-900 dark:text-amber-200">Ask a workspace admin to connect a mailbox.</p>
+          ) : (
           <div className="mt-4 flex flex-wrap gap-2">
             <Button onClick={() => connect("gmail")} disabled={!!busy}>
               {busy === "gmail" ? <Loader2 className="h-4 w-4 animate-spin" /> : <img src="/images/gmail.svg" alt="" className="h-4 w-4" />}
@@ -423,6 +434,7 @@ export function ConnectMailboxCard({ workspaceId }: { workspaceId: string }) {
               <Link href={workspacePath(workspaceId, "/settings/integrations")}>Other (SMTP)</Link>
             </Button>
           </div>
+          )}
         </div>
       </div>
     </div>
@@ -430,6 +442,7 @@ export function ConnectMailboxCard({ workspaceId }: { workspaceId: string }) {
 }
 
 export function AddCreditsCard({ workspaceId }: { workspaceId: string }) {
+  const canBuy = useAccess().can("billing", "edit");
   return (
     <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 dark:border-amber-900/50 dark:bg-amber-950/20">
       <div className="flex items-start gap-3">
@@ -441,9 +454,13 @@ export function AddCreditsCard({ workspaceId }: { workspaceId: string }) {
           <p className="mt-1 text-sm text-gray-600">
             The agent pauses when credits run out and picks up again as soon as you top up.
           </p>
-          <Button asChild className="mt-4">
-            <Link href={workspacePath(workspaceId, "/settings/plans")}>Add credits</Link>
-          </Button>
+          {canBuy ? (
+            <Button asChild className="mt-4">
+              <Link href={workspacePath(workspaceId, "/settings/plans")}>Add credits</Link>
+            </Button>
+          ) : (
+            <p className="mt-3 text-sm font-medium text-amber-900 dark:text-amber-200">Ask a workspace admin to add credits.</p>
+          )}
         </div>
       </div>
     </div>
@@ -768,6 +785,7 @@ export function ReplyDecision({
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(draft || "");
   const [busy, setBusy] = useState<"send" | "dismiss" | "retriage" | null>(null);
+  const canReply = useAccess().can("replies", "edit");
   useEffect(() => setBody(draft || ""), [draft]);
 
   const run = async (kind: "send" | "dismiss" | "retriage") => {
@@ -813,6 +831,7 @@ export function ReplyDecision({
           ) : (
             <p className="whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-foreground">{body}</p>
           )}
+          {canReply ? (
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => run("send")} disabled={!!busy || !body.trim()}>
               {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
@@ -825,6 +844,9 @@ export function ReplyDecision({
               Dismiss
             </Button>
           </div>
+          ) : (
+            <p className="mt-2 text-xs text-amber-800/80">Waiting for a member or admin to approve.</p>
+          )}
         </div>
       ) : null}
 
@@ -835,7 +857,7 @@ export function ReplyDecision({
         </div>
       ) : null}
 
-      {action === "failed" || (!compact && action === "none") ? (
+      {canReply && (action === "failed" || (!compact && action === "none")) ? (
         <Button size="sm" variant="ghost" className="mt-1" onClick={() => run("retriage")} disabled={!!busy}>
           {busy === "retriage" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
           Re-run

@@ -18,11 +18,17 @@ import {
   type IcpDraft,
   type IcpPreview,
 } from "@/lib/outbound";
+import { useAccess } from "@/lib/permissions";
+import { ViewOnlyNotice } from "@/components/settings/view-only-notice";
 
 /** `"new"` while creating, an ICP id while editing, null when nothing is open. */
 type Editing = "new" | string | null;
 
 function IcpSettingsPage() {
+  const access = useAccess();
+  const canCreate = access.can("segments", "create");
+  const canEdit = access.can("segments", "edit");
+  const canDelete = access.can("segments", "delete");
   const workspaceId = useWorkspaceId();
   const { data, error, isLoading, mutate } = useSWR(
     workspaceId ? ["outbound-icps", workspaceId] : null,
@@ -134,11 +140,15 @@ function IcpSettingsPage() {
               The people autopilot searches for. Each campaign targets one ICP.
             </p>
           </div>
-          <Button className="gap-1.5" onClick={openNew}>
-            <Plus className="h-4 w-4" /> New ICP
-          </Button>
+          {canCreate ? (
+            <Button className="gap-1.5" onClick={openNew}>
+              <Plus className="h-4 w-4" /> New ICP
+            </Button>
+          ) : null}
         </div>
+        {!canEdit ? <ViewOnlyNotice who="admins and members" /> : null}
 
+        {canCreate ? (
         <Panel title="Describe an ICP in words" description="We turn it into filters you can review before saving.">
           <Textarea
             aria-label="Describe your ideal customer"
@@ -154,6 +164,7 @@ function IcpSettingsPage() {
             </Button>
           </div>
         </Panel>
+        ) : null}
 
         {editing ? (
           <Panel title={editing === "new" ? "New ICP" : "Edit ICP"}>
@@ -232,12 +243,17 @@ function IcpSettingsPage() {
                         {pv === "loading" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />}
                         Preview
                       </Button>
+                      {canEdit ? (
+                      <>
                       <Button size="sm" variant="outline" onClick={() => openEdit(icp)}>
                         Edit
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => void toggleActive(icp)}>
                         {icp.is_active ? "Deactivate" : "Activate"}
                       </Button>
+                      </>
+                      ) : null}
+                      {canDelete ? (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -247,6 +263,7 @@ function IcpSettingsPage() {
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
+                      ) : null}
                     </div>
                   </div>
                 </div>

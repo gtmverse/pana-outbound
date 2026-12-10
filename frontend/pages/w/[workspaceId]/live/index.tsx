@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { workspacePath } from "@/lib/workspacePath";
 import { errorMessage, outbound, type AgentsLive, type LiveAgent } from "@/lib/outbound";
+import { useAccess } from "@/lib/permissions";
 
 const PIPELINE: AgentId[] = ["scout", "quill", "relay", "echo"];
 
@@ -341,6 +342,7 @@ function LivePage() {
   const workspaceId = useWorkspaceId() as string | undefined;
   const now = useNow();
   const [toggling, setToggling] = useState(false);
+  const canPause = useAccess().can("segments", "edit");
   const { data, error, mutate } = useSWR<AgentsLive>(
     workspaceId ? ["outbound-agents-live", workspaceId] : null,
     () => outbound.getAgentsLive(workspaceId as string),
@@ -420,6 +422,7 @@ function LivePage() {
               </div>
               <div className="flex items-center gap-4">
                 {!data.paused ? <NextRun next={nextRun} interval={data.scheduler.interval_seconds} now={now} /> : null}
+                {canPause ? (
                 <Button
                   size="sm"
                   variant={data.paused ? "default" : "outline"}
@@ -430,6 +433,7 @@ function LivePage() {
                   {toggling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : data.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                   {data.paused ? "Resume team" : "Pause team"}
                 </Button>
+                ) : null}
               </div>
             </div>
 
