@@ -40,7 +40,7 @@ class ProductCreditChargeTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Product Credits',
             owner=self.owner,
-            plan_tier='individual_solo',
+            plan_tier='team_professional',
             subscription_status='active',
         )
         ensure_period_credit_grant(self.workspace)
@@ -84,7 +84,7 @@ class ProductCreditGateTests(TestCase):
     def setUp(self):
         self.workspace = Workspace.objects.create(
             name='Empty Credits',
-            plan_tier='individual_solo',
+            plan_tier='team_professional',
             subscription_status='active',
         )
         # No grant — balance stays 0

@@ -67,7 +67,7 @@ class PlatformProvisionWorkspaceSerializer(serializers.Serializer):
         default="",
     )
     plan_segment = serializers.ChoiceField(
-        choices=["team", "individual"],
+        choices=["team"],
         required=False,
     )
 

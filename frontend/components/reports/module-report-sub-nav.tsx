@@ -2,11 +2,6 @@ import { useEffect, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import type { IconType } from "react-icons";
-import {
-  HiOutlineChartBarSquare,
-  HiOutlineBanknotes,
-  HiOutlineRectangleStack,
-} from "react-icons/hi2";
 import { cn } from "@/lib/utils";
 import { workspacePath } from "@/lib/workspacePath";
 import {
@@ -22,7 +17,7 @@ export type ModuleReportTab = {
   label: string;
   icon: IconType;
   segment?: Exclude<ModuleReportSegment, "list">;
-  /** Link to a sibling module page (e.g. Budgets from Expenses) instead of a segment. */
+  /** Link to a sibling module page instead of a segment. */
   path?: string;
 };
 
@@ -87,40 +82,9 @@ export function isModuleReportTabActive(
   return (tab.segment ?? "list") === segment;
 }
 
-const MODULE_REPORT_TAB_CONFIGS: ModuleReportTabConfig[] = [
-  // Prospects and Meetings no longer show Reports / My Tasks tabs here: those moved
-  // to "Insights" and "For you" in the sidebar. The old views still open by URL.
-  {
-    ariaLabel: "Expenses",
-    suppressTitle: true,
-    pathname: "/w/[workspaceId]/expenses",
-    tabs: [
-      { id: "list", label: "Expenses", icon: HiOutlineBanknotes },
-      { id: "budgets", label: "Budgets", icon: HiOutlineRectangleStack, path: "/expenses/budgets" },
-      {
-        id: "reports",
-        label: "Reports",
-        icon: HiOutlineChartBarSquare,
-        segment: "reports",
-      },
-    ],
-  },
-  {
-    ariaLabel: "Budgets",
-    suppressTitle: true,
-    pathname: "/w/[workspaceId]/expenses/budgets",
-    tabs: [
-      { id: "expenses", label: "Expenses", icon: HiOutlineBanknotes, path: "/expenses" },
-      { id: "list", label: "Budgets", icon: HiOutlineRectangleStack },
-      {
-        id: "reports",
-        label: "Reports",
-        icon: HiOutlineChartBarSquare,
-        segment: "reports",
-      },
-    ],
-  },
-];
+// Prospects and Meetings no longer show Reports / My Tasks tabs here: those moved
+// to "Insights" and "For you" in the sidebar. The old views still open by URL.
+const MODULE_REPORT_TAB_CONFIGS: ModuleReportTabConfig[] = [];
 
 export function getModuleReportPermissionModule(
   pathname: string,
@@ -194,7 +158,6 @@ function ModuleReportTabLink({
     if (!config) return;
     const forceFullNavModules = new Set([
       "/w/[workspaceId]/demo-bookings",
-      "/w/[workspaceId]/expenses/budgets",
     ]);
     if (!forceFullNavModules.has(config.pathname)) return;
     if (

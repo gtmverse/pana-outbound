@@ -41,8 +41,8 @@ class PlanCreditGrantTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Grant WS',
             owner=self.user,
-            plan_tier='individual_pro',
-            plan_segment='individual',
+            plan_tier='team_professional',
+            plan_segment='team',
             subscription_status='active',
             subscription_current_period_end=timezone.now() + timedelta(days=20),
         )
@@ -50,10 +50,10 @@ class PlanCreditGrantTests(TestCase):
     def test_grants_monthly_allotment(self):
         entry = ensure_period_credit_grant(self.workspace)
         self.assertIsNotNone(entry)
-        self.assertEqual(entry.credits, Decimal('500.0000'))
+        self.assertEqual(entry.credits, Decimal('5000.0000'))
         self.assertEqual(entry.source, 'plan_grant')
         balance = WorkspaceCreditBalance.objects.get(workspace=self.workspace)
-        self.assertEqual(balance.balance, Decimal('500.0000'))
+        self.assertEqual(balance.balance, Decimal('5000.0000'))
 
     def test_grant_is_idempotent_for_same_period(self):
         first = ensure_period_credit_grant(self.workspace)
@@ -66,13 +66,13 @@ class PlanCreditGrantTests(TestCase):
 
     def test_upgrade_tops_up_same_period(self):
         ensure_period_credit_grant(self.workspace)
-        self.workspace.plan_tier = 'individual_elite'
+        self.workspace.plan_tier = 'team_business'
         self.workspace.save(update_fields=['plan_tier'])
         top_up = ensure_period_credit_grant(self.workspace)
         self.assertIsNotNone(top_up)
-        self.assertEqual(top_up.credits, Decimal('500.0000'))  # 1000 - 500
+        self.assertEqual(top_up.credits, Decimal('5000.0000'))  # 10000 - 5000
         balance = WorkspaceCreditBalance.objects.get(workspace=self.workspace)
-        self.assertEqual(balance.balance, Decimal('1000.0000'))
+        self.assertEqual(balance.balance, Decimal('10000.0000'))
 
     def test_free_tier_no_grant(self):
         self.workspace.plan_tier = 'free'
@@ -94,8 +94,8 @@ class CreditHardStopTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Hard Stop WS',
             owner=self.user,
-            plan_tier='individual_lite',
-            plan_segment='individual',
+            plan_tier='team_professional',
+            plan_segment='team',
             subscription_status='active',
         )
 
@@ -133,7 +133,7 @@ class CreditHardStopTests(TestCase):
         )
         self.assertIsNotNone(entry)
         balance = WorkspaceCreditBalance.objects.get(workspace=self.workspace)
-        self.assertEqual(balance.balance, Decimal('99.0000'))
+        self.assertEqual(balance.balance, Decimal('4999.0000'))
 
     @override_settings(PLAN_ENFORCEMENT_MODE='soft')
     def test_soft_allows_but_logs(self):
@@ -158,7 +158,7 @@ class SeatContactQuotaTests(TestCase):
             name='Quota WS',
             owner=self.owner,
             plan_tier='free',
-            plan_segment='individual',
+            plan_segment='team',
         )
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
@@ -183,24 +183,11 @@ class SeatContactQuotaTests(TestCase):
         self.assertEqual(outcome['code'], 'quota_exceeded')
 
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
-    def test_individual_seat_limit_blocks_invite_when_enforcement_off(self):
-        # Individual plans are single-seat products: the cap holds in every mode.
-        outcome = invite_email_to_workspace(
-            self.workspace,
-            self.owner,
-            'new-member@test.com',
-            'member',
-        )
-        self.assertFalse(outcome['ok'])
-        self.assertEqual(outcome['code'], 'quota_exceeded')
-        self.assertEqual(outcome['limit'], 1)
-        self.assertEqual(outcome['used'], 1)
-        self.assertFalse(
-            WorkspaceMembership.objects.filter(
-                workspace=self.workspace,
-                invited_email='new-member@test.com',
-            ).exists()
-        )
+    def test_seat_limit_follows_enforcement_mode(self):
+        # With enforcement off the seat cap does not block invites.
+        from apps.billing.entitlements import check_seats
+
+        self.assertTrue(check_seats(self.workspace).allowed)
 
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
     def test_pending_invite_does_not_hold_a_seat(self):

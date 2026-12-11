@@ -80,7 +80,6 @@ function FieldLabel({
   );
 }
 
-const BRAND_KIT_SECTIONS = ["business-card", "email-signature", "virtual-backgrounds", "qr-code"];
 
 export default function GeneralPage() {
   const router = useRouter();
@@ -112,18 +111,10 @@ export default function GeneralPage() {
     }
   }, [router.query.section, activeSection]);
 
-  // Brand kit moved to its own pages (main sidebar); old ?section= links forward there.
-  const isBrandKit = BRAND_KIT_SECTIONS.includes(activeSection);
-
   useEffect(() => {
-    if (isBrandKit) {
-      const ws = router.query.workspaceId;
-      if (typeof ws === "string") router.replace(workspacePath(ws, `/${activeSection}`));
-      return;
-    }
     if (activeSection === "workspace") return;
     document.getElementById(activeSection)?.scrollIntoView({ block: "start" });
-  }, [activeSection, isBrandKit, router]);
+  }, [activeSection]);
 
   useEffect(() => {
     if (router.query.workspaceDeletionScheduled === "1") {
@@ -320,7 +311,6 @@ export default function GeneralPage() {
       <div className="flex h-full w-full min-h-0 min-w-0 overflow-hidden bg-white">
 
         <main className="flex-1 min-h-0 min-w-0 overflow-y-auto">
-          {!isBrandKit && (
             <div id="workspace" className="mx-auto max-w-2xl px-8 py-8">
               <div className="mb-6">
                 <div className="flex items-start justify-between gap-4">
@@ -519,9 +509,7 @@ export default function GeneralPage() {
                 ) : null}
               </form>
             </div>
-          )}
 
-          {!isBrandKit && (
             <div id="theme" className="mx-auto max-w-2xl scroll-mt-4 px-8">
               <div className="mb-6 border-t border-gray-200 pt-8">
                 <h2 className="text-lg font-semibold tracking-tight text-gray-900">
@@ -615,9 +603,7 @@ export default function GeneralPage() {
                 </button>
               </div>
             </div>
-          )}
 
-          {!isBrandKit && (
             <div id="enrichment" className="mx-auto max-w-2xl scroll-mt-4 px-8 pb-12">
               <div className="mb-6 mt-8 border-t border-gray-200 pt-8">
                 <h2 className="text-lg font-semibold tracking-tight text-gray-900">
@@ -637,8 +623,8 @@ export default function GeneralPage() {
                       Find personal email addresses
                     </p>
                     <p className="mt-0.5 text-sm text-gray-500">
-                      Find a lead&apos;s email when it is missing from the captured
-                      business card or lead record. Uses enrichment credits.
+                      Find a lead&apos;s email when it is missing from the lead
+                      record. Uses enrichment credits.
                     </p>
                   </div>
                   <Switch
@@ -677,7 +663,6 @@ export default function GeneralPage() {
                 </div>
               </div>
             </div>
-          )}
 
         </main>
       </div>

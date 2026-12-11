@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 import MainLayout from "@/components/main-layout";
 import { workspacePath } from "@/lib/workspacePath";
 
-function IndividualMeetingsRedirect() {
+function MeetingsRedirect() {
   const router = useRouter();
   const workspaceId = Array.isArray(router.query.workspaceId)
     ? router.query.workspaceId[0]
@@ -17,8 +17,8 @@ function IndividualMeetingsRedirect() {
   return null;
 }
 
-IndividualMeetingsRedirect.getLayout = function getLayout(page: ReactElement) {
+MeetingsRedirect.getLayout = function getLayout(page: ReactElement) {
   return <MainLayout>{page}</MainLayout>;
 };
 
-export default IndividualMeetingsRedirect;
+export default MeetingsRedirect;

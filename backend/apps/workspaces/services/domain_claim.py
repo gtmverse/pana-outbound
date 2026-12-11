@@ -56,13 +56,11 @@ def get_claimed_workspace_for_email_domain(domain: str):
     return None
 
 
-def domain_blocks_new_signup(email: str, *, events_workspace_only: bool = False):
+def domain_blocks_new_signup(email: str):
     """
     Returns (blocked: bool, workspace_or_none).
 
     Only business emails can be blocked. Consumer/disposable never blocked here.
-    ``events_workspace_only`` limits the block to a claimed team workspace, so
-    Olai signup stays open when the domain has no Events workspace.
     """
     if has_pending_workspace_invitation(email):
         return False, None
@@ -71,8 +69,6 @@ def domain_blocks_new_signup(email: str, *, events_workspace_only: bool = False)
     dom = extract_domain(email)
     ws = get_claimed_workspace_for_email_domain(dom)
     if ws is None:
-        return False, None
-    if events_workspace_only and getattr(ws, "plan_segment", None) != "team":
         return False, None
     return True, ws
 

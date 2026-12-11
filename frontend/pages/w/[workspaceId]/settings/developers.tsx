@@ -339,9 +339,7 @@ function WebhooksPanel({ workspaceId }) {
       : [
           "lead.created",
           "lead.updated",
-          "event.updated",
           "demo_booking.updated",
-          "expense.submitted",
           "task.assigned",
         ];
     if (!q) return source;

@@ -26,7 +26,6 @@ class OnboardingService {
       profile: null,
       icp: null,
       goals: null,
-      businessCard: null,
       calendar: null,
       invitations: [],
     };
@@ -200,41 +199,6 @@ class OnboardingService {
   }
 
   /**
-   * Update business card information
-   * Called from BusinessCardSetup component but doesn't submit yet
-   */
-  saveBusinessCard(businessCardData) {
-    if (!businessCardData) {
-      this.data.businessCard = null;
-    } else {
-      this.data.businessCard = {
-        full_name: businessCardData.full_name,
-        designation: businessCardData.designation,
-        company_name: businessCardData.company_name,
-        phone_country_code: businessCardData.phone_country_code,
-        phone_number: businessCardData.phone_number,
-        work_email: businessCardData.work_email,
-        social_links: businessCardData.social_links || [],
-        website: businessCardData.website || "",
-        location: businessCardData.location || "",
-        bio: businessCardData.bio || "",
-        layout_id: businessCardData.layout_id || "",
-        colors: businessCardData.colors || null,
-        card_avatar_url: businessCardData.card_avatar_url || "",
-        company_logo: businessCardData.company_logo || "",
-      };
-    }
-    this.saveToStorage();
-  }
-
-  /**
-   * Get business card data
-   */
-  getBusinessCard() {
-    return this.data.businessCard;
-  }
-
-  /**
    * Update calendar connection information
    * Called from CalendarIntegration component but doesn't submit yet
    */
@@ -382,7 +346,7 @@ class OnboardingService {
   async completeOnboarding() {
     try {
       // Merge storage draft under current in-memory state (do not clobber
-      // company/profile/card just set by the submit path).
+      // company/profile just set by the submit path).
       const storedData = this.loadFromStorage();
       if (storedData) {
         this.data = {
@@ -391,10 +355,6 @@ class OnboardingService {
           userId: this.data.userId || storedData.userId,
           company: this.data.company || storedData.company,
           profile: this.data.profile || storedData.profile,
-          businessCard:
-            this.data.businessCard !== undefined
-              ? this.data.businessCard
-              : storedData.businessCard,
           icp: this.data.icp || storedData.icp,
           goals: this.data.goals || storedData.goals,
           calendar:
@@ -462,26 +422,6 @@ class OnboardingService {
               this.data.goals.average_deal_size,
             event_budget: this.data.goals.event_budget,
             target_region: this.data.goals.target_region || "",
-          },
-        }),
-
-        // Business card data (optional)
-        ...(this.data.businessCard && {
-          business_card: {
-            full_name: this.data.businessCard.full_name,
-            designation: this.data.businessCard.designation,
-            company_name: this.data.businessCard.company_name,
-            phone_country_code: this.data.businessCard.phone_country_code,
-            phone_number: this.data.businessCard.phone_number,
-            work_email: this.data.businessCard.work_email,
-            social_links: this.data.businessCard.social_links,
-            website: this.data.businessCard.website || "",
-            location: this.data.businessCard.location || "",
-            bio: this.data.businessCard.bio || "",
-            layout_id: this.data.businessCard.layout_id || "",
-            colors: this.data.businessCard.colors || null,
-            card_avatar_url: this.data.businessCard.card_avatar_url || "",
-            company_logo: this.data.businessCard.company_logo || "",
           },
         }),
 

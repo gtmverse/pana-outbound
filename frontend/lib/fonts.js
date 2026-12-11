@@ -7,7 +7,7 @@ export const geistSans = {
 };
 
 /**
- * Used by business-card / display templates via CSS variable.
+ * Display fonts, exposed via CSS variable.
  * Fonts are loaded via preconnect in pages/_document.js and defined in styles/globals.css.
  */
 export const sora = {

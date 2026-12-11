@@ -20,12 +20,10 @@ import { ChatGPTIcon, ClaudeIcon } from "./mcp-client-icons";
 
 export type PromptCategory =
   | "All Use Cases"
-  | "ROI & Pipeline"
-  | "Lead Analysis & Routing"
-  | "Pre-show Prospecting"
-  | "Rep & Team Performance"
-  | "Campaign Comparisons"
-  | "Person & Company Enrichment";
+  | "Pipeline"
+  | "Prospect Analysis"
+  | "Team Performance"
+  | "Enrichment";
 
 export interface PromptItem {
   id: string;
@@ -38,192 +36,80 @@ export interface PromptItem {
 }
 
 export const PROMPTS_DATA: PromptItem[] = [
-  // 1. ROI & Pipeline
   {
-    id: "roi-report-per-event",
-    category: "ROI & Pipeline",
-    title: "Create ROI report per event",
+    id: "pipeline-summary",
+    category: "Pipeline",
+    title: "Outbound pipeline summary",
     description:
-      "Ask Pana to calculate event ROI. It pulls event lead data, matches it against budgets and expenses, and builds an executive-ready ROI report that includes pipeline, win rates, cost per lead, and more all in one view.",
+      "Ask Pana for a snapshot of your outbound pipeline: prospects contacted, replies, meetings booked and where deals stall.",
     promptText:
-      "Analyze the full event ROI for [Event Name]. Retrieve all captured leads, scheduled demos, and total expenses recorded for this event. Calculate: 1) Total Spend vs Allocated Budget, 2) Cost per Lead (CPL) and Cost per Qualified Lead, 3) Total Pipeline Value Generated, 4) Projected or Closed Revenue, and 5) Net Event ROI percentage. Format the response as an executive-ready briefing with key takeaways and recommendations for next year.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["get_event_detail", "list_event_expenses", "list_leads", "list_lead_demos"],
-  },
-  {
-    id: "roi-across-time-range",
-    category: "ROI & Pipeline",
-    title: "Create ROI reports across a time range",
-    description:
-      "Ask Pana to calculate ROI across a specific time range. It pulls all relevant event lead data, matches it against your CRM and budgets, and builds an executive-ready report.",
-    promptText:
-      "Generate an aggregate ROI and performance report across all events between [Start Date] and [End Date]. Compare total event investment, total leads captured across booths, demo conversion rates, and average cost per qualified lead. Highlight our top 2 most profitable events and the bottom 2 that underperformed on pipeline ROI.",
+      "Summarise our outbound pipeline between [Start Date] and [End Date]. Report prospects contacted, reply rate, positive replies, meetings booked and meetings held. Highlight the biggest drop-off between stages and suggest one change to improve it.",
     placeholders: ["[Start Date]", "[End Date]"],
-    suggestedTools: ["list_events", "get_workspace_summary", "list_event_expenses"],
+    suggestedTools: ["get_workspace_summary", "list_leads", "list_lead_demos"],
   },
   {
-    id: "compare-roi-across-events",
-    category: "ROI & Pipeline",
-    title: "Compare ROI across events",
+    id: "meetings-review",
+    category: "Pipeline",
+    title: "Upcoming meetings brief",
     description:
-      "Ask Pana to compare ROI across your events. It matches Pana campaigns against your CRM to show which events drove the most pipeline, closed-won revenue, win rates, and overall GTM impact.",
+      "Get a short brief for every meeting booked this week so reps walk in prepared.",
     promptText:
-      "Perform a side-by-side ROI comparison between [Event A] and [Event B]. Compare lead volume, average lead score, cost per lead, meeting booking rate, and pipeline velocity. Give a clear data-driven recommendation on whether we should renew our booth sponsorship next year.",
-    placeholders: ["[Event A]", "[Event B]"],
-    suggestedTools: ["get_event_detail", "list_leads", "list_event_expenses"],
+      "List all meetings booked for [Week]. For each one, give the prospect's name, company, role, how they replied to our outreach, and two talking points tailored to their company.",
+    placeholders: ["[Week]"],
+    suggestedTools: ["list_lead_demos", "get_lead_detail"],
   },
   {
-    id: "pipeline-attribution",
-    category: "ROI & Pipeline",
-    title: "See pipeline attribution",
+    id: "prioritize-prospects",
+    category: "Prospect Analysis",
+    title: "Prioritise prospects",
     description:
-      "Ask Pana to show pipeline attribution across your events. It connects captured leads to CRM opportunities so you can see which events influenced pipeline, revenue, and deal progression.",
+      "Rank prospects by fit and engagement so reps follow up with the hottest ones first.",
     promptText:
-      "Trace pipeline attribution for leads captured at [Event Name]. Group leads by status (Qualified, Contacted, Demo Scheduled, Closed) and calculate total pipeline value generated. Detail the touchpoints from initial booth badge scan to current deal stage, highlighting multi-touch influence from event attendance.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["list_leads", "list_lead_demos", "get_lead_detail"],
-  },
-
-  // 2. Lead Analysis & Routing
-  {
-    id: "prioritize-leads",
-    category: "Lead Analysis & Routing",
-    title: "Prioritize leads",
-    description:
-      "Ask Pana to read the notes, qualifying questions, and company data on every lead your reps captured on the show floor, then filters each lead so your team can prioritize the hottest opportunities first.",
-    promptText:
-      "Analyze and prioritize all leads captured at [Event Name]. Group leads into High (Hot), Medium (Warm), and Low (Cold) priority based on: 1) Job seniority and decision-making authority, 2) Buying intent recorded in booth notes, and 3) Immediate follow-up requests. For each Hot lead, provide a 1-sentence action summary for the assigned sales rep.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["list_leads", "get_lead_detail", "list_lead_notes"],
+      "Analyse prospects in [Segment]. Group them into Hot, Warm and Cold based on: 1) seniority and buying authority, 2) engagement with our emails, and 3) fit with our ideal customer profile. For each Hot prospect, give a one-sentence next step.",
+    placeholders: ["[Segment]"],
+    suggestedTools: ["list_leads", "get_lead_detail"],
   },
   {
-    id: "icp-matching-analysis",
-    category: "Lead Analysis & Routing",
-    title: "ICP matching analysis",
+    id: "icp-fit-analysis",
+    category: "Prospect Analysis",
+    title: "ICP fit analysis",
     description:
-      "Ask Pana to analyze how closely event leads match your ICP. It reviews captured lead and company data to show what percentage fit your ideal customer profile.",
+      "See what share of your prospects actually match your ideal customer profile, and how to tighten targeting.",
     promptText:
-      "Evaluate the ICP fit of all leads captured at [Event Name]. Segment leads into: 1) Tier-1 ICP (Target accounts and executive buyers), 2) Tier-2 ICP (Technical evaluators and managers), and 3) Non-ICP. Provide a breakdown percentage and suggest what qualification questions our booth staff should ask at future events to boost ICP ratio.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["list_leads", "list_business_cards"],
+      "Evaluate the ICP fit of prospects added in [Time Range]. Split them into Tier 1 (target accounts and decision makers), Tier 2 (evaluators and managers) and Non-ICP. Give the percentage in each tier and suggest targeting changes to raise the Tier 1 share.",
+    placeholders: ["[Time Range]"],
+    suggestedTools: ["list_leads"],
   },
   {
-    id: "lead-routing-territory",
-    category: "Lead Analysis & Routing",
-    title: "Automate lead routing by territory",
+    id: "rep-performance",
+    category: "Team Performance",
+    title: "Rep performance leaderboard",
     description:
-      "Review captured event contacts and group them by geographic region or industry vertical so sales leadership can route them to the right account executives immediately.",
+      "Compare reps on replies handled, meetings booked and speed of follow-up.",
     promptText:
-      "Review the latest batch of leads from [Event Name] and generate routing assignments. Group them by geography (e.g. North America, EMEA, APAC) or company size (Enterprise vs Mid-Market), assign each group to their regional reps, and draft personalized follow-up email templates for each segment.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["list_leads", "list_team_members"],
-  },
-
-  // 3. Pre-show Prospecting
-  {
-    id: "target-account-booth-invite",
-    category: "Pre-show Prospecting",
-    title: "Target account booth invitations",
-    description:
-      "Generate high-converting personalized invite emails and LinkedIn messages to drive target VIP accounts to your booth before the event opens.",
-    promptText:
-      "Draft personalized pre-show outreach emails for our target account list attending [Event Name]. Include: 1) Why visiting Booth #[Booth Number] solves their industry challenges, 2) A teaser of our live demo, and 3) A direct invitation to book a dedicated 15-minute executive briefing with our leadership team.",
-    placeholders: ["[Event Name]", "[Booth Number]"],
-    suggestedTools: ["get_event_detail", "list_lead_demos"],
+      "Build a rep leaderboard for [Time Range]. For each team member report prospects owned, replies handled, meetings booked and average time to follow up on a positive reply. Add one coaching point per rep.",
+    placeholders: ["[Time Range]"],
+    suggestedTools: ["list_leads", "list_lead_demos", "get_workspace_summary"],
   },
   {
-    id: "pre-event-competitor-scan",
-    category: "Pre-show Prospecting",
-    title: "Pre-event competitor & partner scan",
+    id: "company-profile-builder",
+    category: "Enrichment",
+    title: "Company & contact profile builder",
     description:
-      "Analyze registered sponsors, exhibitors, and speakers at an upcoming conference to identify partnership opportunities and prepare competitive battlecards.",
+      "Enrich a prospect with company size, revenue, decision makers and recent news before outreach.",
     promptText:
-      "Review the event details and session agenda for [Event Name]. Identify potential technology partners exhibiting, competitor booths nearby, and high-value prospect speakers. Prepare a 1-page quick battlecard briefing for our booth staff to handle competitor comparisons gracefully.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["get_event_detail", "list_event_sessions", "list_event_speakers"],
-  },
-
-  // 4. Rep & Team Performance
-  {
-    id: "booth-staff-leaderboard",
-    category: "Rep & Team Performance",
-    title: "Booth staff & rep performance leaderboard",
-    description:
-      "Track individual rep performance on the show floor, including total badges scanned, notes added, qualification completeness, and scheduled demos.",
-    promptText:
-      "Generate a booth staff performance audit for [Event Name]. For each team member, report: 1) Total leads captured, 2) Quality score based on notes completeness, 3) High-priority leads identified, and 4) Demos booked on-site. Present a leaderboard ranking with commendations and coaching points for future events.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["list_team_members", "list_leads", "list_lead_demos"],
-  },
-  {
-    id: "speed-to-lead-audit",
-    category: "Rep & Team Performance",
-    title: "Speed to lead & follow-up velocity audit",
-    description:
-      "Audit how quickly reps contacted leads after badge scan and flag uncontacted high-value leads before opportunities go cold.",
-    promptText:
-      "Audit our speed-to-lead for [Event Name]. Calculate the average time between badge scan and first outreach touchpoint. List all High-Priority leads that have not been contacted within 48 hours of capture, and draft an urgent notification for assigned account owners.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["list_leads", "get_lead_detail", "list_lead_notes"],
-  },
-
-  // 5. Campaign Comparisons
-  {
-    id: "multi-event-campaign-benchmark",
-    category: "Campaign Comparisons",
-    title: "Multi-event campaign benchmark",
-    description:
-      "Benchmark key metrics across all your regional summits, field marketing dinners, and annual conferences to optimize next quarter's event budget.",
-    promptText:
-      "Compare our performance across all events in [Quarter / Year]. Benchmark averages for: Lead Capture Volume, Cost per Lead (CPL), Demo Booking Rate, and CRM Sync completion. Identify the highest-performing event format (Trade show vs VIP dinner vs Webinar) and suggest budget reallocations.",
-    placeholders: ["[Quarter / Year]"],
-    suggestedTools: ["list_events", "list_event_expenses", "get_workspace_summary"],
-  },
-  {
-    id: "channel-comparison-tradeshow-vs-digital",
-    category: "Campaign Comparisons",
-    title: "Trade shows vs digital inbound comparison",
-    description:
-      "Compare event-sourced leads against other marketing channels to evaluate lead quality, conversion velocity, and customer lifetime value.",
-    promptText:
-      "Compare lead quality and conversion metrics between our recent events ([Event Name]) and digital inbound campaigns. Compare pipeline conversion rate, average deal size, and sales cycle length to determine which acquisition channel yields higher LTV and faster payback.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["list_leads", "list_lead_demos", "get_event_detail"],
-  },
-
-  // 6. Person & Company Enrichment
-  {
-    id: "firmographic-profile-builder",
-    category: "Person & Company Enrichment",
-    title: "Firmographic & technographic profile builder",
-    description:
-      "Enrich captured badge scans with company revenue, employee count, LinkedIn URLs, tech stack, and key company news.",
-    promptText:
-      "Enrich the profile for lead [Lead Name / Company Name] captured at [Event Name]. Retrieve and summarize: 1) Company overview, revenue estimate, and headcount, 2) Key decision-makers in their organization, 3) Recent company announcements or funding, and 4) Tailored talking points highlighting how our event platform solves their exact pain points.",
-    placeholders: ["[Lead Name / Company Name]", "[Event Name]"],
-    suggestedTools: ["get_lead_detail", "list_business_cards"],
-  },
-  {
-    id: "business-card-ocr-audit",
-    category: "Person & Company Enrichment",
-    title: "Business card OCR audit & contact completion",
-    description:
-      "Review transcribed business cards to identify missing phone numbers, titles, or company domains and suggest verified contact info.",
-    promptText:
-      "Review all business card scans from [Event Name] that have missing or low-confidence details (such as direct phone, LinkedIn handle, or exact title). Produce clean, standardized contact profiles formatted ready for one-click CRM import.",
-    placeholders: ["[Event Name]"],
-    suggestedTools: ["list_business_cards", "list_leads"],
+      "Enrich the profile for [Prospect Name / Company Name]. Summarise: 1) company overview, revenue estimate and headcount, 2) key decision makers, 3) recent announcements or funding, and 4) tailored talking points for our outreach.",
+    placeholders: ["[Prospect Name / Company Name]"],
+    suggestedTools: ["get_lead_detail"],
   },
 ];
 
 const CATEGORIES: PromptCategory[] = [
   "All Use Cases",
-  "ROI & Pipeline",
-  "Lead Analysis & Routing",
-  "Pre-show Prospecting",
-  "Rep & Team Performance",
-  "Campaign Comparisons",
-  "Person & Company Enrichment",
+  "Pipeline",
+  "Prospect Analysis",
+  "Team Performance",
+  "Enrichment",
 ];
 
 const formatForClaude = (prompt: PromptItem, text: string) =>

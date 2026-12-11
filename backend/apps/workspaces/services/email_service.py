@@ -24,7 +24,6 @@ class InvitationEmailService:
     ) -> dict:
         del logo_url, accent_color  # v1: fixed Pana Space invite design
 
-        # Olai workspaces link to the Olai app; others to Pana Outbound (APP_DOMAIN).
         app_domain = (
             app_origin or getattr(settings, 'APP_DOMAIN', 'http://localhost:3000')
         ).rstrip('/')

@@ -34,7 +34,6 @@ type BillingSummary = {
   billing_price_id: string;
   billing_currency?: string;
   plan_tier?: string;
-  plan_segment?: string;
   subscription_status: string;
   subscription_auto_renew?: boolean;
   cancel_at_period_end?: boolean;
@@ -42,7 +41,6 @@ type BillingSummary = {
   subscription_current_period_end: string | null;
   has_active_subscription: boolean;
   can_manage_billing: boolean;
-  individual_requires_subscription?: boolean;
   credits?: { balance?: string | number };
   entitlements?: BillingEntitlements;
   usage?: BillingUsage;
@@ -537,15 +535,6 @@ export default function BillingPage() {
                       router.push(
                         workspacePath(workspaceId, "/email-campaigns"),
                       )
-                    }
-                  />
-                  <UsageMetric
-                    label="Badge scans"
-                    value={formatUsagePair(usage?.badge_scans)}
-                    progress={usageProgressPercent(usage?.badge_scans)}
-                    actionLabel="Leads"
-                    onAction={() =>
-                      router.push(workspacePath(workspaceId, "/leads"))
                     }
                   />
                   <div className="hidden min-w-0 flex-1 sm:block" />

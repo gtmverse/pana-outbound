@@ -16,7 +16,6 @@ export const PREDEFINED_LEADS_VIEW_IDS = {
   THIS_MONTH: "__preset_this_month__",
   MY_LEADS: "__preset_my_leads__",
   HOT_LEADS: "__preset_hot_leads__",
-  SCANNED_LEADS: "__preset_scanned_leads__",
   UNASSIGNED: "__preset_unassigned__",
 };
 
@@ -27,7 +26,6 @@ export const PREDEFINED_LEADS_VIEWS = [
   { id: PREDEFINED_LEADS_VIEW_IDS.THIS_MONTH, title: "This Month" },
   { id: PREDEFINED_LEADS_VIEW_IDS.MY_LEADS, title: "My prospects" },
   { id: PREDEFINED_LEADS_VIEW_IDS.HOT_LEADS, title: "Hot prospects" },
-  { id: PREDEFINED_LEADS_VIEW_IDS.SCANNED_LEADS, title: "Scanned prospects" },
   { id: PREDEFINED_LEADS_VIEW_IDS.UNASSIGNED, title: "Unassigned prospects" },
 ];
 
@@ -108,20 +106,6 @@ export const PREDEFINED_LEADS_VIEW_COLUMNS = {
     "next_follow_up_date",
     "assigned_to",
     "source",
-    "captured_at",
-  ],
-  [PREDEFINED_LEADS_VIEW_IDS.SCANNED_LEADS]: [
-    "name",
-    "company",
-    "email",
-    "event_name",
-    "pana_lifecycle_stage",
-    "status",
-    "event_interest_level",
-    "next_follow_up_date",
-    "source",
-    "assigned_to",
-    "captured_by",
     "captured_at",
   ],
   [PREDEFINED_LEADS_VIEW_IDS.UNASSIGNED]: [
@@ -205,11 +189,6 @@ export function resolvePredefinedLeadsViewFilters(viewId, context = {}) {
       return {
         ...base,
         score_range: "hot",
-      };
-    case PREDEFINED_LEADS_VIEW_IDS.SCANNED_LEADS:
-      return {
-        ...base,
-        source: "scanned",
       };
     case PREDEFINED_LEADS_VIEW_IDS.UNASSIGNED:
       return {
@@ -690,8 +669,7 @@ export function migrateLocalStorageToLeadsListing(workspaceId, columns) {
 }
 
 /**
- * ui_preferences.listings key holding Pana Outbound' saved lead views.
- * Pana Olai keeps its own key so the two products' views stay separate.
+ * ui_preferences.listings key holding the saved lead views.
  */
 export const LEADS_LISTING_KEY = "leads";
 

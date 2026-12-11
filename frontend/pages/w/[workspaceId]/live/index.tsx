@@ -145,8 +145,8 @@ function Station({ agent }: { agent: LiveAgent }) {
         </svg>
         <span
           className={cn(
-            "absolute inset-[9px] flex items-center justify-center rounded-full bg-gradient-to-br text-white shadow-md",
-            a.gradient,
+            "absolute inset-[9px] flex items-center justify-center rounded-full text-white shadow-md",
+            a.fill,
             !running && agent.status === "idle" && "opacity-80 saturate-[0.85]",
           )}
         >
@@ -252,9 +252,9 @@ function Running({ agents, now }: { agents: LiveAgent[]; now: number }) {
             {cur.detail ? <p className="mt-1 truncate text-sm text-gray-900 dark:text-foreground">{cur.detail}</p> : null}
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/70 dark:bg-black/20">
               {pct !== null ? (
-                <div className={cn("h-1 rounded-full bg-gradient-to-r transition-all duration-700", a.gradient)} style={{ width: `${pct}%` }} />
+                <div className={cn("h-1 rounded-full transition-all duration-700", a.fill)} style={{ width: `${pct}%` }} />
               ) : (
-                <div className={cn("h-1 w-1/3 animate-[agentscan_1.6s_ease-in-out_infinite] rounded-full bg-gradient-to-r", a.gradient)} />
+                <div className={cn("h-1 w-1/3 animate-[agentscan_1.6s_ease-in-out_infinite] rounded-full", a.fill)} />
               )}
             </div>
           </div>
@@ -271,7 +271,7 @@ function Queues({ agents, now }: { agents: LiveAgent[]; now: number }) {
         const a = AGENTS[agent.id];
         return (
           <div key={agent.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
-            <span className={cn("mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-white", a.gradient)} title={a.name}>
+            <span className={cn("mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white", a.fill)} title={a.name}>
               <a.icon className="h-3.5 w-3.5" />
             </span>
             <div className="min-w-0 flex-1">
@@ -295,7 +295,7 @@ function Queues({ agents, now }: { agents: LiveAgent[]; now: number }) {
                   </div>
                   <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
                     <div
-                      className={cn("h-1.5 rounded-full bg-gradient-to-r", a.gradient)}
+                      className={cn("h-1.5 rounded-full", a.fill)}
                       style={{ width: `${agent.capacity.limit ? Math.min(100, (agent.capacity.used / agent.capacity.limit) * 100) : 0}%` }}
                     />
                   </div>
@@ -328,7 +328,7 @@ function Dot({ id }: { id: AgentId | "you" }) {
   }
   const a = AGENTS[id];
   return (
-    <span className={cn("flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br text-white", a.gradient)} title={a.name}>
+    <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-white", a.fill)} title={a.name}>
       <a.icon className="h-2.5 w-2.5" />
     </span>
   );
@@ -400,7 +400,6 @@ function LivePage() {
           {/* Control strip */}
           <section className="relative overflow-hidden rounded-3xl border border-gray-200/80 bg-white shadow-sm dark:border-border dark:bg-card">
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgb(0_0_0/0.045)_1px,transparent_0)] [background-size:18px_18px] dark:bg-[radial-gradient(circle_at_1px_1px,rgb(255_255_255/0.06)_1px,transparent_0)]" />
-            <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-gradient-to-br from-violet-400/15 via-primary/10 to-transparent blur-3xl" />
 
             <div className="relative flex flex-wrap items-center justify-between gap-4 px-6 pt-5">
               <div>
@@ -441,7 +440,7 @@ function LivePage() {
               <div className="flex min-w-[760px] items-start">
                 <Station agent={byId.atlas} />
                 <div className="mx-4 flex h-[72px] items-center" aria-hidden>
-                  <div className="h-full w-px bg-gradient-to-b from-transparent via-gray-200 to-transparent dark:via-white/10" />
+                  <div className="h-full w-px bg-gray-200 dark:bg-white/10" />
                 </div>
                 {PIPELINE.map((id, i) => (
                   <div key={id} className="contents">

@@ -8,10 +8,8 @@ from rest_framework.response import Response
 from apps.onboarding.models import OnboardingSession
 from apps.users.api.profile import serialize_me
 from apps.users.services.plan_segment import (
-    PLAN_SEGMENT_INDIVIDUAL,
     ensure_plan_segment,
     get_plan_segment_from_metadata,
-    normalize_plan_segment,
     resolve_plan_segment_from_signup,
 )
 from apps.workspaces.models import WorkspaceMembership
@@ -23,7 +21,8 @@ def plan_segment_sync_view(request):
     """
     Persist plan_segment from signup intent when onboarding is still open.
 
-    Body: { plan_segment?: "individual"|"team", plan?: "team", sales_allow?: bool }
+    Body: { plan_segment?: "team", plan?: "team", sales_allow?: bool }. The segment
+    is always team.
 
     Idempotent: if onboarding is already complete, returns current me when the
     segment already matches (or is missing and can be backfilled). Only rejects
@@ -45,13 +44,6 @@ def plan_segment_sync_view(request):
         plan_segment=request.data.get("plan_segment"),
         sales_allow=sales_allow,
     )
-    # Default to individual when no explicit plan was provided
-    if (
-        normalize_plan_segment(request.data.get("plan_segment")) is None
-        and normalize_plan_segment(request.data.get("plan")) is None
-        and not sales_allow
-    ):
-        segment = PLAN_SEGMENT_INDIVIDUAL
 
     membership = (
         WorkspaceMembership.objects.filter(user=user, is_active=True)

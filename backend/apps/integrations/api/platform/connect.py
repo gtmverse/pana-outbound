@@ -107,13 +107,6 @@ def integration_connect(request, workspace_id, provider_key):
     if denied:
         return denied
 
-    # Pana Olai plans: calendar on Starter+, CRM / Calendly on Team+.
-    from apps.billing.entitlements.olai import olai_provider_gate_error
-
-    plan_error = olai_provider_gate_error(workspace_id, provider_key)
-    if plan_error is not None:
-        return Response(plan_error.to_dict(), status=status.HTTP_403_FORBIDDEN)
-
     if has_native_connector(provider_key):
         return _native_connect(request, workspace_id, provider_key, definition)
 

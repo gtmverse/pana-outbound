@@ -12,7 +12,6 @@ import {
 import toast from "react-hot-toast";
 import { SectionLoader } from "@/components/ui/loader";
 import apiClient from "@/lib/apiClient";
-import { getPlanSegmentFromMe } from "@/lib/authConfig";
 import { DEMO_MEETING_MODES } from "@/lib/demo-meeting-modes";
 import { ModuleReportShell, ModuleReportKpiGrid, ModuleReportKpiCard } from "@/components/reports/module-report-shell";
 import { ModuleReportHeader } from "@/components/reports/module-report-header";
@@ -56,12 +55,9 @@ const SOURCE_OPTIONS = [
   { value: "calendly", label: "Calendly" },
   { value: "manual", label: "Manual" },
   { value: "hubspot", label: "HubSpot" },
-  { value: "qr_form", label: "QR Form" },
 ];
 
 export function DemoBookingsReports({ workspaceId }: { workspaceId: string }) {
-  const { data: userData } = useSWR("user-profile", () => apiClient.getMe());
-  const isIndividualPlan = getPlanSegmentFromMe(userData) === "individual";
   const router = useRouter();
   const {
     datePreset,
@@ -158,7 +154,7 @@ export function DemoBookingsReports({ workspaceId }: { workspaceId: string }) {
       options: salesRepOptions,
       onChange: (v: string) => setModuleFilter("sales_rep", v),
     },
-  ].filter((item) => !(isIndividualPlan && item.key === "sales_rep"));
+  ];
 
   const drillHref = (extra?: Record<string, string>) =>
     demoBookingsListHref(workspaceId, reportFilters, extra);

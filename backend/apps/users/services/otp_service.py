@@ -66,52 +66,6 @@ def send_welcome_email(email, name):
     )
 
 
-OLAI_WELCOME_REPLY_TO = 'support@pana.space'
-
-
-def first_name_for_user(user) -> str:
-    meta = getattr(user, 'metadata', None) or {}
-    first = str(meta.get('first_name') or '').strip()
-    if first:
-        return first
-    name = str(getattr(user, 'name', None) or '').strip()
-    return name.split()[0] if name else 'there'
-
-
-def send_olai_individual_welcome(user, workspace=None) -> None:
-    """Welcome email for a new Pana Olai individual account."""
-    from common.frontend_origin import individual_frontend_origin
-
-    if workspace is None:
-        from apps.workspaces.models import WorkspaceMembership
-
-        membership = (
-            WorkspaceMembership.objects.filter(user=user, is_active=True)
-            .select_related('workspace')
-            .first()
-        )
-        workspace = membership.workspace if membership else None
-
-    origin = individual_frontend_origin()
-    if workspace is not None:
-        dashboard_url = f'{origin}/events/{workspace.id}/home'
-        signature_url = f'{origin}/events/{workspace.id}/email-signature'
-    else:
-        dashboard_url = origin
-        signature_url = ''
-
-    send_platform_email(
-        'olai_welcome',
-        user.email,
-        {
-            'first_name': first_name_for_user(user),
-            'dashboard_url': dashboard_url,
-            'signature_url': signature_url,
-        },
-        reply_to=OLAI_WELCOME_REPLY_TO,
-    )
-
-
 def send_password_reset_email(email, token):
     """Send password reset instructions."""
     reset_url = f"{_app_url()}/reset-password?token={token}"

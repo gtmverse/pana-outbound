@@ -33,8 +33,7 @@ def ensure_all_plan_credit_grants():
 
     from django.utils import timezone
 
-    # Recent signups too, so the Olai Free one-time credits (first 30 days)
-    # are granted and then expired on time.
+    # Recent signups too, so their first period's grant is in place.
     recent_signup_cutoff = timezone.now() - timedelta(days=40)
     qs = (
         Workspace.objects.filter(

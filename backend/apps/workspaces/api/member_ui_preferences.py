@@ -91,10 +91,8 @@ def _validate_simple_listing(module_key, listing_patch, *, max_views, require_or
                         )
 
 
-# Saved lead-list views per product. Pana Outbound keeps the original
-# `listings.leads`; Pana Olai keeps its own `listings.olai_leads` so views saved
-# in one product don't show up (or get renamed/deleted) in the other.
-LEADS_LISTING_KEYS = ("leads", "olai_leads")
+# Saved lead-list views live under `listings.leads`.
+LEADS_LISTING_KEYS = ("leads",)
 
 
 def _validate_leads_listing(leads_patch, key="leads"):

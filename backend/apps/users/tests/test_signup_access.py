@@ -19,13 +19,13 @@ class SignupAccessGateTests(TestCase):
             "company_name": "Acme Corp",
         }
 
-    def test_public_signup_blocked_without_access_key(self):
-        # Individual self-serve is allowed even when PUBLIC_SIGNUP_ENABLED is off
+    def test_self_serve_signup_allowed_without_access_key(self):
+        # Self-serve signup is allowed even when PUBLIC_SIGNUP_ENABLED is off
         response = self.client.post(self.url, self.payload, format="json")
 
         self.assertEqual(response.status_code, 201)
         user = User.objects.get(email="jane@acme.com")
-        self.assertEqual(user.metadata.get("plan_segment"), "individual")
+        self.assertEqual(user.metadata.get("plan_segment"), "team")
 
     def test_signup_allowed_with_sales_allow_flag(self):
         response = self.client.post(
@@ -60,7 +60,7 @@ class SignupAccessGateTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertTrue(User.objects.filter(email="jane@acme.com").exists())
         user = User.objects.get(email="jane@acme.com")
-        self.assertEqual(user.metadata.get("plan_segment"), "individual")
+        self.assertEqual(user.metadata.get("plan_segment"), "team")
 
 
 @override_settings(PUBLIC_SIGNUP_ENABLED=True)

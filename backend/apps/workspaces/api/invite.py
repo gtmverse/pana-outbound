@@ -205,8 +205,6 @@ def resend_invitation_view(request, invitation_id):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        from apps.workspaces.services.workspace_invite import invite_app_origin
-
         logo_url, accent_color = _workspace_branding(invitation.workspace)
         send_result = InvitationEmailService.resend_invitation(
             to_email=email,
@@ -216,7 +214,6 @@ def resend_invitation_view(request, invitation_id):
             role=invitation.role,
             logo_url=logo_url,
             accent_color=accent_color,
-            app_origin=invite_app_origin(invitation.workspace),
         )
 
         if not invitation_email_succeeded(send_result):

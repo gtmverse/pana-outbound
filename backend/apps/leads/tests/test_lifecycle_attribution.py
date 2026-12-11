@@ -190,14 +190,14 @@ class LifecycleAndAttributionTests(TestCase):
 
         apply_latest_touch(
             lead,
-            event_source="badge_scan",
-            capture_method="badge_scan",
-            activity_source="Booth QR",
+            event_source="qr",
+            capture_method="qr",
+            activity_source="Website QR",
             source_channel="event",
         )
         lead.save()
         lead.refresh_from_db()
         self.assertEqual(lead.event_lead_source, first_source)
         self.assertEqual(lead.first_capture_method, first_method)
-        self.assertEqual(lead.latest_event_source, "badge_scan")
-        self.assertEqual(lead.latest_activity_source, "Booth QR")
+        self.assertEqual(lead.latest_event_source, "qr")
+        self.assertEqual(lead.latest_activity_source, "Website QR")

@@ -62,7 +62,7 @@ def default_lookup_key() -> str:
 def is_checkoutable_lookup_key(key: str) -> bool:
     """
     Allow env-configured offerable keys, or any recurring catalog plan
-    (individual Starter/Lite/Pro/Elite and team tiers).
+    (team tiers).
     """
     key = (key or '').strip()
     if not key:
@@ -74,7 +74,7 @@ def is_checkoutable_lookup_key(key: str) -> bool:
         return False
     return (
         row.price_type == 'recurring'
-        and row.segment in ('individual', 'team')
+        and row.segment == 'team'
     )
 
 
@@ -304,20 +304,6 @@ def sync_workspace_from_subscription(
     if isinstance(cust, dict):
         cust = (cust.get('id') or '').strip()
 
-    # Do not let a Stripe refresh reset a RevenueCat period that has not ended.
-    from apps.billing.services.revenuecat_service import (
-        inferred_billing_source,
-        revenuecat_access_is_current,
-    )
-
-    current_source = inferred_billing_source(workspace)
-    if revenuecat_access_is_current(workspace):
-        logger.warning(
-            'stripe: skip subscription sync for workspace=%s — RevenueCat period still current',
-            workspace.id,
-        )
-        return
-
     previous_sub_id = (getattr(workspace, 'stripe_subscription_id', None) or '').strip()
     replaces_sub_id = _replaces_subscription_id(sub)
     if _is_stale_subscription_event(
@@ -381,9 +367,8 @@ def sync_workspace_from_subscription(
             # False while scheduled to cancel; True again after "Don't cancel".
             fields['subscription_auto_renew'] = not cancel_at_period_end
         elif status in ('canceled', 'unpaid', 'incomplete_expired'):
-            if current_source in ('', Workspace.BILLING_SOURCE_STRIPE):
-                fields['billing_source'] = ''
-                fields['subscription_auto_renew'] = False
+            fields['billing_source'] = ''
+            fields['subscription_auto_renew'] = False
     if currency:
         fields['billing_currency'] = currency[:8]
 
@@ -397,13 +382,12 @@ def sync_workspace_from_subscription(
     terminal = status_l in ('canceled', 'cancelled', 'unpaid', 'incomplete_expired', '')
     if terminal:
         fields['plan_tier'] = FREE_TIER
-        fields['plan_segment'] = 'individual'
+        fields['plan_segment'] = 'team'
         fields['billing_price_id'] = ''
         fields['subscription_trial_end'] = None
         fields['stripe_subscription_id'] = ''
-        if current_source in ('', Workspace.BILLING_SOURCE_STRIPE):
-            fields['billing_source'] = ''
-            fields['subscription_auto_renew'] = False
+        fields['billing_source'] = ''
+        fields['subscription_auto_renew'] = False
     else:
         if sub_id:
             fields['stripe_subscription_id'] = str(sub_id)[:128]
@@ -452,10 +436,6 @@ def sync_workspace_from_subscription(
     elif not terminal:
         _clear_pending_if_applied(workspace, fields.get('plan_tier') or '')
 
-    from apps.olai_lifecycle.services.signals import record_billing_signals
-
-    record_billing_signals(workspace, source='stripe')
-
     # Grant / top-up plan AI credits for the current period after tier sync.
     if not terminal:
         try:
@@ -472,21 +452,13 @@ def sync_workspace_from_subscription(
 def clear_workspace_stripe_subscription(workspace) -> None:
     """Reset Stripe subscription fields to Free (keep customer id for re-purchase)."""
     from apps.billing.entitlements.catalog import FREE_TIER
-    from apps.billing.services.revenuecat_service import revenuecat_access_is_current
     from apps.workspaces.models import Workspace
-
-    if revenuecat_access_is_current(workspace):
-        logger.info(
-            'stripe: keep RevenueCat subscription for workspace=%s; Stripe sub is missing',
-            workspace.pk,
-        )
-        return
 
     fields = {
         'stripe_subscription_id': '',
         'subscription_status': 'canceled',
         'plan_tier': FREE_TIER,
-        'plan_segment': 'individual',
+        'plan_segment': 'team',
         'billing_price_id': '',
         'subscription_trial_end': None,
         'subscription_auto_renew': False,
@@ -1003,7 +975,7 @@ def change_subscription_plan(*, workspace, lookup_key: str) -> dict[str, Any]:
     )
     target_tier = plan_tier_from_lookup_or_price_meta(lookup_key=key)
     target_tier = normalize_plan_tier(target_tier)
-    if target_tier in (FREE_TIER, 'team_enterprise', 'olai_enterprise'):
+    if target_tier in (FREE_TIER, 'team_enterprise'):
         raise ValueError('This plan cannot be selected via in-app change.')
 
     target_price_id = resolve_price_id(key)
@@ -1214,7 +1186,7 @@ def checkout_replacement_subscription_id(*, workspace, lookup_key: str) -> str:
 
     current_tier = normalize_plan_tier(getattr(workspace, 'plan_tier', None))
     target_tier = normalize_plan_tier(plan_tier_from_lookup_or_price_meta(lookup_key=key))
-    if target_tier in (FREE_TIER, 'team_enterprise', 'olai_enterprise'):
+    if target_tier in (FREE_TIER, 'team_enterprise'):
         raise ValueError('This plan cannot be purchased via checkout.')
     current_rank = plan_tier_rank(current_tier)
     target_rank = plan_tier_rank(target_tier)

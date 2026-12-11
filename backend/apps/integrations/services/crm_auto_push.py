@@ -175,8 +175,6 @@ def should_push_lead(provider_key: str, lead, connection) -> bool:
 
 def auto_push_lead(provider_key: str, lead) -> None:
     """Push one saved lead to one CRM when that CRM should receive it."""
-    from apps.billing.entitlements.olai import olai_feature_allowed
-
     provider = AUTO_PUSH_PROVIDERS[provider_key]
     if not lead.workspace_id or crm_inbound_in_progress():
         return
@@ -186,9 +184,6 @@ def auto_push_lead(provider_key: str, lead) -> None:
         return
     connection = getattr(integration, "connection", None)
     if connection is None or not should_push_lead(provider_key, lead, connection):
-        return
-    # Olai plans below Team keep CRM connections but pause the sync.
-    if not olai_feature_allowed(lead.workspace_id, "crm_sync"):
         return
 
     push_one = getattr(import_module(provider.push_module), provider.push_fn)

@@ -67,12 +67,11 @@ export function AgentOrb({ live, size = "lg" }: { live: boolean; size?: "sm" | "
       {live ? (
         <>
           <span className="absolute inset-0 animate-ping rounded-full bg-primary/20 [animation-duration:2.4s]" />
-          <span className="absolute -inset-1 rounded-full bg-gradient-to-tr from-primary/30 via-fuchsia-400/20 to-sky-400/30 blur-md" />
         </>
       ) : null}
       <span
         className={cn(
-          "relative flex items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white shadow-lg shadow-primary/25",
+          "relative flex items-center justify-center rounded-full bg-primary text-white shadow-lg shadow-primary/25",
           dim,
         )}
       >
@@ -383,7 +382,7 @@ function SegmentCard({ workspaceId, seg, onChanged }: { workspaceId: string; seg
         {seg.fit_score !== null && seg.fit_score !== undefined ? (
           <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground" title="How well this segment fits your offer">
             <span className="h-1 w-10 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
-              <span className="block h-1 rounded-full bg-gradient-to-r from-primary to-fuchsia-500" style={{ width: `${seg.fit_score}%` }} />
+              <span className="block h-1 rounded-full bg-primary" style={{ width: `${seg.fit_score}%` }} />
             </span>
             {seg.fit_score}% fit
           </span>
@@ -421,7 +420,7 @@ function AgentCard({ state }: { state: AgentState }) {
       )}
     >
       {working ? (
-        <span className={cn("pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r opacity-80", a.gradient)}>
+        <span className={cn("pointer-events-none absolute inset-x-0 top-0 h-0.5 opacity-80", a.fill)}>
           <span className="absolute inset-y-0 w-1/3 animate-[agentscan_2.4s_ease-in-out_infinite] bg-white/70" />
         </span>
       ) : null}
@@ -565,8 +564,6 @@ export function AgentConsole({
       <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8">
         {/* Hero: the team, its lead speaking, and the command box */}
         <div className="relative overflow-hidden rounded-3xl border border-gray-200/80 bg-white p-6 shadow-sm dark:border-border dark:bg-card sm:p-7">
-          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-gradient-to-br from-violet-400/15 via-primary/10 to-transparent blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-32 left-1/4 h-72 w-72 rounded-full bg-gradient-to-tr from-sky-400/10 via-emerald-300/10 to-transparent blur-3xl" />
 
           <div className="relative flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">

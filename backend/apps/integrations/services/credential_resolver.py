@@ -298,11 +298,6 @@ class CalendlyOAuthAdapter(ConnectionOAuthAdapter):
         return (self._connection.config or {}).get('calendly_name', '')
 
     @property
-    def oauth_app(self) -> str:
-        """Calendly OAuth app used at connect time ('default' or 'olai')."""
-        return (self._connection.config or {}).get('oauth_app', '') or 'default'
-
-    @property
     def webhook_id(self) -> str:
         return (self._connection.config or {}).get('webhook_id', '')
 

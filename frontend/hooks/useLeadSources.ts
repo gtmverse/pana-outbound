@@ -12,9 +12,6 @@ export const DEFAULT_LEAD_SOURCES: LeadSourceOption[] = [
   { label: "Google Meet", value: "google_meet" },
   { label: "Manual Entry", value: "manual" },
   { label: "Form", value: "form" },
-  { label: "QR Scan", value: "qr" },
-  { label: "Badge", value: "ocr" },
-  { label: "Business Card", value: "business_card" },
   { label: "CSV Import", value: "csv" },
   { label: "Calendly", value: "calendly" },
   { label: "CRM Sync", value: "crm" },
@@ -24,7 +21,6 @@ export const DEFAULT_LEAD_SOURCES: LeadSourceOption[] = [
   { label: "Zoho CRM", value: "zoho-crm" },
   { label: "Attio", value: "attio" },
   { label: "Microsoft Dynamics 365", value: "microsoft-dynamics-365" },
-  { label: "Pre-Event Signal", value: "pre_event_signal" },
   { label: "Knowlarity Call", value: "knowlarity" },
 ];
 

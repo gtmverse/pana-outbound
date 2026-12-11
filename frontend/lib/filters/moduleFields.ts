@@ -52,7 +52,6 @@ export const DEMO_BOOKING_CONDITION_FIELDS: FilterFieldDef[] = [
       { value: "calendly", label: "Calendly" },
       { value: "hubspot", label: "HubSpot" },
       { value: "manual", label: "Manual" },
-      { value: "qr_form", label: "QR form" },
       { value: "badge_scan", label: "Badge scan" },
       { value: "imported", label: "Imported" },
     ],

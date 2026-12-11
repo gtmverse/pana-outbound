@@ -1,7 +1,6 @@
 import type { ComponentType } from 'react';
 
 import WelcomeEmail from './welcome';
-import OlaiWelcomeEmail from './olai-welcome';
 import PasswordResetEmail from './password-reset';
 import AccountDeletionOtpEmail from './account-deletion-otp';
 import AccountDeletionScheduledEmail from './account-deletion-scheduled';
@@ -26,7 +25,6 @@ import NotificationDailyDigestEmail from './notification-daily-digest';
 
 export type EmailTemplateId =
   | 'welcome'
-  | 'olai_welcome'
   | 'password_reset'
   | 'account_deletion_otp'
   | 'account_deletion_scheduled'
@@ -67,10 +65,6 @@ export const EMAIL_REGISTRY: Record<EmailTemplateId, EmailRegistryEntry> = {
   welcome: {
     component: WelcomeEmail as ComponentType<Props>,
     subject: (p) => `Welcome to Pana Space, ${s(p, 'name', 'there')}!`,
-  },
-  olai_welcome: {
-    component: OlaiWelcomeEmail as ComponentType<Props>,
-    subject: 'Welcome to Pana Olai',
   },
   password_reset: {
     component: PasswordResetEmail as ComponentType<Props>,

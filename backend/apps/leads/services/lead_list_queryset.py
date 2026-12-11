@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import uuid
 
 from django.db.models import (
     Case,
@@ -298,21 +297,9 @@ def filter_workspace_leads_queryset(queryset, request, *, workspace_id=None):
     if lifecycle and lifecycle != 'all' and workspace_id:
         queryset = queryset.filter(lead_lifecycle_q(workspace_id, lifecycle))
 
-    business_card = (request.query_params.get('business_card') or '').strip()
-    if business_card and business_card != 'all':
-        try:
-            uuid.UUID(business_card)
-        except ValueError:
-            queryset = queryset.none()
-        else:
-            queryset = queryset.filter(business_card_id=business_card)
-
     source = request.query_params.get('source')
     if source and source != 'all':
-        if source == 'scanned':
-            queryset = queryset.filter(source__in=['ocr', 'qr', 'business_card'])
-        else:
-            queryset = queryset.filter(source=source)
+        queryset = queryset.filter(source=source)
 
     industry = request.query_params.get('industry')
     if industry and industry != 'all':

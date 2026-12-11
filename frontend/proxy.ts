@@ -30,27 +30,6 @@ if (!secret) {
 
 const PUBLIC_BASE_DOMAIN = getPublicBaseDomain();
 
-/** Mobile deep-link verification files — cache at the edge. */
-const PUBLIC_WELL_KNOWN = new Set([
-  "/.well-known/assetlinks.json",
-  "/.well-known/apple-app-site-association",
-  "/api/well-known/assetlinks",
-  "/api/well-known/apple-app-site-association",
-]);
-
-function withWellKnownCache(
-  request: NextRequest,
-  response: NextResponse,
-): NextResponse {
-  if (PUBLIC_WELL_KNOWN.has(request.nextUrl.pathname)) {
-    response.headers.set(
-      "Cache-Control",
-      "public, max-age=3600, s-maxage=3600",
-    );
-  }
-  return response;
-}
-
 /** Workspace ids are UUIDs in this app; avoids rewriting /login etc. */
 const WS_ID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -92,7 +71,7 @@ function legacyWorkspacePrefixRedirect(
 ): NextResponse | null {
   const parts = pathname.split("/").filter(Boolean);
   if (parts.length === 0) return null;
-  if (parts[0] === "events" || parts[0] === "w") return null;
+  if (parts[0] === "w") return null;
   if (!WS_ID_RE.test(parts[0])) return null;
   const ws = parts[0];
   const rest = parts.slice(1);
@@ -120,10 +99,6 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const isEmbedPath =
-    pathname.startsWith("/f/") || pathname.startsWith("/bc/");
-  const embedFrameAncestors = "'self' https:";
-
   const host = request.headers.get("host") || "";
   const tenantSlug = parseTenantSubdomain(host, PUBLIC_BASE_DOMAIN);
 
@@ -149,8 +124,7 @@ export async function proxy(request: NextRequest) {
     if (isPublicPath(pathname)) {
       return withOptionalNonceCsp(
         request,
-        withWellKnownCache(request, NextResponse.next()),
-        isEmbedPath ? embedFrameAncestors : "'self'",
+        NextResponse.next(),
       );
     }
 
@@ -160,8 +134,7 @@ export async function proxy(request: NextRequest) {
   if (isPublicPath(pathname)) {
     return withOptionalNonceCsp(
       request,
-      withWellKnownCache(request, NextResponse.next()),
-      isEmbedPath ? embedFrameAncestors : "'self'",
+      NextResponse.next(),
     );
   }
 
@@ -183,16 +156,12 @@ export async function proxy(request: NextRequest) {
 
   return withOptionalNonceCsp(
     request,
-    withWellKnownCache(request, NextResponse.next()),
+    NextResponse.next(),
   );
 }
 
 export const config = {
   matcher: [
     "/((?!_next/static|_next/image|_next/data|favicon.ico|monitoring|ingest).*)",
-    "/.well-known/assetlinks.json",
-    "/.well-known/apple-app-site-association",
-    "/api/well-known/assetlinks",
-    "/api/well-known/apple-app-site-association",
   ],
 };

@@ -1,19 +1,13 @@
 import { CRM_PROVIDER_LABELS, resolveCrmSyncProvider } from "@/lib/leadCrm";
 
 export const LEAD_SOURCE_LABELS: Record<string, string> = {
-  qr: "QR Scan",
-  ocr: "Badge",
   manual: "Manual Entry",
   crm: "CRM Sync",
   demo_booking: "Demo Booking",
   calendly: "Calendly",
   google_meet: "Google Meet",
   csv: "CSV Import",
-  business_card: "Business Card",
   form: "Form",
-  scanned: "Scanned Leads",
-  pre_event_signal: "Pre-Event Signal",
-  nearby_icp: "Nearby ICP",
   hubspot: "HubSpot",
   attio: "Attio",
   pipedrive: "Pipedrive",
@@ -26,8 +20,6 @@ export const LEAD_SOURCE_LABELS: Record<string, string> = {
 export const LEAD_SOURCE_FILTER_OPTIONS = [
   { value: "all", label: "All sources" },
   { value: "form", label: "Form" },
-  { value: "qr", label: "QR Scan" },
-  { value: "ocr", label: "Badge" },
   { value: "manual", label: "Manual Entry" },
   { value: "crm", label: "CRM Sync" },
   { value: "hubspot", label: "HubSpot" },
@@ -37,7 +29,6 @@ export const LEAD_SOURCE_FILTER_OPTIONS = [
   { value: "demo_booking", label: "Demo Booking" },
   { value: "calendly", label: "Calendly" },
   { value: "google_meet", label: "Google Meet" },
-  { value: "business_card", label: "Business Card" },
 ] as const;
 
 export function leadSourceLabel(

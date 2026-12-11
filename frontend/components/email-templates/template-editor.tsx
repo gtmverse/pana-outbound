@@ -12,7 +12,6 @@ import {
   useMemo,
   forwardRef,
   useImperativeHandle,
-  type ReactNode,
 } from "react";
 import {
   Bold,
@@ -65,8 +64,6 @@ interface TemplateEditorProps {
   variables?: Array<{ key: string; label?: string; description?: string }>;
   /** Show send-time unsubscribe footer preview under the editor. Default true. */
   showUnsubscribePreview?: boolean;
-  /** Extra content added when sending (e.g. a signature), shown above unsubscribe. */
-  sendTimePreview?: ReactNode;
 }
 
 type VariableOption = {
@@ -160,7 +157,6 @@ const TemplateEditor = forwardRef<any, TemplateEditorProps>(
       onModeChange,
       variables = [],
       showUnsubscribePreview = true,
-      sendTimePreview = null,
     },
     ref,
   ) => {
@@ -955,7 +951,6 @@ const TemplateEditor = forwardRef<any, TemplateEditorProps>(
             <p className="text-[11px] font-medium text-muted-foreground">
               Added automatically when sending
             </p>
-            {sendTimePreview ? <div className="mt-2">{sendTimePreview}</div> : null}
             <div className="mt-2 border-t border-border pt-3 text-center text-xs text-muted-foreground">
               <span className="underline">Unsubscribe</span> from these emails.
             </div>

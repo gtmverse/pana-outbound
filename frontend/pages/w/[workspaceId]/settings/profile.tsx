@@ -33,7 +33,7 @@ import {
 import {
   PHONE_RULES,
   validatePhoneNumber,
-} from "@/components/business-cards/validation";
+} from "@/lib/phoneValidation";
 import { DEFAULT_TIMEZONE } from "@/lib/timezoneOptions";
 
 type ProfileForm = {

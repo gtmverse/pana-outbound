@@ -335,7 +335,7 @@ class PlatformWorkspaceProvisionTests(TestCase):
 
         result = provision_workspace_for_customer(
             platform_admin_user=self.manager,
-            workspace_name="Olai Corp",
+            workspace_name="Plain Corp",
         )
 
         self.assertFalse(

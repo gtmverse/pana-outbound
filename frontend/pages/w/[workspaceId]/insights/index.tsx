@@ -247,7 +247,7 @@ function Funnel({ t }: { t: InsightsTotals }) {
               <span className="w-20 shrink-0 text-xs text-gray-600 dark:text-muted-foreground">{s.label}</span>
               <div className="relative h-6 flex-1 overflow-hidden rounded-md bg-gray-50 dark:bg-muted/40">
                 <div
-                  className="h-6 rounded-md bg-gradient-to-r from-indigo-500 to-violet-500"
+                  className="h-6 rounded-md bg-primary"
                   style={{ width: `${Math.max(s.value ? 2 : 0, (s.value / max) * 100)}%` }}
                 />
               </div>
@@ -425,7 +425,7 @@ function InsightsPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white shadow-sm">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
                   <BarChart3 className="h-4 w-4" />
                 </span>
                 <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">Insights</h1>

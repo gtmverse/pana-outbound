@@ -493,7 +493,7 @@ function AuthCarousel() {
           }
         }
       `}</style>
-      <div className="relative flex w-full flex-col overflow-hidden rounded-[28px] bg-[#fffdf2] bg-[radial-gradient(120%_90%_at_100%_100%,#ffe78f_0%,#fff3c4_38%,rgba(255,251,234,0)_72%)] px-10 pb-10 pt-9">
+      <div className="relative flex w-full flex-col overflow-hidden rounded-[28px] bg-[#fffdf2] px-10 pb-10 pt-9">
         <Link href="/" className="relative z-10 inline-flex w-fit items-center">
           <BrandLogo />
         </Link>

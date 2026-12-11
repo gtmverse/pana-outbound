@@ -44,8 +44,6 @@ def lead_source_from_demo_booking(booking):
         return "google_meet"
     if booking_source == "qr_form":
         return "qr"
-    if booking_source == "badge_scan":
-        return "ocr"
     if booking_source == "hubspot":
         return "crm"
     if booking_source == "imported":

@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import MainLayout from "@/components/main-layout";
 import apiClient from "@/lib/apiClient";
-import useSWR, { useSWRConfig } from "swr";
+import useSWR from "swr";
 import toast from "react-hot-toast";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -42,7 +42,6 @@ export default function CreateLead() {
   const workspaceId = workspace?.id;
   const currentUserId = getMeUserId(userData);
   const { defaultSlug } = useLeadStatuses(workspaceId);
-  const { mutate: globalMutate } = useSWRConfig();
   const {
     isQuotaAtLimit,
     usage: planUsage,
@@ -327,16 +326,6 @@ export default function CreateLead() {
         return false;
       }
 
-      if (globalMutate) {
-        globalMutate(
-          (key) =>
-            Array.isArray(key) &&
-            (key[0] === "individual-follow-ups" ||
-              key[0] === "individual-follow-ups-summary"),
-          undefined,
-          { revalidate: true },
-        );
-      }
 
       const lead = result.data || {};
       // Second duplicate check: another lead already has this email. Nothing

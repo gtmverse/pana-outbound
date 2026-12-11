@@ -188,7 +188,7 @@ export default function LayoutSidebar() {
         return under("/home") || rel === "/dashboard";
       case "/replies":
         // The full email inbox is reached from Replies, so it lights Replies.
-        return under("/replies") || under("/email-campaigns/inbox") || under("/email-campaigns/replies") || under("/inbox");
+        return under("/replies") || under("/email-campaigns/inbox") || under("/email-campaigns/replies");
       case "/autopilot":
         // Segments own their campaigns and the sequences behind them.
         return (

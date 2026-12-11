@@ -28,17 +28,6 @@ export default function LinkUnavailable({ reason }) {
         <meta name="robots" content="noindex, nofollow" />
       </Head>
       <div className="relative min-h-screen overflow-hidden bg-[#fafafa]">
-        {/* Background gradient dots/grid copied from existing 404 styling to match branding */}
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.35]"
-          style={{
-            backgroundImage: `
-              radial-gradient(circle at 20% 30%, rgba(234, 88, 12, 0.12) 0%, transparent 45%),
-              radial-gradient(circle at 80% 70%, rgba(59, 130, 246, 0.08) 0%, transparent 40%),
-              linear-gradient(180deg, #fafafa 0%, #f4f4f5 100%)
-            `,
-          }}
-        />
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.4]"
           style={{

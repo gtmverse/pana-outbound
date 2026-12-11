@@ -13,12 +13,10 @@ import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import useSWR from "swr";
 import apiClient from "@/lib/apiClient";
-import { workspacePath, workspaceSuffixFromAsPath } from "@/lib/workspacePath";
-import { getPlanSegmentFromMe } from "@/lib/authConfig";
+import { workspacePath } from "@/lib/workspacePath";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import WorkspaceRouteGuard from "@/components/WorkspaceRouteGuard";
 import {
-  isIndividualSettingsPath,
   SETTINGS_NAV_GROUPS,
   type SettingsNavItem,
 } from "@/components/settings/settings-nav";
@@ -95,17 +93,6 @@ export default function SettingsLayout({
   const { data: userData } = useSWR("user-profile", () => apiClient.getMe());
   const hrefWs = ws ?? userData?.active_workspace?.id;
   const isAdmin = userData?.permissions?.is_workspace_admin || false;
-  const isIndividualPlan = getPlanSegmentFromMe(userData) === "individual";
-  const settingsSuffix = workspaceSuffixFromAsPath(router.asPath || "");
-  const blockedForIndividual =
-    isIndividualPlan &&
-    settingsSuffix.startsWith("/settings") &&
-    !isIndividualSettingsPath(settingsSuffix);
-
-  useEffect(() => {
-    if (!router.isReady || !blockedForIndividual || !hrefWs) return;
-    router.replace(workspacePath(hrefWs, "/settings/agent"));
-  }, [blockedForIndividual, hrefWs, router]);
 
   const { data: accessReqCountData } = useSWR(
     hrefWs && isAdmin ? ["access-req-count", hrefWs] : null,
@@ -115,19 +102,12 @@ export default function SettingsLayout({
 
   const navGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const isTeamSettingsActive =
-      activeSection === "/settings/team" ||
-      settingsSuffix.startsWith("/settings/team");
     return SETTINGS_NAV_GROUPS.map((group) => ({
       ...group,
       sections: group.sections
         .map((section) => ({
           ...section,
           items: section.items
-            .filter((item) => {
-              if (item.id === "team" && isTeamSettingsActive) return true;
-              return !item.teamOnly || !isIndividualPlan;
-            })
             .filter((item) => !item.adminOnly || isAdmin)
             .filter((item) => !q || item.label.toLowerCase().includes(q))
             .map((item) =>
@@ -138,7 +118,7 @@ export default function SettingsLayout({
         }))
         .filter((section) => section.items.length > 0),
     })).filter((group) => group.sections.length > 0);
-  }, [activeSection, isAdmin, isIndividualPlan, search, settingsSuffix, teamPendingAccessCount]);
+  }, [isAdmin, search, teamPendingAccessCount]);
 
   const isActive = (item: SettingsNavItem) => {
     if (!hrefWs) return false;
@@ -295,7 +275,7 @@ export default function SettingsLayout({
               contentClassName ?? "overflow-y-auto",
             )}
           >
-            {blockedForIndividual ? null : children}
+            {children}
           </div>
         </div>
       </div>

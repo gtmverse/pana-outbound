@@ -302,8 +302,7 @@ def _refresh_calendly_token_if_needed(integration, *, force: bool = False) -> bo
         return False
     from apps.integrations.services.calendly_apps import oauth_credentials
 
-    # Refresh with the same Calendly app that issued the token.
-    client_id, client_secret = oauth_credentials(getattr(integration, "oauth_app", ""))
+    client_id, client_secret = oauth_credentials()
     if not client_id or not client_secret:
         client_id = getattr(settings, "CALENDLY_CLIENT_ID", None)
         client_secret = getattr(settings, "CALENDLY_CLIENT_SECRET", None)
@@ -421,13 +420,6 @@ def calendly_connect(request):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         workspace = m.workspace
-
-    if workspace is not None:
-        from apps.billing.entitlements.olai import olai_provider_gate_error
-
-        plan_error = olai_provider_gate_error(workspace, 'calendly')
-        if plan_error is not None:
-            return Response(plan_error.to_dict(), status=status.HTTP_403_FORBIDDEN)
 
     try:
         payload = CalendlyConnector().start_connect(

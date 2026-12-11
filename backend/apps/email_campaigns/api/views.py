@@ -918,10 +918,7 @@ class EmailSequenceViewSet(WorkspaceAdminWriteMixin, WorkspaceMemberMixin, views
             mailbox_sender_email,
             mailbox_sender_name,
         )
-        from apps.email_campaigns.services.unsubscribe import (
-            append_signature,
-            append_test_unsubscribe_footer,
-        )
+        from apps.email_campaigns.services.unsubscribe import append_test_unsubscribe_footer
 
         sequence = self.get_object()
         to_email = (request.data.get('to_email') or getattr(request.user, 'email', '') or '').strip()
@@ -987,7 +984,6 @@ class EmailSequenceViewSet(WorkspaceAdminWriteMixin, WorkspaceMemberMixin, views
         }
         rendered_subject = _substitute(subject, sample_context)
         rendered_body = _substitute(body_html, sample_context)
-        rendered_body = append_signature(rendered_body, request.data.get('signature_html') or '')
         rendered_body = append_test_unsubscribe_footer(rendered_body)
 
         result = send_via_mailbox(

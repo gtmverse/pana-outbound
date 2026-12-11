@@ -28,15 +28,8 @@ class CatalogNormalizeTests(TestCase):
             normalize_plan_tier('team_business_usd_monthly'), 'team_business'
         )
         self.assertEqual(
-            normalize_plan_tier('individual_pro_usd_monthly'), 'individual_pro'
+            normalize_plan_tier('team_professional_usd_monthly'), 'team_professional'
         )
-        self.assertEqual(
-            normalize_plan_tier('individual_solo_usd_monthly'), 'individual_solo'
-        )
-        self.assertEqual(
-            normalize_plan_tier('individual_solo_usd_yearly'), 'individual_solo'
-        )
-        self.assertEqual(normalize_plan_tier('solo'), 'individual_solo')
         self.assertEqual(normalize_plan_tier('business'), 'team_business')
         self.assertEqual(normalize_plan_tier(''), 'free')
 
@@ -51,7 +44,7 @@ class EntitlementsResolverTests(TestCase):
             name='Entitlements WS',
             owner=self.user,
             plan_tier='free',
-            plan_segment='individual',
+            plan_segment='team',
         )
 
     def test_free_defaults(self):
@@ -59,27 +52,7 @@ class EntitlementsResolverTests(TestCase):
         self.assertEqual(ent.plan_tier, 'free')
         self.assertEqual(ent.limits['contacts'], 10)
         self.assertEqual(ent.limits['ai_credits_month'], 0)
-
-    def test_individual_solo_limits_match_pricing_copy(self):
-        self.workspace.plan_tier = 'individual_solo'
-        self.workspace.save(update_fields=['plan_tier'])
-        ent = get_workspace_entitlements(self.workspace)
-        self.assertEqual(ent.plan_tier, 'individual_solo')
-        # Sold as Olai "Starter"; the tier id stays individual_solo.
-        self.assertEqual(ent.label, 'Starter')
-        self.assertEqual(ent.limits['card_scans_month'], 100)
-        self.assertEqual(ent.limits['seats'], 1)
-        self.assertIsNone(ent.limits['contacts'])
-        self.assertEqual(ent.limits['ai_credits_month'], 100)
-        self.assertIsNone(ent.limits['personal_calendars'])
-        self.assertFalse(ent.features.get('offline_capture'))
-        self.assertEqual(ent.features.get('ai_enrichment'), 'limited')
-        self.assertTrue(ent.features.get('meeting_booking'))
-        self.assertTrue(ent.features.get('follow_up_reminder'))
-        self.assertFalse(ent.has_feature('email_campaigns'))
-        self.assertEqual(ent.features.get('email_templates'), 'basic')
-        self.assertTrue(ent.has_feature('email_templates'))
-        self.assertFalse(ent.has_feature('crm'))
+        self.assertEqual(ent.segment, 'team')
 
     def test_team_business_features(self):
         self.workspace.plan_tier = 'team_business'
@@ -107,7 +80,7 @@ class EntitlementsResolverTests(TestCase):
         self.assertEqual(ent.limits['seats'], 20)
 
     def test_override_limit_and_feature_merge(self):
-        self.workspace.plan_tier = 'individual_lite'
+        self.workspace.plan_tier = 'team_professional'
         self.workspace.save(update_fields=['plan_tier'])
         WorkspacePlanOverride.objects.create(
             workspace=self.workspace,
@@ -116,7 +89,7 @@ class EntitlementsResolverTests(TestCase):
             limit_overrides={'contacts': 5000, 'ai_credits_month': 'unlimited'},
         )
         ent = get_workspace_entitlements(self.workspace)
-        self.assertEqual(ent.plan_tier, 'individual_lite')
+        self.assertEqual(ent.plan_tier, 'team_professional')
         self.assertTrue(ent.has_feature('crm'))
         self.assertEqual(ent.limits['contacts'], 5000)
         self.assertIsNone(ent.limits['ai_credits_month'])
@@ -194,8 +167,8 @@ class GateTests(TestCase):
             )
 
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
-    def test_email_templates_allowed_on_lite(self):
-        self.workspace.plan_tier = 'individual_lite'
+    def test_email_templates_allowed_on_team_plan(self):
+        self.workspace.plan_tier = 'team_professional'
         self.workspace.save(update_fields=['plan_tier'])
         result = check_feature(
             self.workspace, 'email_templates', always_enforce=True

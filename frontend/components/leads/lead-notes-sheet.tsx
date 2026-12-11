@@ -55,7 +55,7 @@ export default function LeadNotesSheet({
         side="right"
         className="flex h-full max-h-[100dvh] w-full flex-col gap-0 overflow-hidden border-l border-gray-200 p-0 sm:max-w-md"
       >
-        <SheetHeader className="shrink-0 space-y-0 border-b border-gray-100 bg-gradient-to-br from-primary/5 via-white to-white px-5 pb-4 pt-5 pr-12 text-left">
+        <SheetHeader className="shrink-0 space-y-0 border-b border-gray-100 bg-white px-5 pb-4 pt-5 pr-12 text-left">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
               <StickyNote className="h-5 w-5" aria-hidden />

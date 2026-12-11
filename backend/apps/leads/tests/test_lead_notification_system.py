@@ -1,6 +1,6 @@
 """
 Lead assignment and follow-up-scheduled notifications (push, in-app, email),
-and which plans get them (Pana Outbound: all; Pana Olai: Team and up).
+which every plan gets.
 """
 
 from unittest.mock import patch
@@ -38,7 +38,7 @@ def run_notification_events_inline(testcase):
         testcase.addCleanup(p.stop)
 
 
-@override_settings(CELERY_TASK_ALWAYS_EAGER=True, FRONTEND_URL='https://events.test', INDIVIDUAL_FRONTEND_URL='https://olai.test')
+@override_settings(CELERY_TASK_ALWAYS_EAGER=True, FRONTEND_URL='https://events.test')
 class LeadNotificationTestBase(TestCase):
     plan_tier = 'team_professional'
     segment = 'team'
@@ -373,64 +373,3 @@ class EventsPlansTests(LeadNotificationTestBase):
                 Notification.objects.all().delete()
                 self._assign(self.rep)
                 self.assertEqual(len(self._notes(self.rep, 'assigned_to_you')), 1)
-
-
-@override_settings(OLAI_FREE_PLAN_ENABLED=True)
-class OlaiPlansTests(LeadNotificationTestBase):
-    """Pana Olai: Team (and Enterprise) only."""
-
-    segment = 'individual'
-    plan_tier = 'olai_team'
-
-    def _assign_on(self, tier):
-        Workspace.objects.filter(pk=self.workspace.pk).update(plan_tier=tier)
-        Lead.objects.filter(pk=self.lead.pk).update(assigned_to=None)
-        Notification.objects.all().delete()
-        self.email.reset_mock()
-        self.push.reset_mock()
-        self._assign(self.rep)
-        return len(self._notes(self.rep, 'assigned_to_you'))
-
-    def test_team_and_enterprise_get_notifications(self):
-        for tier in ('olai_team', 'olai_enterprise'):
-            with self.subTest(tier=tier):
-                self.assertEqual(self._assign_on(tier), 1)
-                self.email.assert_called_once()
-                self.push.assert_called_once()
-
-    def test_other_olai_plans_get_nothing(self):
-        for tier in ('free', 'individual_solo', 'olai_pro', 'individual_pro', 'individual_lite'):
-            with self.subTest(tier=tier):
-                self.assertEqual(self._assign_on(tier), 0)
-                self.email.assert_not_called()
-                self.push.assert_not_called()
-
-    def test_follow_up_scheduled_is_gated_too(self):
-        Workspace.objects.filter(pk=self.workspace.pk).update(plan_tier='olai_pro')
-        Lead.objects.filter(pk=self.lead.pk).update(assigned_to=self.rep)
-        self._patch(self.admin, FollowUpScheduledNotificationTests.FOLLOW_UP)
-        self.assertEqual(self._notes(self.rep, 'follow_up_scheduled'), [])
-
-    def test_plan_override_can_grant_it(self):
-        from apps.billing.models import WorkspacePlanOverride
-
-        WorkspacePlanOverride.objects.create(
-            workspace=self.workspace, feature_overrides={'lead_notifications': True},
-        )
-        self.assertEqual(self._assign_on('olai_pro'), 1)
-
-    def test_olai_email_links_open_olai(self):
-        self._assign_on('olai_team')
-        props = self.email.call_args.kwargs['props']
-        self.assertTrue(props['primary_url'].startswith('https://olai.test/w/'))
-
-    def test_other_notifications_are_not_gated(self):
-        # Only assignment / follow-up notifications are Team-only in Olai.
-        from apps.notifications.services import create_notification
-
-        Workspace.objects.filter(pk=self.workspace.pk).update(plan_tier='olai_pro')
-        note = create_notification(
-            workspace=self.workspace, recipient=self.rep, category='lead',
-            verb='mentioned_you', title='Admin mentioned you',
-        )
-        self.assertIsNotNone(note)

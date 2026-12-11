@@ -154,6 +154,7 @@ const useSecureCookies =
       ((process.env.NEXTAUTH_URL || "").startsWith("https://") ||
         process.env.VERCEL === "1");
 
+/** App id the backend expects when redeeming a marketing-site signup handoff code. */
 const HANDOFF_APP = "events";
 
 function userFromAuthPayload(data) {
@@ -221,7 +222,6 @@ const providers = [
           body: JSON.stringify({
             email: credentials.email,
             password: credentials.password,
-            product: HANDOFF_APP,
           }),
         }).catch((error) => {
           console.error("[NextAuth] Fetch error:", error);
@@ -236,20 +236,6 @@ const providers = [
           } else {
             const text = await response.text().catch(() => "");
             console.error("Login error (non-JSON):", text.substring(0, 200));
-          }
-
-          if (
-            errorData.code === "ACCOUNT_ON_EVENTS" ||
-            errorData.code === "ACCOUNT_ON_OLAI" ||
-            errorData.code === "REQUEST_ACCESS"
-          ) {
-            throw new Error(
-              JSON.stringify({
-                code: errorData.code,
-                name: errorData.name || "",
-                workspace_name: errorData.workspace_name || "",
-              }),
-            );
           }
 
           const errorMessage =
@@ -308,7 +294,7 @@ if (
 export const authOptions = {
   providers,
   // Use the request Host / X-Forwarded-Host so OAuth redirect_uri matches the
-  // domain the user is on (e.g. events.pana.space vs legacy mathiverse host).
+  // domain the user is on (production vs staging host).
   trustHost: true,
   callbacks: {
     async jwt({ token, user, account }) {
@@ -346,7 +332,6 @@ export const authOptions = {
               body: JSON.stringify({
                 access_token: account.access_token,
                 id_token: account.id_token,
-                product: HANDOFF_APP,
               }),
             });
 

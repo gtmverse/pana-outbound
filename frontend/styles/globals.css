@@ -14,7 +14,7 @@
  * Workspace accent: WorkspaceAccentProvider (pages/_app.js) sets --primary, --primary-foreground,
  * --ring, and sidebar tokens on document.documentElement when the user has active_workspace.accent_color.
  * See lib/workspaceTheme.ts. UI primitives use bg-primary, text-primary, ring-primary, etc.
- * Avoid hardcoded orange-* for actions/highlights in app surfaces (e.g. business cards); use primary tokens.
+ * Avoid hardcoded orange-* for actions/highlights in app surfaces; use primary tokens.
  * FullCalendar styling in components/calendar/CalendarView.tsx uses neutral grays (#e5e7eb borders, gray today highlight).
  */
 
@@ -152,40 +152,6 @@
 .dark .bg-neutral-50\/60 {
   background-color: hsl(var(--card));
 }
-
-/* Business card previews always render the card's real (light) design, even in
-   dark mode: restore the light theme tokens and undo the fixed dark text tints. */
-.dark .card-light-scope {
-  color-scheme: light;
-  --background: 0 0% 100%;
-  --foreground: 222.2 47.4% 11.2%;
-  --muted: 210 40% 96.1%;
-  --muted-foreground: 215.4 16.3% 46.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222.2 47.4% 11.2%;
-  --card: 0 0% 100%;
-  --card-foreground: 222.2 47.4% 11.2%;
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  --secondary: 210 40% 96.1%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-  --accent: 210 40% 96.1%;
-  --accent-foreground: 222.2 47.4% 11.2%;
-  color: hsl(var(--foreground));
-}
-.dark .card-light-scope .text-gray-800 { color: rgb(31 41 55); }
-.dark .card-light-scope .text-gray-700 { color: rgb(55 65 81); }
-.dark .card-light-scope .text-gray-600 { color: rgb(75 85 99); }
-.dark .card-light-scope .text-gray-500 { color: rgb(107 114 128); }
-.dark .card-light-scope .text-gray-400 { color: rgb(156 163 175); }
-.dark .card-light-scope .text-neutral-800 { color: rgb(38 38 38); }
-.dark .card-light-scope .text-neutral-700 { color: rgb(64 64 64); }
-.dark .card-light-scope .text-neutral-600 { color: rgb(82 82 82); }
-.dark .card-light-scope .text-neutral-500 { color: rgb(115 115 115); }
-.dark .card-light-scope .text-neutral-400 { color: rgb(163 163 163); }
-.dark .card-light-scope .text-\[\#4a4a4a\] { color: #4a4a4a; }
-.dark .card-light-scope .text-\[\#1a1a1a\] { color: #1a1a1a; }
-.dark .card-light-scope .text-\[\#111827\] { color: #111827; }
 
 /* Record detail pages set a light inline background; override it in dark mode */
 .dark .bg-record-detail {
@@ -392,37 +358,6 @@ body {
   overflow: hidden;
 }
 
-/* Public business card route (/bc/…): app shell locks body scroll; allow page to grow and scroll */
-html.bc-public-scrollable,
-html.bc-public-scrollable body {
-  height: auto;
-  min-height: 100%;
-  max-height: none;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-html.bc-public-scrollable #__next {
-  height: auto;
-  min-height: 100vh;
-  overflow: visible;
-}
-
-/* Public form route (/f/…): same as business card — app shell normally locks body scroll */
-html.form-public-scrollable,
-html.form-public-scrollable body {
-  height: auto;
-  min-height: 100%;
-  max-height: none;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-html.form-public-scrollable #__next {
-  height: auto;
-  min-height: 100vh;
-  overflow: visible;
-}
 
 /* Transparent page/embed: body defaults to white via bg-background — clear the shell */
 html.form-public-scrollable.form-transparent-shell,

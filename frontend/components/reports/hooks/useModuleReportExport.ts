@@ -5,10 +5,7 @@ import { downloadModuleReportCsv } from "@/components/reports/lib/module-report-
 
 export type ModuleReportExportModule =
   | "demo-bookings"
-  | "leads"
-  | "expenses"
-  | "budgets"
-  | "events";
+  | "leads";
 
 type UseModuleReportExportOptions = {
   workspaceId: string;

@@ -54,12 +54,6 @@ def connect_calendar_view(request):
     if err:
         return err
 
-    from apps.billing.entitlements.olai import olai_provider_gate_error
-
-    plan_error = olai_provider_gate_error(workspace, 'google-calendar')
-    if plan_error is not None:
-        return Response(plan_error.to_dict(), status=status.HTTP_403_FORBIDDEN)
-
     if not has_native_connector('google-calendar'):
         return Response({'error': 'Google Calendar connector not available'}, status=503)
 

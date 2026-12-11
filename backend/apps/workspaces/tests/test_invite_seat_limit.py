@@ -1,4 +1,4 @@
-"""Invite API seat-limit enforcement for single-seat individual plans."""
+"""Invite API seat-limit enforcement on the single-seat Free plan."""
 
 from unittest.mock import patch
 
@@ -9,7 +9,7 @@ from apps.users.models import User
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
 
-@override_settings(RESEND_API_KEY="re_test_key", PLAN_ENFORCEMENT_MODE="off")
+@override_settings(RESEND_API_KEY="re_test_key", PLAN_ENFORCEMENT_MODE="hard")
 class InviteSeatLimitTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -21,8 +21,8 @@ class InviteSeatLimitTests(TestCase):
         self.workspace = Workspace.objects.create(
             name="Seat Limit Co",
             owner=self.owner,
-            plan_tier="individual_pro",
-            plan_segment="individual",
+            plan_tier="free",
+            plan_segment="team",
         )
         WorkspaceMembership.objects.create(
             workspace=self.workspace,

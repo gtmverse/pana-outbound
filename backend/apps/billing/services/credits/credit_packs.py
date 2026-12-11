@@ -11,7 +11,6 @@ from apps.billing.services.credits.ledger import POOL_PURCHASED, record_usage
 logger = logging.getLogger(__name__)
 
 STRIPE_CREDIT_PACK_SOURCE = 'stripe_credit_pack'
-REVENUECAT_CREDIT_PACK_SOURCE = 'revenuecat_credit_pack'
 
 
 def grant_stripe_credit_pack(
@@ -64,51 +63,3 @@ def grant_stripe_credit_pack(
         )
     return entry
 
-
-def grant_revenuecat_credit_pack(
-    *,
-    workspace,
-    credits: int,
-    transaction_id: str,
-    product_id: str = '',
-    metadata: dict | None = None,
-) -> CreditLedgerEntry | None:
-    """
-    Credit purchased-pool AI credits from a RevenueCat NON_RENEWING_PURCHASE.
-
-    Idempotent on store transaction id. Does not change subscription plan.
-    """
-    amount = int(credits or 0)
-    txn = (transaction_id or '').strip()
-    if amount <= 0 or not txn or workspace is None:
-        return None
-
-    entry = record_usage(
-        workspace_id=workspace.pk,
-        source=REVENUECAT_CREDIT_PACK_SOURCE,
-        direction=CreditLedgerEntry.Direction.CREDIT,
-        raw_quantity=amount,
-        raw_unit='credit',
-        multiplier=Decimal('1'),
-        credits=Decimal(amount),
-        feature='credit_pack',
-        pool=POOL_PURCHASED,
-        idempotency_key=f'revenuecat_credit_pack:{txn}',
-        reference_type='revenuecat_transaction',
-        reference_id=txn[:64],
-        metadata={
-            'product_id': (product_id or '')[:128],
-            'credits': amount,
-            **(metadata or {}),
-        },
-        enforce_balance=False,
-    )
-    if entry:
-        logger.info(
-            'Granted %s RevenueCat credit-pack credits workspace=%s txn=%s product=%s',
-            amount,
-            workspace.pk,
-            txn,
-            product_id,
-        )
-    return entry

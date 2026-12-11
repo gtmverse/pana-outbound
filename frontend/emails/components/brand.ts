@@ -20,9 +20,6 @@ export const BRAND = {
    */
   logoWhiteUrl: LOGO_WHITE_WORDMARK_DATA_URI,
   logoWhiteUrlHosted: LOGO_WHITE_WORDMARK_DATA_URI,
-  /** Pana Olai lockup for the dark Olai welcome header. */
-  olaiLogoWhiteUrl:
-    "https://cdn.prod.website-files.com/69dc73ad1ce96647bfd04ccd/6accf6212017bc3648967f1c_olai-logo-dark-background-v2.avif",
   supportEmail: "support@pana.space",
   privacyUrl: "https://www.pana.space/events/privacy-policy",
   termsUrl: "https://www.pana.space/events/terms-and-conditions",

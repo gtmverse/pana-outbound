@@ -15,14 +15,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.users.models import User
-from apps.users.services.cross_product_account import (
-    PRODUCT_OLAI,
-    account_product,
-    cross_product_conflict,
-    email_already_exists,
-    events_workspace_for_email,
-    product_from_payload,
-)
+from apps.users.services.signup_access import email_already_exists
 from apps.workspaces.models import Workspace, WorkspaceAccessRequest
 from apps.workspaces.services.access_request_actions import (
     approve_workspace_access_request,
@@ -62,11 +55,9 @@ def signup_eligibility_view(request):
             {"error": "A valid email is required.", "allowed": False},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    product = product_from_payload(request.data)
     existing = User.objects.filter(email=email, is_signup_completed=True).first()
     if existing:
-        conflict = cross_product_conflict(existing, product) if product else None
-        payload = conflict or email_already_exists(existing)
+        payload = email_already_exists(existing)
         return Response(
             {
                 "allowed": False,
@@ -77,10 +68,7 @@ def signup_eligibility_view(request):
                 "error": payload["error"],
             }
         )
-    blocked, ws = domain_blocks_new_signup(
-        email,
-        events_workspace_only=product == PRODUCT_OLAI,
-    )
+    blocked, ws = domain_blocks_new_signup(email)
     return Response(
         {
             "allowed": not blocked,
@@ -113,7 +101,7 @@ def domain_access_request_view(request):
         )
 
     dom = extract_domain(email)
-    ws = events_workspace_for_email(email) or get_claimed_workspace_for_email_domain(dom)
+    ws = get_claimed_workspace_for_email_domain(dom)
     if not ws:
         return Response(
             {"error": "No registered workspace was found for this email domain."},
@@ -128,7 +116,7 @@ def domain_access_request_view(request):
         )
 
     existing = User.objects.filter(email=email, is_signup_completed=True).first()
-    if existing and account_product(existing) != PRODUCT_OLAI:
+    if existing:
         return Response(
             {"error": "An account already exists for this email. Sign in instead."},
             status=status.HTTP_400_BAD_REQUEST,

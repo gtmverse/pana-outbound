@@ -5,8 +5,6 @@ import {
   Bell,
   CheckSquare,
   Users,
-  CalendarDays,
-  Receipt,
   Monitor,
   ShieldCheck,
   AlertCircle,
@@ -32,7 +30,7 @@ const CATEGORY_META = [
     key: "lead",
     label: "Leads",
     description:
-      "Notify me when a new lead is created, assigned to me, changes status, or a bulk card scan finishes.",
+      "Notify me when a new lead is created, assigned to me, or changes status.",
     Icon: Users,
   },
   {
@@ -41,19 +39,6 @@ const CATEGORY_META = [
     description:
       "Notify me when a demo booking is created, updated, or cancelled.",
     Icon: Monitor,
-  },
-  {
-    key: "event",
-    label: "Events",
-    description: "Notify me when an event I manage is updated or cancelled.",
-    Icon: CalendarDays,
-  },
-  {
-    key: "expense",
-    label: "Expenses",
-    description:
-      "Notify me when an expense is submitted for approval or its status changes.",
-    Icon: Receipt,
   },
   {
     key: "admin",

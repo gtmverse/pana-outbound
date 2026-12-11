@@ -179,7 +179,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
     }
     // If backend returned a configured public MCP server URL, use it directly (mapping legacy URLs if cached)
     if (data?.server_url) {
-      if (data.server_url.includes("events.pana.space") || data.server_url.includes("olai.pana.space")) {
+      if (data.server_url.includes("pana.space")) {
         return PROD_MCP_URL;
       }
       if (data.server_url.includes("mathiverse.gridapps.in")) {
@@ -189,7 +189,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
     }
     if (typeof window !== "undefined") {
       const host = window.location.hostname.toLowerCase();
-      if (host.includes("events.pana.space") || host.includes("olai.pana.space")) {
+      if (host.endsWith("pana.space")) {
         return PROD_MCP_URL;
       }
       if (
@@ -218,7 +218,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
   const desktopConfig = JSON.stringify(
     {
       mcpServers: {
-        "event-management": {
+        "pana-outbound": {
           command: "python",
           args: ["server.py"],
           env: {
@@ -398,7 +398,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
               </Step>
               <Step number={2}>
                 <p>
-                  Add <code className={codeClass}>event-management</code> to{" "}
+                  Add <code className={codeClass}>pana-outbound</code> to{" "}
                   <code className={codeClass}>mcpServers</code>:
                 </p>
                 <div className="relative rounded-lg border border-gray-200 bg-gray-50">
@@ -413,7 +413,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
               <Step number={3}>
                 <p>
                   Restart <span className="font-medium text-gray-900">Claude Desktop</span> to load the Pana
-                  Events tools.
+                  Outbound tools.
                 </p>
               </Step>
             </ol>

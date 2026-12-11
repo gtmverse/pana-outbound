@@ -47,12 +47,11 @@ DATABASE_URL=postgresql://postgres.[ref]:[pass]@[host]:6543/postgres
 # Redis (from Upstash) ✅ YOU HAVE THIS
 REDIS_URL=rediss://default:[YOUR_UPSTASH_TOKEN]@[YOUR_UPSTASH_HOST]:6379
 
-# CORS (Vercel frontends — team Events + solo Olai)
-CORS_ALLOWED_ORIGINS=https://events.pana.space,https://olai.pana.space,https://pana.space,https://www.pana.space,https://eventshare.pana.space,https://olaishare.pana.space
+# CORS (the Pana Outbound frontend origins)
+CORS_ALLOWED_ORIGINS=https://pana.space,https://www.pana.space
 
-# Team app (emails, merge tags). Solo app for individual plan_segment links / Stripe returns.
-APP_DOMAIN=https://events.pana.space
-INDIVIDUAL_FRONTEND_URL=https://olai.pana.space
+# App origin (emails, merge tags, Stripe returns).
+APP_DOMAIN=<your-app-origin>
 
 # Apify (pre-event signal scraping) — https://console.apify.com/account/integrations
 APIFY_API_TOKEN=<your-apify-token>
@@ -161,14 +160,6 @@ PLAN_ENFORCEMENT_MODE=off
 
 Webhook URL: `POST /api/v1/billing/stripe/webhook/`. Seed catalog: `python manage.py seed_stripe_catalog` (see `docs/billing/README.md`). Entitlements: `docs/billing/entitlements.md`.
 
-**RevenueCat (mobile IAP):**
-
-```
-REVENUECAT_WEBHOOK_AUTH=
-```
-
-Webhook URL: `POST /api/v1/billing/webhooks/revenuecat/` — set the same value as the Authorization header in the RevenueCat dashboard. Mobile purchases do **not** create Stripe subscriptions; they set `workspace.billing_source=revenuecat`.
-
 **Render:** `render.yaml` already defines `events-celery` — set `APIFY_API_TOKEN` on both `events-api` and `events-celery`.
 
 Validate scraping after deploy:
@@ -194,47 +185,6 @@ EMAIL_HOST_USER=your-email@gmail.com
 EMAIL_HOST_PASSWORD=your-app-password
 DEFAULT_FROM_EMAIL=noreply@yourdomain.com
 ```
-
-### Olai lifecycle emails (HubSpot Starter)
-
-Welcome and 24h incomplete-setup emails for Olai only (`apps/olai_lifecycle`).
-Pana's own HubSpot portal (244735924) — not the per-workspace HubSpot OAuth
-integration. Requires the Celery worker and beat (task `olai-lifecycle-emails`,
-every 10 min).
-
-```bash
-OLAI_LIFECYCLE_EMAILS_ENABLED=true
-# Release cutoff: only accounts created at/after this are eligible. Unset → nothing sends.
-OLAI_LIFECYCLE_CUTOFF=2026-11-01T00:00:00Z
-# Private app scopes: forms, crm.objects.contacts.read (+ .write if syncing properties)
-HUBSPOT_PANA_PRIVATE_APP_TOKEN=
-# Defaults already set in settings; override only to point at other forms:
-# HUBSPOT_PANA_PORTAL_ID=244735924
-# HUBSPOT_OLAI_WELCOME_FORM_ID=ff921344-608a-4f3d-8e70-dc3eac92ff7d
-# HUBSPOT_OLAI_REMINDER_FORM_ID=4cdf41d2-8553-4cb4-9538-a7c085b54127
-# Optional, once olai_* contact properties exist in HubSpot:
-# HUBSPOT_OLAI_SYNC_CONTACT_PROPERTIES=true
-```
-
-- Eligibility follows the signup policy (Olai self-serve signup after the cutoff;
-  no failed signups, existing-account attempts, invites or Events access requests).
-  There is no signup consent checkbox. A contact with `hs_email_optout=true` is
-  skipped, and HubSpot's own subscription/suppression rules still apply. No
-  legal-consent options are sent, so submissions never change subscription status.
-
-- Forms receive only `email`, with `context.pageUri=https://olai.pana.space/onboarding`.
-  If the portal restricts form submission domains, allow `olai.pana.space`.
-- Reminder email link (same for every user):
-  `https://olai.pana.space/login?next=%2Fonboarding` — the onboarding page resumes
-  at the card or payment step from server-side progress. No tokens in the link.
-- Setting the token (with the flag and cutoff) turns off the legacy Olai signup
-  welcome email so it never duplicates the HubSpot welcome. Events emails unchanged.
-- Timeouts are reconciled against the form's submission list before any retry.
-- Optional contact properties (datetime unless noted): `olai_signup_completed_at`,
-  `olai_onboarding_started_at`, `olai_onboarding_card_step_done_at`,
-  `olai_onboarding_completed_at`, `olai_payment_confirmed_at`, `olai_trial_started_at`,
-  `olai_first_product_entry_at`; text: `olai_user_id`, `olai_first_name`,
-  `olai_last_event_id`, `olai_last_event_type`, `olai_resume_step`, `olai_resume_url`.
 
 ## After Adding REDIS_URL
 

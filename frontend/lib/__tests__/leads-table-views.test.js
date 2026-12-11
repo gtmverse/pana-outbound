@@ -16,9 +16,9 @@ const MINIMAL_COLUMNS = [
 ];
 
 describe("predefined leads views", () => {
-  test("includes all seven product views", () => {
+  test("includes all six product views", () => {
     expect(getPredefinedLeadsViewTitle(PREDEFINED_LEADS_VIEW_IDS.ALL)).toBe(
-      "All Leads",
+      "All prospects",
     );
     expect(
       getPredefinedLeadsViewTitle(PREDEFINED_LEADS_VIEW_IDS.NEW_THIS_WEEK),
@@ -27,17 +27,14 @@ describe("predefined leads views", () => {
       getPredefinedLeadsViewTitle(PREDEFINED_LEADS_VIEW_IDS.THIS_MONTH),
     ).toBe("This Month");
     expect(getPredefinedLeadsViewTitle(PREDEFINED_LEADS_VIEW_IDS.MY_LEADS)).toBe(
-      "My Leads",
+      "My prospects",
     );
     expect(getPredefinedLeadsViewTitle(PREDEFINED_LEADS_VIEW_IDS.HOT_LEADS)).toBe(
-      "Hot Leads",
+      "Hot prospects",
     );
     expect(
-      getPredefinedLeadsViewTitle(PREDEFINED_LEADS_VIEW_IDS.SCANNED_LEADS),
-    ).toBe("Scanned Leads");
-    expect(
       getPredefinedLeadsViewTitle(PREDEFINED_LEADS_VIEW_IDS.UNASSIGNED),
-    ).toBe("Unassigned Leads");
+    ).toBe("Unassigned prospects");
   });
 
   test("resolvePredefinedLeadsViewFilters maps view ids to filters", () => {
@@ -94,11 +91,6 @@ describe("predefined leads views", () => {
       resolvePredefinedLeadsViewFilters(PREDEFINED_LEADS_VIEW_IDS.HOT_LEADS, {})
         .score_range,
     ).toBe("hot");
-
-    expect(
-      resolvePredefinedLeadsViewFilters(PREDEFINED_LEADS_VIEW_IDS.SCANNED_LEADS, {})
-        .source,
-    ).toBe("scanned");
 
     expect(
       resolvePredefinedLeadsViewFilters(PREDEFINED_LEADS_VIEW_IDS.UNASSIGNED, {})

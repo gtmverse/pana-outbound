@@ -39,8 +39,7 @@ def emit_due_reminders_for_lead(lead, *, now: datetime | None = None, allowed=No
     """
     Queue every reminder now due for this lead's follow-up. Returns how many.
 
-    `allowed(workspace) -> bool` is the plan check (Pana Olai: Team plan only);
-    the scan passes a cached one.
+    `allowed(workspace) -> bool` is the plan check; the scan passes a cached one.
     """
     now = now or timezone.now()
     kinds = due_reminder_kinds(lead, now=now)

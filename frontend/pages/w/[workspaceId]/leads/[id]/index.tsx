@@ -26,7 +26,6 @@ import { resolveListReturnUrl } from "@/lib/listReturnUrl";
 import { readSafeReturnTo, withReturnTo } from "@/lib/record-detail-ui";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/lib/permissions";
-import { getPlanSegmentFromMe } from "@/lib/authConfig";
 
 const VALID_LEAD_TABS = new Set<LeadDetailTabId>([
   "overview",
@@ -56,7 +55,6 @@ export default function LeadDetailPage() {
 
   const { data: userData } = useSWR("user-profile", () => apiClient.getMe());
   const workspaceId = userData?.active_workspace?.id;
-  const isIndividualPlan = getPlanSegmentFromMe(userData) === "individual";
 
   const leadsListHref = resolveListReturnUrl(workspaceId, "/leads");
 
@@ -97,12 +95,6 @@ export default function LeadDetailPage() {
   }, [router.query.tab]);
 
   useEffect(() => {
-    if (isIndividualPlan && activeTab === "tasks") {
-      setActiveTab("overview");
-    }
-  }, [activeTab, isIndividualPlan]);
-
-  useEffect(() => {
     if (!loading && lead) {
       const leadName =
         lead.first_name || lead.last_name
@@ -137,7 +129,7 @@ export default function LeadDetailPage() {
       setSubtitle(null);
       setActions(null);
     }
-  }, [loading, lead, activeTab, canEditLead, id, workspaceId, router, isIndividualPlan]);
+  }, [loading, lead, activeTab, canEditLead, id, workspaceId, router]);
 
   useEffect(() => {
     return () => {
@@ -201,9 +193,8 @@ export default function LeadDetailPage() {
 
           {/* Who this is */}
           <div className="relative mt-3 overflow-hidden rounded-3xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-border dark:bg-card sm:p-6">
-            <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-gradient-to-br from-violet-400/15 via-sky-300/10 to-transparent blur-3xl" />
             <div className="relative flex flex-wrap items-start gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-lg font-semibold text-white shadow-sm">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary text-lg font-semibold text-white shadow-sm">
                 {initials || "?"}
               </span>
               <div className="min-w-0 flex-1">
@@ -260,7 +251,6 @@ export default function LeadDetailPage() {
               onChange={setActiveTab}
               leadId={lead.id}
               workspaceId={workspaceId}
-              individualPlan={isIndividualPlan}
             />
           </div>
 
@@ -286,17 +276,16 @@ export default function LeadDetailPage() {
                   onViewAllActivity={() => setActiveTab("activity")}
                   onViewAllTasks={() => setActiveTab("tasks")}
                   onAddTask={() => setActiveTab("tasks")}
-                  hideTasks={isIndividualPlan}
                 />
               )}
-              {activeTab === "tasks" && !isIndividualPlan && (
+              {activeTab === "tasks" && (
                 <div className="rounded-2xl border border-gray-200/80 bg-white p-4 dark:border-border dark:bg-card">
                   <LeadTasks leadId={lead.id} workspaceId={workspaceId} permissions={leadTasksPermissions} />
                 </div>
               )}
               {activeTab === "demo" && (
                 <div className="rounded-2xl border border-gray-200/80 bg-white p-4 dark:border-border dark:bg-card">
-                  <LeadDemos lead={lead} workspaceId={workspaceId} permissions={demoPermissions} meetingsLabel={isIndividualPlan} />
+                  <LeadDemos lead={lead} workspaceId={workspaceId} permissions={demoPermissions} />
                 </div>
               )}
               {activeTab === "emails" && (

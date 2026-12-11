@@ -26,11 +26,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const isCampaignInboxPage =
     router.pathname === "/w/[workspaceId]/email-campaigns/inbox" ||
     router.pathname === "/w/[workspaceId]/email-campaigns/replies";
-  const asPath = String(router.asPath || "").split("?")[0];
-  const isEditorPath = (suffix) =>
-    router.pathname === `/w/[workspaceId]${suffix}` ||
-    asPath.endsWith(suffix);
-  const isIndividualCardEditor = isEditorPath("/email-signature/editor");
   // Redesigned detail pages scroll as a whole page; older record pages keep
   // their fixed-height layout with inner scroll areas.
   const PAGE_SCROLL_DETAILS = new Set([
@@ -50,7 +45,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
     const hideHeaderPaths = [
       "/w/[workspaceId]/leads/create",
       "/w/[workspaceId]/leads/edit/[id]",
-      "/w/[workspaceId]/email-signature/editor",
       "/w/[workspaceId]/autopilot/setup",
     ];
     const isSettingsPage = path.startsWith("/w/[workspaceId]/settings");
@@ -82,10 +76,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
       "/w/[workspaceId]/workspace/activity": "Activity Log",
       "/w/[workspaceId]/workspace/branding": "Branding",
       "/w/[workspaceId]/meetings": "Meetings",
-      "/w/[workspaceId]/inbox": "Notifications inbox",
-      "/w/[workspaceId]/follow-ups": "Follow-ups",
-      "/w/[workspaceId]/email-signature": "Email signature",
-      "/w/[workspaceId]/email-signature/editor": "Email signature",
       "/w/[workspaceId]/team": "Team Management",
       "/w/[workspaceId]/settings/team": "Team Management",
       "/w/[workspaceId]/settings": "Settings",
@@ -132,10 +122,10 @@ export default function MainLayout({ children }: MainLayoutProps) {
       <WorkspaceRouteGuard>
         <SidebarProvider>
           <div className="flex h-screen overflow-hidden bg-background text-foreground w-full">
-            {!isIndividualCardEditor && <LayoutSidebar />}
+            <LayoutSidebar />
 
             <SidebarInset className="flex-1 flex flex-col min-w-0 bg-background text-foreground">
-              {showHeader && !isIndividualCardEditor && (
+              {showHeader && (
                 <LayoutHeader title={pageTitle} />
               )}
 
@@ -144,8 +134,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   "min-h-0 flex-1 bg-[#fbfbfc] text-foreground dark:bg-background",
                   isFullPageForm ||
                     isCampaignInboxPage ||
-                    isRecordDetailPage ||
-                    isIndividualCardEditor
+                    isRecordDetailPage
                     ? "flex flex-col overflow-hidden"
                     : "overflow-y-auto",
                 )}
@@ -156,10 +145,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
                     "min-h-full",
                     (isFullPageForm ||
                       isCampaignInboxPage ||
-                      isRecordDetailPage ||
-                      isIndividualCardEditor) &&
+                      isRecordDetailPage) &&
                     "flex min-h-0 flex-1 flex-col",
-                    (isCampaignInboxPage || isIndividualCardEditor) && "h-full min-h-0",
+                    isCampaignInboxPage && "h-full min-h-0",
                   )}
                 >
                   {children}

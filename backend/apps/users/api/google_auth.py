@@ -5,18 +5,8 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 import logging
 
-from apps.olai_lifecycle.models import ProductSignal
-from apps.olai_lifecycle.services.config import welcome_flow_live
-from apps.olai_lifecycle.services.signals import record_signal
 from apps.users.api.profile import auth_user_payload
 from apps.users.services.audit_service import log_auth_event
-from apps.users.services.cross_product_account import (
-    PRODUCT_EVENTS,
-    PRODUCT_OLAI,
-    cross_product_conflict,
-    product_from_payload,
-)
-from apps.users.services.otp_service import send_olai_individual_welcome
 from apps.users.services.google_auth_service import (
     DomainClaimedSignupError,
     PublicSignupDisabledError,
@@ -60,12 +50,8 @@ def _google_auth_response(request):
     except GoogleTokenVerificationError as exc:
         return Response({'error': exc.message}, status=exc.status_code)
 
-    product = product_from_payload(request.data)
     try:
-        user, created = resolve_user_from_google_claims(
-            claims,
-            skip_domain_block=product == PRODUCT_OLAI,
-        )
+        user, created = resolve_user_from_google_claims(claims)
     except DomainClaimedSignupError as exc:
         return Response(
             {
@@ -94,30 +80,12 @@ def _google_auth_response(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
-    if not created and product:
-        conflict = cross_product_conflict(user, product)
-        if conflict:
-            return Response(conflict, status=status.HTTP_409_CONFLICT)
-
     log_auth_event(
         user,
         'login',
         request,
         {'method': 'google', 'action': 'signup' if created else 'login'},
     )
-    if created:
-        # No-op unless the new account is Olai (individual segment).
-        record_signal(user, ProductSignal.SIGNUP_COMPLETED, source='google')
-        # HubSpot sends Olai's welcome once that flow is live.
-        if product != PRODUCT_EVENTS and not welcome_flow_live():
-            try:
-                send_olai_individual_welcome(user)
-            except Exception:
-                logger.exception(
-                    'Olai welcome email failed for %s; signup still succeeded',
-                    user.email,
-                )
-
     refresh = RefreshToken.for_user(user)
     return Response(
         {

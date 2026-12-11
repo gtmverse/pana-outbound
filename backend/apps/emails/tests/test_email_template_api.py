@@ -19,7 +19,7 @@ class EmailTemplateNameValidationTests(TestCase):
         )
         self.workspace = Workspace.objects.create(
             name="Email Template WS",
-            plan_tier="individual_lite",
+            plan_tier="team_professional",
         )
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
@@ -80,7 +80,7 @@ class EmailTemplatePlanGateTests(TestCase):
             name="Free Template WS",
             owner=self.user,
             plan_tier="free",
-            plan_segment="individual",
+            plan_segment="team",
         )
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
@@ -134,18 +134,18 @@ class EmailTemplatePlanGateTests(TestCase):
         template.refresh_from_db()
         self.assertEqual(template.subject, "Updated")
 
-    def test_lite_plan_allows_create(self):
-        self.workspace.plan_tier = "individual_lite"
+    def test_paid_plan_allows_create(self):
+        self.workspace.plan_tier = "team_professional"
         self.workspace.save(update_fields=["plan_tier"])
 
         response = self.client.post(
             self.base_url,
-            self._create_payload("Lite template"),
+            self._create_payload("Paid template"),
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(
             EmailTemplate.objects.filter(
-                workspace=self.workspace, name="Lite template"
+                workspace=self.workspace, name="Paid template"
             ).exists()
         )

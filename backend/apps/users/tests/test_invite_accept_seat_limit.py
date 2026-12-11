@@ -11,7 +11,7 @@ from apps.users.services.invite_errors import InviteErrorCode
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
 
-@override_settings(PLAN_ENFORCEMENT_MODE="off")
+@override_settings(PLAN_ENFORCEMENT_MODE="hard")
 class InviteAcceptSeatLimitTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -23,8 +23,8 @@ class InviteAcceptSeatLimitTests(TestCase):
         self.workspace = Workspace.objects.create(
             name="Accept Seats Co",
             owner=self.owner,
-            plan_tier="individual_pro",
-            plan_segment="individual",
+            plan_tier="free",
+            plan_segment="team",
         )
         self.owner_membership = WorkspaceMembership.objects.create(
             workspace=self.workspace,
