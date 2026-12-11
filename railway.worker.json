@@ -2,7 +2,18 @@
   "$schema": "https://railway.app/railway.schema.json",
   "build": {
     "builder": "DOCKERFILE",
-    "dockerfilePath": "backend/Dockerfile.production"
+    "dockerfilePath": "backend/Dockerfile.production",
+    "watchPatterns": [
+      "/backend/**",
+      "/frontend/emails/**",
+      "/frontend/scripts/**",
+      "/frontend/package.json",
+      "/frontend/pnpm-lock.yaml",
+      "/frontend/tsconfig.json",
+      "/railway.json",
+      "/railway.worker.json",
+      "/railway.beat.json"
+    ]
   },
   "deploy": {
     "startCommand": "bash scripts/celery-worker.sh",

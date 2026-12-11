@@ -280,7 +280,7 @@ HUBSPOT_PANA_PRIVATE_APP_TOKEN=
 
 4. **Try non-TLS version** (if TLS fails):
    ```
-   redis://default:AZVyAAIncDE2OTBkZDA3NTY2MWQ0ZGMwYjQ1OWJlNzMwYzRiNmJmOHAxMzgyNTg@dear-buffalo-38258.upstash.io:6379
+   redis://default:[YOUR_UPSTASH_TOKEN]@[YOUR_UPSTASH_HOST]:6379
    ```
    (Remove one 's' from `rediss://`)
 
