@@ -29,7 +29,10 @@ const AUTH_TAB_STORAGE_KEY = "auth:lastTab";
 
 export function AuthShell({ children, side }) {
   return (
-    <div className="flex min-h-screen bg-[#fff] text-[#111] [color-scheme:light]">
+    // card-light-scope restores light theme tokens when <html> has .dark, so
+    // the global `.dark input { color: foreground }` rule doesn't paint
+    // near-white text into these always-white inputs.
+    <div className="card-light-scope flex min-h-screen bg-[#fff] text-[#111] [color-scheme:light]">
       <AuthCarousel />
       <div className="flex w-full flex-col px-6 py-6 sm:px-10 lg:w-[48%] lg:shrink-0 lg:px-16 lg:py-10">
         <Link href="/" className="inline-flex w-fit items-center lg:hidden">
