@@ -37,7 +37,6 @@ class DemoBooking(models.Model):
         ('chili_piper', 'Chili Piper'),
         ('manual', 'Manual'),
         ('qr_form', 'QR Form'),
-        ('badge_scan', 'Badge Scan'),
         ('imported', 'Imported'),
     ]
     

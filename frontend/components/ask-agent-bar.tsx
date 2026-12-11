@@ -61,7 +61,6 @@ export function AskAgentBar() {
         <DialogContent className="top-[18%] max-w-2xl translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 sm:rounded-2xl">
           <DialogTitle className="sr-only">Ask your team</DialogTitle>
           <div className="relative border-b border-gray-100 px-5 py-4 dark:border-border">
-            <div className="pointer-events-none absolute -right-16 -top-20 h-40 w-40 rounded-full bg-gradient-to-br from-primary/15 via-fuchsia-400/10 to-transparent blur-2xl" />
             <div className="relative flex items-center gap-3">
               <AgentStack size="sm" />
               <div>

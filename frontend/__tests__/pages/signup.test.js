@@ -33,8 +33,6 @@ jest.mock('../../lib/authConfig', () => ({
   isSignupPageAllowed: jest.fn(() => true),
   showGoogleAuth: jest.fn(() => false),
   signupRequestExtrasFromQuery: jest.fn(() => ({})),
-  rememberPendingPlanSegment: jest.fn(),
-  resolvePlanSegmentFromQuery: jest.fn(() => "individual"),
 }));
 
 jest.mock('react-hot-toast', () => ({

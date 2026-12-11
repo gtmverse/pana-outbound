@@ -99,7 +99,7 @@ export function AccentColorPicker({
             customHighlight
               ? {
                   boxShadow: `0 0 0 2px ${committedHex}`,
-                  background: `linear-gradient(135deg, ${committedHex}dd, ${committedHex})`,
+                  background: committedHex,
                 }
               : undefined
           }

@@ -251,24 +251,24 @@ class ChangePlanBasilApiTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Basil WS',
             owner=self.user,
-            plan_tier='individual_solo',
-            plan_segment='individual',
+            plan_tier='team_professional',
+            plan_segment='team',
             subscription_status='active',
             stripe_customer_id='cus_change',
             stripe_subscription_id='sub_change',
-            billing_price_id='price_starter',
+            billing_price_id='price_professional',
             billing_source='stripe',
             metadata={},
         )
         self.starter = dict(
-            price_id='price_starter',
-            lookup_key='individual_solo_usd_monthly',
-            plan_tier='individual_solo',
+            price_id='price_professional',
+            lookup_key='team_professional_usd_monthly',
+            plan_tier='team_professional',
         )
         self.pro = dict(
-            price_id='price_olai_pro',
-            lookup_key='olai_pro_usd_monthly',
-            plan_tier='olai_pro',
+            price_id='price_business',
+            lookup_key='team_business_usd_monthly',
+            plan_tier='team_business',
         )
 
     def test_period_helper_reads_items(self):
@@ -283,21 +283,21 @@ class ChangePlanBasilApiTests(TestCase):
 
     @patch('apps.billing.services.credits.grants.ensure_period_credit_grant')
     @patch('apps.billing.services.stripe_service.stripe')
-    def test_upgrade_starter_to_pro(self, mock_stripe, _grant):
+    def test_upgrade_professional_to_business(self, mock_stripe, _grant):
         from apps.billing.services.stripe_service import change_subscription_plan
 
         mock_stripe.Subscription.retrieve.return_value = _basil_sub(**self.starter)
-        mock_stripe.Price.list.return_value = MagicMock(data=[MagicMock(id='price_olai_pro')])
+        mock_stripe.Price.list.return_value = MagicMock(data=[MagicMock(id='price_business')])
         mock_stripe.Subscription.modify.return_value = _basil_sub(**self.pro)
 
         result = change_subscription_plan(
             workspace=self.workspace,
-            lookup_key='olai_pro_usd_monthly',
+            lookup_key='team_business_usd_monthly',
         )
 
         self.assertEqual(result['action'], 'upgraded')
         self.workspace.refresh_from_db()
-        self.assertEqual(self.workspace.plan_tier, 'olai_pro')
+        self.assertEqual(self.workspace.plan_tier, 'team_business')
         self.assertIsNotNone(self.workspace.subscription_current_period_end)
         self.assertEqual(
             int(self.workspace.subscription_current_period_end.timestamp()),
@@ -306,15 +306,15 @@ class ChangePlanBasilApiTests(TestCase):
 
     @patch('apps.billing.services.credits.grants.ensure_period_credit_grant')
     @patch('apps.billing.services.stripe_service.stripe')
-    def test_downgrade_pro_to_starter_schedules_at_item_period_end(self, mock_stripe, _grant):
+    def test_downgrade_business_to_professional_schedules_at_item_period_end(self, mock_stripe, _grant):
         from apps.billing.services.stripe_service import change_subscription_plan
 
-        self.workspace.plan_tier = 'olai_pro'
-        self.workspace.billing_price_id = 'price_olai_pro'
+        self.workspace.plan_tier = 'team_business'
+        self.workspace.billing_price_id = 'price_business'
         self.workspace.save()
 
         mock_stripe.Subscription.retrieve.return_value = _basil_sub(**self.pro)
-        mock_stripe.Price.list.return_value = MagicMock(data=[MagicMock(id='price_starter')])
+        mock_stripe.Price.list.return_value = MagicMock(data=[MagicMock(id='price_professional')])
         mock_stripe.SubscriptionSchedule.create.return_value = {
             'id': 'sub_sched_1',
             'phases': [{'start_date': 1_700_000_000}],
@@ -323,13 +323,13 @@ class ChangePlanBasilApiTests(TestCase):
 
         result = change_subscription_plan(
             workspace=self.workspace,
-            lookup_key='individual_solo_usd_monthly',
+            lookup_key='team_professional_usd_monthly',
         )
 
         self.assertEqual(result['action'], 'downgrade_scheduled')
         phases = mock_stripe.SubscriptionSchedule.modify.call_args.kwargs['phases']
         self.assertEqual(phases[0]['end_date'], 1_800_000_000)
-        self.assertEqual(phases[1]['items'][0]['price'], 'price_starter')
+        self.assertEqual(phases[1]['items'][0]['price'], 'price_professional')
 
 
 @override_settings(STRIPE_SECRET_KEY='sk_test_x')

@@ -175,7 +175,7 @@ export default function BrandingSettingsPage() {
 
   return (
     <SettingsLayout activeSection="/settings/branding">
-      <div className="min-h-full bg-gradient-to-b from-slate-50 via-white to-slate-50/90">
+      <div className="min-h-full bg-slate-50">
         <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
           <header className="mb-8 max-w-3xl">
             <h1 className="text-2xl font-semibold tracking-tight text-gray-900">

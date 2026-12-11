@@ -2,10 +2,7 @@
 
 export const FORM_DRAFT_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 
-export type FormDraftType =
-  | "event"
-  | "lead"
-  | "expense";
+export type FormDraftType = "lead";
 
 type StoredDraft<T> = {
   savedAt: number;

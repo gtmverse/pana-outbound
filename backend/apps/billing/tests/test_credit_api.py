@@ -65,9 +65,9 @@ class CreditApiTests(TestCase):
 
     def test_balance_read_grants_plan_credits(self):
         solo = Workspace.objects.create(
-            name='Solo credits',
-            plan_tier='individual_solo',
-            plan_segment='individual',
+            name='Team credits',
+            plan_tier='team_professional',
+            plan_segment='team',
             subscription_status='active',
         )
         WorkspaceMembership.objects.create(
@@ -81,9 +81,9 @@ class CreditApiTests(TestCase):
         first = self.client.get(url)
         second = self.client.get(url)
         self.assertEqual(first.status_code, status.HTTP_200_OK)
-        self.assertEqual(first.data['balance'], '100.0000')
-        self.assertEqual(first.data['plan_balance'], '100.0000')
-        self.assertEqual(second.data['balance'], '100.0000')
+        self.assertEqual(first.data['balance'], '5000.0000')
+        self.assertEqual(first.data['plan_balance'], '5000.0000')
+        self.assertEqual(second.data['balance'], '5000.0000')
 
     def test_unauthenticated_is_rejected(self):
         response = self.client.get(self.balance_url)

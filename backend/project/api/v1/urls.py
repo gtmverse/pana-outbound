@@ -23,7 +23,6 @@ urlpatterns = [
     # Accept POST/PUT without trailing slash (APPEND_SLASH cannot redirect those safely)
     path('onboarding', get_onboarding_data, name='onboarding_root_no_slash'),
     path('onboarding/', include('apps.onboarding.urls')),
-    path('olai-lifecycle/', include('apps.olai_lifecycle.urls')),
     path('demo-bookings/', include('apps.leads.api.demo_bookings_urls')),
     path('leads/sources/', LeadSourceListView.as_view(), name='global-lead-sources-list'),
     path('leads/sources', LeadSourceListView.as_view(), name='global-lead-sources-list-no-slash'),

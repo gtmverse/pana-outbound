@@ -5,10 +5,7 @@ from __future__ import annotations
 from django.db import transaction
 
 from apps.users.models import AuthProviderAccount, User
-from apps.users.services.plan_segment import (
-    PLAN_SEGMENT_INDIVIDUAL,
-    apply_plan_segment,
-)
+from apps.users.services.plan_segment import PLAN_SEGMENT_TEAM, apply_plan_segment
 from apps.workspaces.models import WorkspaceMembership
 from apps.workspaces.services.domain_claim import domain_blocks_new_signup
 from apps.workspaces.services.workspace_provision import (
@@ -67,8 +64,6 @@ def _apply_profile_updates(user: User, profile: dict) -> bool:
 @transaction.atomic
 def resolve_user_from_google_claims(
     claims: dict,
-    *,
-    skip_domain_block: bool = False,
 ) -> tuple[User, bool]:
     """
     Find or create a user for Google sign-in.
@@ -109,18 +104,13 @@ def resolve_user_from_google_claims(
         _apply_profile_updates(user, profile)
         return user, False
 
-    # Olai still blocks a domain that an Events workspace has claimed.
-    blocked, workspace = domain_blocks_new_signup(
-        email,
-        events_workspace_only=skip_domain_block,
-    )
+    blocked, workspace = domain_blocks_new_signup(email)
     if blocked:
         raise DomainClaimedSignupError(workspace.name if workspace else None)
 
     from apps.users.services.signup_access import is_public_signup_allowed
 
-    # Google self-serve defaults to individual; team intent is synced from signup query.
-    if not is_public_signup_allowed(plan_segment="individual"):
+    if not is_public_signup_allowed():
         raise PublicSignupDisabledError()
 
     user = User.objects.create(
@@ -160,8 +150,6 @@ def resolve_user_from_google_claims(
             assign_domain_claim=True,
         )
 
-    # Google signup has no query extras; default individual. Frontend may sync
-    # team intent from /signup?plan=team before onboarding completes.
-    apply_plan_segment(user, PLAN_SEGMENT_INDIVIDUAL, workspace=workspace)
+    apply_plan_segment(user, PLAN_SEGMENT_TEAM, workspace=workspace)
 
     return user, True

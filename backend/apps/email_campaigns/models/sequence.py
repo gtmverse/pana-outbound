@@ -118,13 +118,6 @@ class SequenceStep(models.Model):
         blank=True,
         related_name='sequence_steps',
     )
-    # Signatures are designed per user in the browser, so the step keeps its own
-    # copy of the chosen one's HTML. It is added above the unsubscribe footer.
-    signature_id = models.CharField(max_length=100, blank=True, default='')
-    signature_name = models.CharField(max_length=200, blank=True, default='')
-    signature_html = models.TextField(blank=True, default='')
-    # small | medium | large — signature_html is already scaled to this size.
-    signature_size = models.CharField(max_length=10, blank=True, default='')
     is_enabled = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

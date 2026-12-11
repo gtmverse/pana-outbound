@@ -198,7 +198,7 @@ export function AgentTimeline({
                 return (
                   <li key={a.id ?? `${a.at}-${i}`} className="relative flex gap-3 pb-4 last:pb-0">
                     {!last ? (
-                      <span className="absolute left-[15px] top-9 bottom-1 w-px bg-gradient-to-b from-gray-200 to-gray-100 dark:from-border dark:to-transparent" />
+                      <span className="absolute left-[15px] top-9 bottom-1 w-px bg-gray-200 dark:bg-border" />
                     ) : null}
                     <AgentAvatar id={id} size={compact ? "sm" : "md"} className="z-10 mt-0.5" />
                     <div

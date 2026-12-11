@@ -21,8 +21,6 @@ export type SettingsNavItem = {
   /** Additional settings paths that should highlight this nav item (e.g. sub-tabs). */
   relatedPaths?: string[];
   adminOnly?: boolean;
-  /** Hidden on the individual plan. */
-  teamOnly?: boolean;
   externalUrl?: string;
 };
 
@@ -82,7 +80,6 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
             label: "General",
             icon: SettingsIcon,
             path: "/settings/general",
-            relatedPaths: ["/settings/general", "/email-signature", "/email-signature/editor"],
           },
           {
             id: "team",
@@ -90,7 +87,6 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
             icon: Users,
             path: "/settings/team",
             relatedPaths: ["/settings/team", "/settings/roles-permissions"],
-            teamOnly: true,
           },
           {
             id: "plans",
@@ -117,7 +113,6 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
             label: "Notifications",
             icon: Bell,
             path: "/settings/notifications",
-            teamOnly: true,
           },
           ...(feedbackUrl
             ? [
@@ -138,28 +133,4 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 
 export function flattenSettingsNav(groups: SettingsNavGroup[]): SettingsNavItem[] {
   return groups.flatMap((g) => g.sections.flatMap((s) => s.items));
-}
-
-/** Settings an individual workspace can open. Everything else is team-only. */
-const INDIVIDUAL_SETTINGS_PREFIXES = [
-  "/settings/agent",
-  "/settings/profile",
-  "/settings/general",
-  "/settings/team",
-  "/settings/integrations",
-  "/settings/tags",
-  "/settings/custom-fields",
-  "/settings/plans",
-  "/settings/billing",
-  "/settings/company-profile",
-  "/settings/icp",
-  "/email-signature",
-];
-
-export function isIndividualSettingsPath(path: string) {
-  const base = (path.split("?")[0] || "").replace(/\/$/, "") || "/";
-  if (base === "/settings") return true;
-  return INDIVIDUAL_SETTINGS_PREFIXES.some(
-    (prefix) => base === prefix || base.startsWith(`${prefix}/`),
-  );
 }

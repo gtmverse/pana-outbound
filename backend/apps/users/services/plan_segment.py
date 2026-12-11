@@ -1,12 +1,11 @@
-"""Workspace / user plan segment for individual vs team product surfaces."""
+"""Workspace / user plan segment. Pana Outbound has a single segment: team."""
 
 from __future__ import annotations
 
 from typing import Any
 
-PLAN_SEGMENT_INDIVIDUAL = "individual"
 PLAN_SEGMENT_TEAM = "team"
-VALID_PLAN_SEGMENTS = frozenset({PLAN_SEGMENT_INDIVIDUAL, PLAN_SEGMENT_TEAM})
+VALID_PLAN_SEGMENTS = frozenset({PLAN_SEGMENT_TEAM})
 
 METADATA_KEY = "plan_segment"
 
@@ -26,18 +25,8 @@ def resolve_plan_segment_from_signup(
     plan_segment: Any = None,
     sales_allow: bool = False,
 ) -> str:
-    """
-    Signup URL rules:
-    - sales_allow / allow=1 → team
-    - plan=team or plan_segment=team → team
-    - otherwise → individual
-    """
-    if sales_allow:
-        return PLAN_SEGMENT_TEAM
-    explicit = normalize_plan_segment(plan_segment) or normalize_plan_segment(plan)
-    if explicit == PLAN_SEGMENT_TEAM:
-        return PLAN_SEGMENT_TEAM
-    return PLAN_SEGMENT_INDIVIDUAL
+    """Every signup is a team workspace."""
+    return PLAN_SEGMENT_TEAM
 
 
 def get_plan_segment_from_metadata(metadata: dict | None) -> str | None:
@@ -46,9 +35,9 @@ def get_plan_segment_from_metadata(metadata: dict | None) -> str | None:
     return normalize_plan_segment(metadata.get(METADATA_KEY))
 
 
-def apply_plan_segment(user, segment: str, *, workspace=None) -> str:
+def apply_plan_segment(user, segment: str | None = None, *, workspace=None) -> str:
     """Persist plan_segment on user metadata and workspace (column + metadata)."""
-    resolved = normalize_plan_segment(segment) or PLAN_SEGMENT_INDIVIDUAL
+    resolved = normalize_plan_segment(segment) or PLAN_SEGMENT_TEAM
     user_md = dict(user.metadata or {})
     if user_md.get(METADATA_KEY) != resolved:
         user_md[METADATA_KEY] = resolved
@@ -83,8 +72,4 @@ def ensure_plan_segment(user, segment: str | None, *, workspace=None, force: boo
         if workspace is not None:
             apply_plan_segment(user, existing, workspace=workspace)
         return existing
-    return apply_plan_segment(
-        user,
-        segment or PLAN_SEGMENT_INDIVIDUAL,
-        workspace=workspace,
-    )
+    return apply_plan_segment(user, segment, workspace=workspace)

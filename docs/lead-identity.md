@@ -1,6 +1,6 @@
 # Lead identity and duplicates
 
-Applies to Pana Outbound and Olai (one backend).
+Applies to Pana Outbound.
 
 ## The rule
 
@@ -137,6 +137,6 @@ python manage.py audit_lead_identity_duplicates --summary  # counts
 ## CRM
 
 CRM push already skips leads without an email (`skipped_no_email`); email-less
-leads are created in Pana/Olai and pushed once an email is found. CRM sync
+leads are created in Pana Outbound and pushed once an email is found. CRM sync
 (HubSpot, Zoho, Attio, Salesforce, Dynamics, Pipedrive) still matches its own
 records by CRM id / email and is unchanged.

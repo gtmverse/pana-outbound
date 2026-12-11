@@ -146,9 +146,8 @@ def mcp_status(request, workspace_id):
 
     # Dynamically resolve server URL based on environment:
     # 1. Explicit environment variable (MCP_PUBLIC_SERVER_URL)
-    # 2. Production domain (events.pana.space -> https://events.pana.space/mcp)
-    # 3. Staging domain (mathiverse.gridapps.in -> https://mathiverse.gridapps.in/mcp)
-    # 4. Local development: read active tunnel from mcp-server/tunnel_url.txt or default to localhost:8080
+    # 2. Staging domain (mathiverse.gridapps.in -> https://mathiverse.gridapps.in/mcp)
+    # 3. Local development: read active tunnel from mcp-server/tunnel_url.txt or default to localhost:8080
     import os
     from pathlib import Path
     from django.conf import settings
@@ -163,11 +162,8 @@ def mcp_status(request, workspace_id):
         origin = str(request.META.get("HTTP_ORIGIN", "")).lower()
         referer = str(request.META.get("HTTP_REFERER", "")).lower()
 
-        # Check for Production environment
-        if "events.pana.space" in host or "events.pana.space" in origin or "events.pana.space" in referer or "olai.pana.space" in host:
-            env_server_url = "https://mcp-server-production-685a7146.up.railway.app/mcp-yisPJusJV_H0rDzfckYPENSXVRp_LjYh"
         # Check for Staging environment
-        elif "gridapps.in" in host or "gridapps.in" in origin or "gridapps.in" in referer or "mathiverse.gridapps.in" in host:
+        if "gridapps.in" in host or "gridapps.in" in origin or "gridapps.in" in referer or "mathiverse.gridapps.in" in host:
             env_server_url = "https://mcp-server-production-8602.up.railway.app/mcp-yisPJusJV_H0rDzfckYPENSXVRp_LjYh"
         else:
             # Local development: read active tunnel file from project root

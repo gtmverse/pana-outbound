@@ -64,13 +64,11 @@ class Workspace(models.Model):
         default="owner_only",
     )
 
-    # Billing (synced via Stripe and/or RevenueCat webhooks)
+    # Billing (synced via Stripe webhooks)
     BILLING_SOURCE_STRIPE = 'stripe'
-    BILLING_SOURCE_REVENUECAT = 'revenuecat'
     BILLING_SOURCE_CHOICES = [
         ('', 'None'),
         (BILLING_SOURCE_STRIPE, 'Stripe'),
-        (BILLING_SOURCE_REVENUECAT, 'RevenueCat'),
     ]
     billing_source = models.CharField(
         max_length=32,
@@ -83,14 +81,13 @@ class Workspace(models.Model):
     stripe_subscription_id = models.CharField(max_length=128, blank=True, default='')
     billing_price_id = models.CharField(max_length=255, blank=True, default='')
     billing_currency = models.CharField(max_length=8, blank=True, default='')
-    # Canonical plan identity for entitlements (e.g. team_business, individual_pro, free)
+    # Canonical plan identity for entitlements (e.g. team_business, free)
     plan_tier = models.CharField(max_length=64, blank=True, default='free')
-    plan_segment = models.CharField(max_length=32, blank=True, default='individual')
+    plan_segment = models.CharField(max_length=32, blank=True, default='team')
     subscription_status = models.CharField(max_length=32, blank=True, default='')
     subscription_trial_end = models.DateTimeField(null=True, blank=True)
     subscription_current_period_end = models.DateTimeField(null=True, blank=True)
     subscription_auto_renew = models.BooleanField(default=True)
-    revenuecat_app_user_id = models.CharField(max_length=128, blank=True, default='')
 
     deletion_scheduled_at = models.DateTimeField(null=True, blank=True)
     deletion_cancel_token = models.CharField(max_length=64, null=True, blank=True)

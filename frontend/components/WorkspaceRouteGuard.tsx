@@ -9,17 +9,6 @@ import {
   getLastWorkspaceId,
   setLastWorkspaceId,
 } from "@/lib/lastWorkspace";
-import {
-  queryStringFromAsPath,
-  workspacePath,
-  workspaceSuffixFromAsPath,
-} from "@/lib/workspacePath";
-import {
-  getPlanSegmentFromMe,
-  isIndividualOnlyWorkspacePath,
-  isTeamOnlyWorkspacePath,
-} from "@/lib/authConfig";
-import { absoluteOlaiUrl } from "@/lib/productConfig";
 
 /**
  * Keeps URL workspace, last-used preference, and /users/ active_workspace aligned.
@@ -75,56 +64,11 @@ export default function WorkspaceRouteGuard({ children }: { children: ReactNode 
 
   const activeId = userData?.active_workspace?.id;
   const memberships = userData?.memberships ?? [];
-  const planSegment = getPlanSegmentFromMe(userData);
-  const onboardingExempt = Boolean(
-    userData?.user?.workspace_onboarding_exempt,
-  );
-  const requiresSubscription = Boolean(
-    userData?.active_workspace?.individual_requires_subscription,
-  );
 
   useEffect(() => {
     if (!router.isReady || !userData) return;
 
     ensureLastWorkspaceValid(memberships, activeId);
-
-    // Solo / Olai users → olai-frontend when cutover flag is on (avoid breaking
-    // individual users on events.pana.space before olai.pana.space is live).
-    if (
-      planSegment === "individual" &&
-      process.env.NEXT_PUBLIC_OLAI_REDIRECT_ENABLED === "true" &&
-      typeof window !== "undefined"
-    ) {
-      const olaiOrigin = absoluteOlaiUrl("/");
-      try {
-        const target = new URL(olaiOrigin);
-        if (target.origin !== window.location.origin) {
-          const path = router.asPath || "/";
-          window.location.replace(`${target.origin}${path}`);
-          return;
-        }
-      } catch {
-        // ignore malformed NEXT_PUBLIC_OLAI_URL
-      }
-    }
-
-    // Individual unpaid: force onboarding paywall (teams untouched).
-    if (
-      planSegment === "individual" &&
-      requiresSubscription &&
-      !onboardingExempt
-    ) {
-      const path = router.pathname || "";
-      if (
-        path !== "/onboarding" &&
-        path !== "/login" &&
-        path !== "/signup" &&
-        !path.startsWith("/auth/")
-      ) {
-        router.replace("/onboarding?step=2");
-        return;
-      }
-    }
 
     const raw = router.query.workspaceId;
     const param = Array.isArray(raw) ? raw[0] : raw;
@@ -157,34 +101,13 @@ export default function WorkspaceRouteGuard({ children }: { children: ReactNode 
           { revalidate: false },
         );
       }
-
-      const as = router.asPath || "";
-      const suffix = workspaceSuffixFromAsPath(as);
-      if (planSegment === "individual" && isTeamOnlyWorkspacePath(suffix)) {
-        router.replace(workspacePath(paramStr, "/home"));
-        return;
-      }
-      if (planSegment === "team" && isIndividualOnlyWorkspacePath(suffix)) {
-        router.replace(workspacePath(paramStr, "/home"));
-        return;
-      }
       return;
     }
 
     // URL workspace is not in memberships (removed, invalid link, etc.)
     if (!activeId) {
       router.replace("/");
-      return;
     }
-
-    if (paramStr === String(activeId)) return;
-
-    const as = router.asPath || "";
-    if (!as.includes("/events/")) return;
-
-    const suffix = workspaceSuffixFromAsPath(as);
-    const query = queryStringFromAsPath(as);
-    router.replace(workspacePath(activeId, suffix) + query);
   }, [
     router.isReady,
     router.asPath,
@@ -193,9 +116,6 @@ export default function WorkspaceRouteGuard({ children }: { children: ReactNode 
     activeId,
     userData,
     memberships,
-    planSegment,
-    requiresSubscription,
-    onboardingExempt,
   ]);
 
   return children;

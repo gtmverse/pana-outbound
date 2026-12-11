@@ -8,10 +8,6 @@ from apps.users.api.profile import auth_user_payload
 from apps.users.models import User
 from apps.users.serializers.user_serializers import LoginSerializer
 from apps.users.services.audit_service import log_auth_event
-from apps.users.services.cross_product_account import (
-    cross_product_conflict,
-    product_from_payload,
-)
 from common.decorators import safe_ratelimit
 
 @api_view(['POST'])
@@ -23,11 +19,6 @@ def login_view(request):
     serializer = LoginSerializer(data=request.data, context={'request': request})
     if serializer.is_valid():
         user = serializer.validated_data['user']
-        product = product_from_payload(request.data)
-        if product:
-            conflict = cross_product_conflict(user, product)
-            if conflict:
-                return Response(conflict, status=status.HTTP_409_CONFLICT)
         # Always create fresh tokens on login - old tokens don't interfere
         refresh = RefreshToken.for_user(user)
         log_auth_event(user, 'login', request)

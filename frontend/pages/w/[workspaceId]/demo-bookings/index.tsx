@@ -86,7 +86,6 @@ import { cn } from "@/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useHeader } from "@/lib/HeaderContext";
 import apiClient from "@/lib/apiClient";
-import { getPlanSegmentFromMe } from "@/lib/authConfig";
 import { integrationsClient, useProviderConnected } from "@/lib/integrations";
 import { getMeUserId } from "@/lib/meProfile";
 import { mergeShallowQuery, workspacePath } from "@/lib/workspacePath";
@@ -443,7 +442,6 @@ export default function DemoBookingsPage() {
   const queryStateRef = useRef(parseDemoBookingsQuery({}));
 
   const { data: userData } = useSWR("user-profile", () => apiClient.getMe());
-  const isIndividualPlan = getPlanSegmentFromMe(userData) === "individual";
   const rawRouteWs = router.query.workspaceId;
   const pathWorkspaceId =
     typeof rawRouteWs === "string"
@@ -866,13 +864,7 @@ export default function DemoBookingsPage() {
     saveDemoBookingColumnState(workspaceId, defaults);
   }, [workspaceId]);
 
-  const meetingColumns = useMemo(
-    () =>
-      isIndividualPlan
-        ? DEMO_BOOKING_TABLE_COLUMNS.filter((column) => column.id !== "sales_rep")
-        : DEMO_BOOKING_TABLE_COLUMNS,
-    [isIndividualPlan],
-  );
+  const meetingColumns = DEMO_BOOKING_TABLE_COLUMNS;
 
   const visibleColumns = useMemo(
     () =>
@@ -880,8 +872,8 @@ export default function DemoBookingsPage() {
         columnState.visibility,
         columnState.order,
         columnState.labels || {},
-      ).filter((column) => !isIndividualPlan || column.id !== "sales_rep"),
-    [columnState, isIndividualPlan],
+      ),
+    [columnState],
   );
 
   const tableColSpan =
@@ -1223,8 +1215,6 @@ export default function DemoBookingsPage() {
       calendly: "Calendly",
       hubspot: "HubSpot",
       manual: "Manual",
-      qr_form: "QR Form",
-      badge_scan: "Badge Scan",
       imported: "Imported",
     };
     return sourceMap[source] || source;
@@ -1651,7 +1641,7 @@ export default function DemoBookingsPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white shadow-sm">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
                   <Calendar className="h-4 w-4" />
                 </span>
                 <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">
@@ -1826,9 +1816,7 @@ export default function DemoBookingsPage() {
                   visibility={columnState.visibility}
                   displayOrder={
                     columnState.order.length
-                      ? columnState.order.filter(
-                          (id) => !isIndividualPlan || id !== "sales_rep",
-                        )
+                      ? columnState.order
                       : meetingColumns.map((c) => c.id)
                   }
                   labels={columnState.labels || {}}

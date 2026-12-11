@@ -1,5 +1,3 @@
-// event-management/frontend/lib/permissions.ts
-
 import useSWR from "swr";
 import apiClient from "./apiClient";
 
@@ -8,9 +6,7 @@ export type PermissionAction = "create" | "read" | "edit" | "delete";
 export type PermissionModule =
   | "event"
   | "lead"
-  | "demo"
-  | "expense"
-  | "budget";
+  | "demo";
 
 export type EventScopedModule = "leads" | "expenses" | "tasks" | "assets";
 
@@ -25,8 +21,6 @@ export type ScopedPermissions = {
 export const MODULE_REPORT_PERMISSION: Record<string, PermissionModule> = {
   "/w/[workspaceId]/demo-bookings": "demo",
   "/w/[workspaceId]/leads": "lead",
-  "/w/[workspaceId]/expenses": "expense",
-  "/w/[workspaceId]/expenses/budgets": "budget",
 };
 
 export function isWorkspaceOwner(userData: unknown): boolean {

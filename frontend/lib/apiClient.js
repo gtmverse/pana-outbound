@@ -785,14 +785,6 @@ class ApiClient {
     });
   }
 
-  async syncPlanSegment(data) {
-    return this.fetch("/users/plan-segment/", {
-      method: "POST",
-      body: JSON.stringify(data || {}),
-      silent403: true,
-    });
-  }
-
   async getAccountDeletionEligibility() {
     return this.fetch("/users/me/delete/eligibility/");
   }
@@ -1167,14 +1159,6 @@ class ApiClient {
     return this.fetch(`/v1/workspaces/${workspaceId}/me/ui-preferences/`, {
       method: "PATCH",
       body: JSON.stringify({ ui_preferences: partialUiPreferences }),
-    });
-  }
-
-  /** Current user's card in the active workspace (member-safe). */
-  async saveOwnBusinessCard(data, isUpdate) {
-    return this.fetch("/v1/users/business-card/", {
-      method: isUpdate ? "PATCH" : "POST",
-      body: JSON.stringify(data),
     });
   }
 
@@ -1737,13 +1721,12 @@ class ApiClient {
   // ---------------------------------------------------------------------
   // Insights (workspace-wide analytics page)
   // ---------------------------------------------------------------------
-  _insightsQs({ start, end, teamId = "all", memberId = "all", cardId = "" } = {}) {
+  _insightsQs({ start, end, teamId = "all", memberId = "all" } = {}) {
     const params = new URLSearchParams();
     if (start) params.set("start", start);
     if (end) params.set("end", end);
     if (teamId) params.set("team_id", teamId);
     if (memberId) params.set("member_id", memberId);
-    if (cardId) params.set("card_id", cardId);
     return params.toString();
   }
 
@@ -1814,34 +1797,6 @@ class ApiClient {
     } else if (module === "leads") {
       if (filters.status && filters.status !== "all") params.set("status", filters.status);
       if (filters.source && filters.source !== "all") params.set("source", filters.source);
-      if (filters.team_id && filters.team_id !== "all") {
-        params.set("team_id", filters.team_id);
-      }
-    } else if (module === "expenses") {
-      if (filters.status && filters.status !== "all") params.set("status", filters.status);
-      if (filters.category && filters.category !== "all") {
-        params.set("category", filters.category);
-      }
-      if (filters.event && filters.event !== "all") {
-        params.set("event", filters.event);
-      }
-    } else if (module === "budgets") {
-      if (filters.event && filters.event !== "all") {
-        params.set("event", filters.event);
-      }
-      if (filters.health && filters.health !== "all") {
-        params.set("health", filters.health);
-      }
-    } else if (module === "events") {
-      if (filters.segment && filters.segment !== "all") {
-        params.set("segment", filters.segment);
-      }
-      if (filters.category && filters.category !== "all") {
-        params.set("category", filters.category);
-      }
-      if (filters.event_type && filters.event_type !== "all") {
-        params.set("event_type", filters.event_type);
-      }
       if (filters.team_id && filters.team_id !== "all") {
         params.set("team_id", filters.team_id);
       }

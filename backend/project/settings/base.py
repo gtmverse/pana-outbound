@@ -197,14 +197,9 @@ OUTBOUND_FAKE_APOLLO = env.bool("OUTBOUND_FAKE_APOLLO", default=False)
 # Local dev mail server (scripts/dev_mail_server.py): allow SMTP mailboxes on
 # localhost. Honoured only when DEBUG; production keeps the SSRF guard.
 SMTP_ALLOW_LOCAL_HOSTS = env.bool("SMTP_ALLOW_LOCAL_HOSTS", default=False)
-# When true: debit flat product rates for OCR / enrich / discovery, skip vendor
-# token/Apollo ledger rows for those features, and stop enforcing badge_scans
-# count quotas (credits are the spend meter).
+# When true: debit flat product rates for enrich / discovery and skip vendor
+# token/Apollo ledger rows for those features (credits are the spend meter).
 PRODUCT_CREDITS_PRIMARY = env.bool("PRODUCT_CREDITS_PRIMARY", default=True)
-# Pana Olai Free plan. On (default): new Olai signups skip the payment step and
-# land on the Free plan; they upgrade later from Settings → Plans.
-# Off: unpaid Olai workspaces are held on the subscription paywall.
-OLAI_FREE_PLAN_ENABLED = env.bool("OLAI_FREE_PLAN_ENABLED", default=True)
 
 
 INSTALLED_APPS = [
@@ -240,7 +235,6 @@ INSTALLED_APPS = [
     'apps.billing',
     'apps.developers.apps.DevelopersConfig',
     'apps.platform.apps.PlatformConfig',
-    'apps.olai_lifecycle',
     'apps.outbound',
 ]
 
@@ -437,11 +431,6 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.outbound.reply_tasks.resume_out_of_office',
         'schedule': 3600,  # hourly
     },
-    'olai-lifecycle-emails': {
-        'task': 'apps.olai_lifecycle.tasks.process_lifecycle_emails',
-        # Queue due 24h reminders, retry / reconcile pending sends.
-        'schedule': 600,
-    },
 }
 
 # REST Framework
@@ -549,11 +538,6 @@ MICROSOFT_OAUTH_TENANT_ID = env('MICROSOFT_OAUTH_TENANT_ID', default='common').s
 CALENDLY_CLIENT_ID = env('CALENDLY_CLIENT_ID', default='')
 CALENDLY_CLIENT_SECRET = env('CALENDLY_CLIENT_SECRET', default='')
 CALENDLY_WEBHOOK_SIGNING_KEY = env('CALENDLY_WEBHOOK_SIGNING_KEY', default='')
-# Separate Calendly OAuth app for Olai (redirect: /api/v1/integrations/calendly/olai/callback/).
-# Blank → Olai connects through the default Calendly app above.
-CALENDLY_OLAI_CLIENT_ID = env('CALENDLY_OLAI_CLIENT_ID', default='')
-CALENDLY_OLAI_CLIENT_SECRET = env('CALENDLY_OLAI_CLIENT_SECRET', default='')
-CALENDLY_OLAI_WEBHOOK_SIGNING_KEY = env('CALENDLY_OLAI_WEBHOOK_SIGNING_KEY', default='')
 # Chili Piper Edge API base — blank uses https://fire.chilipiper.com/api/fire-edge.
 CHILI_PIPER_API_BASE_URL = env('CHILI_PIPER_API_BASE_URL', default='')
 
@@ -600,30 +584,6 @@ GOOGLE_MAPS_API_KEY = env('GOOGLE_MAPS_API_KEY', default='')
 HUBSPOT_CLIENT_ID = env('HUBSPOT_CLIENT_ID', default='')
 HUBSPOT_CLIENT_SECRET = env('HUBSPOT_CLIENT_SECRET', default='')
 
-# Olai lifecycle emails via Pana's own HubSpot (Starter) portal.
-# Separate from the per-workspace HubSpot OAuth integration above.
-OLAI_LIFECYCLE_EMAILS_ENABLED = env.bool('OLAI_LIFECYCLE_EMAILS_ENABLED', default=False)
-# ISO-8601 datetime; only accounts created at or after this are eligible.
-# Unset → no account is eligible (nothing syncs or sends).
-OLAI_LIFECYCLE_CUTOFF = env('OLAI_LIFECYCLE_CUTOFF', default='')
-# Portal and form ids are not secrets; the private app token is, and nothing
-# is sent without it.
-HUBSPOT_PANA_PORTAL_ID = env('HUBSPOT_PANA_PORTAL_ID', default='244735924')
-HUBSPOT_PANA_PRIVATE_APP_TOKEN = env('HUBSPOT_PANA_PRIVATE_APP_TOKEN', default='')
-HUBSPOT_OLAI_WELCOME_FORM_ID = env(
-    'HUBSPOT_OLAI_WELCOME_FORM_ID', default='ff921344-608a-4f3d-8e70-dc3eac92ff7d'
-)
-HUBSPOT_OLAI_REMINDER_FORM_ID = env(
-    'HUBSPOT_OLAI_REMINDER_FORM_ID', default='4cdf41d2-8553-4cb4-9538-a7c085b54127'
-)
-# Forms accept only `email`. Turn on once the olai_* contact properties exist
-# in HubSpot to also sync milestones and the resume link to the contact.
-HUBSPOT_OLAI_SYNC_CONTACT_PROPERTIES = env.bool(
-    'HUBSPOT_OLAI_SYNC_CONTACT_PROPERTIES', default=False
-)
-# Staging only: lets `manage.py olai_lifecycle_report --backdate-hours` move a
-# test user's created_at to simulate the 24h wait. Never enable in production.
-OLAI_LIFECYCLE_ALLOW_BACKDATE = env.bool('OLAI_LIFECYCLE_ALLOW_BACKDATE', default=False)
 
 # Attio CRM Integration (OAuth 2.0)
 ATTIO_CLIENT_ID = env('ATTIO_CLIENT_ID', default='')
@@ -668,17 +628,12 @@ STRIPE_PRICE_LOOKUP_KEYS = env.list(
 )
 STRIPE_TRIAL_DAYS = env.int('STRIPE_TRIAL_DAYS', default=0)
 
-# RevenueCat mobile IAP webhooks — Authorization header value configured in RC dashboard
-REVENUECAT_WEBHOOK_AUTH = env('REVENUECAT_WEBHOOK_AUTH', default='').strip()
-
 FRONTEND_URL = env('FRONTEND_URL', default='').strip().rstrip('/')
 APP_DOMAIN = (
     env('APP_DOMAIN', default='').strip().rstrip('/')
     or FRONTEND_URL
     or 'http://localhost:3000'
 )
-# Solo / Olai product UI (olai.pana.space). Empty → fall back to APP_DOMAIN.
-INDIVIDUAL_FRONTEND_URL = env('INDIVIDUAL_FRONTEND_URL', default='').strip().rstrip('/')
 
 # django-ipware v3 — trusted proxy count for Railway/Render (single hop)
 IPWARE_META_PRECEDENCE_ORDER = (
@@ -705,7 +660,7 @@ VERCEL_API_TOKEN = env('VERCEL_API_TOKEN', default='').strip()
 VERCEL_SHARE_PROJECT_ID = env('VERCEL_SHARE_PROJECT_ID', default='').strip()
 # Optional: Override callback URL (useful for ngrok or production)
 CALENDLY_CALLBACK_URL = env('CALENDLY_CALLBACK_URL', default='')
-# Optional: API public base URL (e.g. https://eventsapi.pana.space) for OAuth callbacks
+# Optional: API public base URL (e.g. https://api.example.com) for OAuth callbacks
 # when request.build_absolute_uri would be wrong (e.g. behind a proxy). Callback = API_BASE_URL + /api/v1/integrations/calendly/callback/
 # Also required for email open/click/unsubscribe links in outbound campaign mail.
 API_BASE_URL = env('API_BASE_URL', default='').strip().rstrip('/')

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { MessageCircle, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useRouter } from "next/router";
 import { useSession } from "next-auth/react";
 import {
   isFreshchatEnabled,
@@ -14,13 +13,10 @@ import {
 
 /**
  * Freshchat support widget for logged-in workspace users.
- * Never loaded on public tenant pages (event landing, forms, business cards, IQ):
- * their visitors are our customers' attendees, not our customers.
  * Set NEXT_PUBLIC_FRESHCHAT_ENABLED=false to turn it off.
  */
 const WIDGET_SRC = "//in.fw-cdn.com/33206093/1948220.js";
 const SCRIPT_ID = "freshchat-widget";
-const PUBLIC_ROUTE_PREFIXES = ["/e/", "/f/", "/bc/", "/iq/"];
 
 type SessionUser = {
   id?: string | number;
@@ -42,12 +38,10 @@ type FreshchatWindow = Window & {
 
 export function FreshchatWidget() {
   const { data: session, status } = useSession();
-  const { pathname } = useRouter();
 
   const user = session?.user as SessionUser | undefined;
-  const isPublicRoute = PUBLIC_ROUTE_PREFIXES.some((p) => `${pathname}/`.startsWith(p));
   const shouldLoad =
-    isFreshchatEnabled() && status === "authenticated" && user?.id != null && !isPublicRoute;
+    isFreshchatEnabled() && status === "authenticated" && user?.id != null;
 
   useEffect(() => {
     if (!shouldLoad || document.getElementById(SCRIPT_ID)) return;
@@ -178,7 +172,7 @@ function ChatLauncher() {
         title="Show chat"
         className={cn(
           "group fixed bottom-24 right-0 z-[2147483000] flex h-11 w-2 items-center justify-center overflow-hidden rounded-l-lg",
-          "bg-gradient-to-b from-indigo-500 to-violet-600 text-white shadow-[0_6px_18px_-6px_rgba(99,84,233,0.6)]",
+          "bg-primary text-white shadow-sm",
           "opacity-70 transition-all duration-200 ease-out hover:w-8 hover:opacity-100 focus-visible:w-8 focus-visible:opacity-100",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer",
           open && "pointer-events-none opacity-0",
@@ -206,7 +200,7 @@ function ChatLauncher() {
         aria-label="Chat with us"
         className={cn(
           "group relative flex h-12 items-center overflow-hidden rounded-full pl-3.5 pr-3.5",
-          "bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white ring-1 ring-white/25",
+          "bg-primary text-white ring-1 ring-white/25",
           "shadow-[0_10px_30px_-8px_rgba(234,88,12,0.6)] transition-all duration-300 ease-out",
           "hover:-translate-y-0.5 hover:pr-5 hover:shadow-[0_14px_36px_-8px_rgba(234,88,12,0.7)]",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer",

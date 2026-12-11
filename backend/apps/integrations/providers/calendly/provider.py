@@ -85,8 +85,7 @@ class CalendlyConnector(OAuth2Connector):
         return get_registry().require('calendly')
 
     def build_authorize_url(self, redirect_uri: str, state: str, scopes: list[str] | None = None) -> str:
-        app = calendly_apps.app_for_redirect_uri(redirect_uri)
-        client_id, _secret = calendly_apps.oauth_credentials(app)
+        client_id, _secret = calendly_apps.oauth_credentials()
         if not client_id:
             raise ValueError('Calendly client ID not configured')
         params = {
@@ -95,16 +94,10 @@ class CalendlyConnector(OAuth2Connector):
             'redirect_uri': redirect_uri,
             'state': state,
         }
-        if calendly_apps.uses_pkce(app):
-            params['code_challenge_method'] = 'S256'
-            params['code_challenge'] = calendly_apps.pkce_code_challenge(
-                calendly_apps.pkce_code_verifier(state)
-            )
         return f'{CALENDLY_AUTH_URL}?{urlencode(params)}'
 
     def exchange_code(self, code: str, redirect_uri: str, state: str = '') -> dict[str, Any]:
-        app = calendly_apps.app_for_redirect_uri(redirect_uri)
-        client_id, client_secret = calendly_apps.oauth_credentials(app)
+        client_id, client_secret = calendly_apps.oauth_credentials()
         if not all([client_id, client_secret, redirect_uri]):
             raise ValueError('Calendly OAuth not properly configured')
 
@@ -115,10 +108,6 @@ class CalendlyConnector(OAuth2Connector):
             'code': code,
             'redirect_uri': redirect_uri,
         }
-        if calendly_apps.uses_pkce(app):
-            if not state:
-                raise ValueError('OAuth state is required for Calendly PKCE')
-            token_data['code_verifier'] = calendly_apps.pkce_code_verifier(state)
         response = requests.post(CALENDLY_TOKEN_URL, data=token_data, timeout=_CALENDLY_HTTP_TIMEOUT)
         response.raise_for_status()
         return response.json()
@@ -160,9 +149,7 @@ class CalendlyConnector(OAuth2Connector):
         app_domain: str | None = None,
         request=None,
     ) -> dict[str, Any]:
-        effective_redirect = calendly_apps.effective_redirect_uri(
-            (redirect_uri or '').strip() or self._resolve_redirect_uri(request)
-        )
+        effective_redirect = (redirect_uri or '').strip() or self._resolve_redirect_uri(request)
 
         workspace_id_for_state = str(workspace.id) if workspace else None
         if workspace is None and request is not None:
@@ -328,7 +315,6 @@ class CalendlyConnector(OAuth2Connector):
                     'calendly_organization_uri': calendly_org_uri,
                     'calendly_email': calendly_email,
                     'calendly_name': calendly_name,
-                    'oauth_app': calendly_apps.app_for_redirect_uri(redirect_uri),
                     'raw_response': token_response,
                 },
                 'status': ConnectionStatus.CONNECTED,

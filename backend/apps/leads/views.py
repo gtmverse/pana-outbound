@@ -1031,18 +1031,9 @@ class LeadExportView(WorkspaceModulePermissionMixin, APIView):
         return 'read'
 
     def get(self, request, workspace_id):
-        return self._gated_export(request, workspace_id)
+        return self._export(request, workspace_id)
 
     def post(self, request, workspace_id):
-        return self._gated_export(request, workspace_id)
-
-    def _gated_export(self, request, workspace_id):
-        # Pana Olai: contact export is Starter and up.
-        from apps.billing.entitlements.olai import olai_feature_gate_error
-
-        plan_error = olai_feature_gate_error(workspace_id, 'export')
-        if plan_error is not None:
-            return Response(plan_error.to_dict(), status=status.HTTP_403_FORBIDDEN)
         return self._export(request, workspace_id)
 
     def _export(self, request, workspace_id):
@@ -1231,12 +1222,6 @@ class BulkLeadImportPreviewView(WorkspaceModulePermissionMixin, APIView):
         return 'create'
 
     def post(self, request, workspace_id):
-        # Pana Olai: contact import is Starter and up.
-        from apps.billing.entitlements.olai import olai_feature_gate_error
-
-        plan_error = olai_feature_gate_error(workspace_id, 'contact_import')
-        if plan_error is not None:
-            return Response(plan_error.to_dict(), status=status.HTTP_403_FORBIDDEN)
 
         file = request.FILES.get("file")
         if not file:
@@ -1281,12 +1266,6 @@ class BulkLeadImportView(WorkspaceModulePermissionMixin, APIView):
         return 'create'
 
     def post(self, request, workspace_id):
-        # Pana Olai: contact import is Starter and up.
-        from apps.billing.entitlements.olai import olai_feature_gate_error
-
-        plan_error = olai_feature_gate_error(workspace_id, 'contact_import')
-        if plan_error is not None:
-            return Response(plan_error.to_dict(), status=status.HTTP_403_FORBIDDEN)
 
         parsed, err = _bulk_import_csv_file_response(
             request, workspace_id, require_mapping=False

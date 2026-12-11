@@ -79,13 +79,6 @@ class WorkspaceWebhookViewSet(WorkspaceAdminMixin, viewsets.ViewSet):
         membership = self._require_admin()
         workspace = Workspace.objects.get(id=workspace_id)
 
-        # Pana Olai: webhooks (Zapier) are Team and up.
-        from apps.billing.entitlements.olai import olai_feature_gate_error
-
-        plan_error = olai_feature_gate_error(workspace, 'webhooks')
-        if plan_error is not None:
-            return Response(plan_error.to_dict(), status=status.HTTP_403_FORBIDDEN)
-
         hook = WorkspaceWebhook.objects.create(
             workspace=workspace,
             created_by=request.user,

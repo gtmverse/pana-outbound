@@ -26,7 +26,6 @@ import apiClient from "@/lib/apiClient";
 import useSWR, { mutate } from "swr";
 import toast from "react-hot-toast";
 import { workspacePath } from "@/lib/workspacePath";
-import { getPlanSegmentFromMe } from "@/lib/authConfig";
 import { SettingsEntityPageHeader } from "@/components/settings/settings-entity-ui";
 import { IntegrationInfoDialog } from "@/components/integrations/IntegrationInfoDialog";
 import { CrmSyncDialog } from "@/components/integrations/CrmSyncDialog";
@@ -179,7 +178,6 @@ export default function IntegrationsPage() {
         : undefined;
   const workspaceId = pathWorkspaceId || userData?.active_workspace?.id;
   const workspace = workspaceId ? { id: workspaceId } : undefined;
-  const isIndividualPlan = getPlanSegmentFromMe(userData) === "individual";
 
   // Full workspace record — the WhatsApp master switch lives on it.
   const { data: workspaceSettings, mutate: mutateWorkspaceSettings } = useSWR(
@@ -1429,29 +1427,10 @@ export default function IntegrationsPage() {
     return list;
   }, [displayProviders]);
 
-  const visibleProviders = useMemo(() => {
-    if (!isIndividualPlan) return allDisplayProviders;
-    const calendar = allDisplayProviders.filter(
-      (provider) => provider.id === "google-calendar",
-    );
-    if (calendar.length) return calendar;
-    return [
-      {
-        id: "google-calendar",
-        name: "Google Calendar",
-        provider: "Google Calendar",
-        description:
-          "Sync events to Google Calendar and auto-create Google Meet links for demos.",
-        icon: "📅",
-        logoUrl: INTEGRATION_LOGOS["google-calendar"] || "",
-        category: "calendar",
-        authType: "oauth2",
-      },
-    ];
-  }, [allDisplayProviders, isIndividualPlan]);
+  const visibleProviders = allDisplayProviders;
 
   const activeIntegrations =
-    activeCategory === "all" || isIndividualPlan
+    activeCategory === "all"
       ? visibleProviders
       : visibleProviders.filter(
         (integration) => integration.category === activeCategory,
@@ -2164,16 +2143,11 @@ export default function IntegrationsPage() {
         <div className="shrink-0">
           <SettingsEntityPageHeader
             title="Integrations"
-            subtitle={
-              isIndividualPlan
-                ? "Connect Google Calendar for meetings and Meet links."
-                : "See and manage all integrations."
-            }
+            subtitle="See and manage all integrations."
           />
         </div>
 
-        <div className={cn("mt-2 flex min-h-0 flex-1", isIndividualPlan ? "" : "gap-10")}>
-          {isIndividualPlan ? null : (
+        <div className="mt-2 flex min-h-0 flex-1 gap-10">
           <aside className="w-56 shrink-0 self-start">
             <div className="relative mb-4">
               <Search
@@ -2209,7 +2183,6 @@ export default function IntegrationsPage() {
               })}
             </nav>
           </aside>
-          )}
 
           <div className="min-h-0 min-w-0 flex-1 overflow-y-auto pb-8">
             {activeCategory === "mcp" ? (
@@ -2222,8 +2195,7 @@ export default function IntegrationsPage() {
                   </h3>
                 ) : null}
 
-                {!isIndividualPlan &&
-                (activeCategory === "all" || activeCategory === "email") &&
+                {(activeCategory === "all" || activeCategory === "email") &&
                 !searchQuery.trim() ? (
                   <div className="mb-8">
                     <MailboxIntegrationsSection

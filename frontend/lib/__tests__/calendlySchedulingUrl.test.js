@@ -13,7 +13,7 @@ describe("buildCalendlySchedulingUrlWithUtm", () => {
   });
 
   it("appends UTM params with workspace event", () => {
-    process.env.NEXT_PUBLIC_APP_DOMAIN = "events.pana.space";
+    process.env.NEXT_PUBLIC_APP_DOMAIN = "app.pana.space";
     const url = buildCalendlySchedulingUrlWithUtm(
       "https://calendly.com/acme/30min",
       { id: "ef19f485-ac50-4bbc-9dac-fd2f7cf2e5a7", name: "Flutter Dev Meet 2025" },

@@ -114,7 +114,7 @@ def provision_workspace_for_customer(
     owner on invite accept). When omitted, the onboarding manager can set up
     the workspace first and invite from Team settings later.
 
-    plan_segment="team" (Events) marks the workspace as team and grants a
+    plan_segment="team" marks the workspace as team and grants a
     14-day Professional trial via a plan override before any invite is sent.
     """
     workspace_name = (workspace_name or "").strip()

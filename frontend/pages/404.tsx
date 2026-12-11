@@ -16,16 +16,6 @@ export default function Custom404() {
       </Head>
       <div className="relative min-h-screen overflow-hidden bg-[#fafafa]">
         <div
-          className="pointer-events-none absolute inset-0 opacity-[0.35]"
-          style={{
-            backgroundImage: `
-              radial-gradient(circle at 20% 30%, rgba(234, 88, 12, 0.12) 0%, transparent 45%),
-              radial-gradient(circle at 80% 70%, rgba(59, 130, 246, 0.08) 0%, transparent 40%),
-              linear-gradient(180deg, #fafafa 0%, #f4f4f5 100%)
-            `,
-          }}
-        />
-        <div
           className="pointer-events-none absolute inset-0 opacity-[0.4]"
           style={{
             backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%239ca3af' fill-opacity='0.18'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
@@ -48,12 +38,12 @@ export default function Custom404() {
               </span>
             </div>
             <p
-              className="select-none bg-gradient-to-br from-[#1a1a1a] via-[#374151] to-orange-600 bg-clip-text text-[5.5rem] font-bold leading-none tracking-tighter text-transparent tabular-nums sm:text-[6.5rem]"
+              className="select-none text-[5.5rem] font-bold leading-none tracking-tighter text-[#1a1a1a] tabular-nums sm:text-[6.5rem]"
               aria-hidden
             >
               404
             </p>
-            <div className="-mt-2 mb-8 h-1 w-16 rounded-full bg-gradient-to-r from-orange-500 to-amber-400 mx-auto" />
+            <div className="-mt-2 mb-8 h-1 w-16 rounded-full bg-orange-500 mx-auto" />
             <h1 className="text-xl font-semibold tracking-tight text-[#1a1a1a] sm:text-2xl">
               This page doesn&apos;t exist
             </h1>

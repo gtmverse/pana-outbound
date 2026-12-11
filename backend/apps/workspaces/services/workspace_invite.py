@@ -25,20 +25,6 @@ def _workspace_branding(workspace):
     return logo_url, accent
 
 
-def invite_app_origin(workspace):
-    """
-    Olai workspaces: the Olai app origin for the invite link.
-    Pana Outbound: None, so the link keeps using APP_DOMAIN as before.
-    """
-    from apps.billing.entitlements.olai import is_olai_workspace
-
-    if not is_olai_workspace(workspace):
-        return None
-    from common.frontend_origin import individual_frontend_origin
-
-    return individual_frontend_origin()
-
-
 def _seat_limit_message(exc) -> str:
     if exc.limit == 1:
         return (
@@ -178,7 +164,6 @@ def invite_email_to_workspace(workspace, invited_by_user, email, role):
         role=role,
         logo_url=logo_url,
         accent_color=accent_color,
-        app_origin=invite_app_origin(workspace),
     )
     return {"ok": True, "email": email, "send_result": send_result}
 

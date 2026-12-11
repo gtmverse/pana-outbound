@@ -358,13 +358,6 @@ class OnboardingService:
         user.is_signup_completed = True
         user.save()
 
-        if joined_workspace is None:
-            from apps.olai_lifecycle.models import ProductSignal
-            from apps.olai_lifecycle.services.signals import record_signal
-
-            # No-op for Events/team users.
-            record_signal(user, ProductSignal.ONBOARDING_COMPLETED, source='web')
-
         return {
             "session": session,
             "workspace_id": (

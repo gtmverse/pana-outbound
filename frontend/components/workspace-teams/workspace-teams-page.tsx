@@ -2580,7 +2580,6 @@ export default function WorkspaceTeamsPage() {
               This will:
               <ul className="list-disc pl-5 mt-2 space-y-1">
                 <li>Revoke their access to this workspace</li>
-                <li>Delete their business card for this workspace</li>
                 <li>Unassign them from any active leads in this workspace</li>
               </ul>
             </DialogDescription>

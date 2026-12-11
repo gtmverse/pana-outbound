@@ -35,7 +35,6 @@ import {
   recordDetailBgClass,
 } from "@/lib/record-detail-ui";
 import { cn } from "@/lib/utils";
-import { getPlanSegmentFromMe } from "@/lib/authConfig";
 
 export default function DemoBookingDetailPage() {
   const router = useRouter();
@@ -43,7 +42,6 @@ export default function DemoBookingDetailPage() {
   const bookingId = Array.isArray(id) ? id[0] : id;
 
   const { data: userData } = useSWR("user-profile", () => apiClient.getMe());
-  const isIndividualPlan = getPlanSegmentFromMe(userData) === "individual";
   const rawRouteWs = router.query.workspaceId;
   const pathWorkspaceId =
     typeof rawRouteWs === "string"
@@ -238,7 +236,7 @@ export default function DemoBookingDetailPage() {
             <ArrowLeft className="h-3.5 w-3.5" /> Meetings
           </button>
           <div className="mt-3 flex flex-wrap items-center gap-4 rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-border dark:bg-card">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-lg font-semibold text-white shadow-sm">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-lg font-semibold text-white shadow-sm">
               {(booking.lead_name || booking.lead_email || "?").trim().charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
@@ -310,7 +308,6 @@ export default function DemoBookingDetailPage() {
               booking={booking}
               workspaceId={workspaceId}
               canEdit={canEditDemo}
-              hideSalesRep={isIndividualPlan}
               onBookingUpdate={() => void fetchBooking()}
             />
           ) : null}
@@ -322,7 +319,6 @@ export default function DemoBookingDetailPage() {
                   booking={booking}
                   workspaceId={workspaceId}
                   canEdit={canEditDemo}
-                  hideSalesRep={isIndividualPlan}
                   onBookingUpdate={() => void fetchBooking()}
                 />
               )}

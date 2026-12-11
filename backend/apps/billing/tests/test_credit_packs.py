@@ -40,7 +40,7 @@ class CreditPackCatalogTests(TestCase):
         self.assertEqual(by_key['addon_credits_10000_usd']['unit_amount'], 29900)
 
     def test_plan_keys_are_not_packs(self):
-        self.assertFalse(is_credit_pack_lookup_key('individual_solo_usd_monthly'))
+        self.assertFalse(is_credit_pack_lookup_key('team_business_usd_monthly'))
         self.assertFalse(is_credit_pack_lookup_key('addon_user_business_usd_monthly'))
 
 

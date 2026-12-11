@@ -160,8 +160,7 @@ def check_quota(
 
     limit None = unlimited. delta is how many units you intend to add.
     always_enforce denies regardless of PLAN_ENFORCEMENT_MODE (for limits that
-    define the product itself, such as single-seat individual plans and
-    Free/Lite digital business card caps).
+    define the product itself).
     """
     ent = get_workspace_entitlements(workspace)
     limit = ent.limit(limit_key)
@@ -213,21 +212,16 @@ def assert_quota(
 
 def check_seats(workspace, *, delta: int = 1, used: int | None = None) -> GateResult:
     """
-    Seat gate for invites and member adds.
-
-    Individual plans are single-seat products, so their seat cap holds in every
-    enforcement mode; team seats keep following PLAN_ENFORCEMENT_MODE.
+    Seat gate for invites and member adds. Follows PLAN_ENFORCEMENT_MODE.
     """
     from apps.billing.entitlements.usage import count_seats
 
-    ent = get_workspace_entitlements(workspace)
     seats_used = count_seats(workspace) if used is None else int(used)
     return check_quota(
         workspace,
         'seats',
         used=seats_used,
         delta=delta,
-        always_enforce=(ent.segment or '').lower() == 'individual',
     )
 
 

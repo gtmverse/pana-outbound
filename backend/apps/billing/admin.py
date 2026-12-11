@@ -2,7 +2,6 @@ from django.contrib import admin
 
 from apps.billing.models import (
     CreditLedgerEntry,
-    RevenueCatWebhookEvent,
     StripeWebhookEvent,
     WorkspaceCreditBalance,
     WorkspacePlanOverride,
@@ -30,14 +29,6 @@ class WorkspacePlanOverrideAdmin(admin.ModelAdmin):
     search_fields = ('workspace__name', 'effective_plan_tier', 'notes')
     raw_id_fields = ('workspace', 'updated_by')
     readonly_fields = ('created_at', 'updated_at')
-
-
-@admin.register(RevenueCatWebhookEvent)
-class RevenueCatWebhookEventAdmin(admin.ModelAdmin):
-    list_display = ('id', 'event_type', 'received_at')
-    list_filter = ('event_type',)
-    search_fields = ('id', 'event_type')
-    readonly_fields = ('id', 'event_type', 'received_at')
 
 
 @admin.register(WorkspaceCreditBalance)

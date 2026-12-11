@@ -6,7 +6,6 @@ interface NotificationPayload {
   target_type?: string;
   target_url?: string;
   target_id?: string;
-  event_id?: string;
   resource_id?: string;
   object_id?: string;
   data?: Record<string, any>;
@@ -29,31 +28,12 @@ function normalizeWorkspaceUrl(
     return workspacePath(workspaceId, "/settings/team");
   }
 
-  if (url === "/events") {
-    return workspacePath(workspaceId, "/events");
-  }
-
   // Already normalized
   if (url.startsWith(`/w/${workspaceId}`)) {
     return url;
   }
 
-  // Add workspaceId to event routes
-  if (url.startsWith("/events")) {
-    return `/w/${workspaceId}${url.slice("/events".length)}`;
-  }
-
   return workspacePath(workspaceId, url);
-}
-
-function extractEventIdFromTargetUrl(url?: string) {
-  if (!url) return null;
-
-  const match = url.match(
-    /^\/events\/(?:[0-9a-fA-F-]{36}\/)?([0-9a-fA-F-]{36})(?:$|\/|\?|#)/
-  );
-
-  return match ? match[1] : null;
 }
 
 /** Lead notifications about a follow-up open the lead with its follow-up in view. */
@@ -65,40 +45,8 @@ export function getNotificationTargetPath(
 ): string {
   const category = notification?.category;
 
-  // EVENT
-  if (category === "event") {
-    const eventId =
-      notification.target_id ||
-      notification.event_id ||
-      notification.data?.event_id ||
-      notification.payload?.event_id ||
-      extractEventIdFromTargetUrl(notification.target_url);
-
-    if (eventId) {
-      return workspacePath(workspaceId, `/${eventId}`);
-    }
-  }
-
   // TASK
   if (category === "task") {
-    const taskId =
-      notification.target_id ||
-      notification.resource_id ||
-      notification.object_id;
-
-    const eventId =
-      notification.event_id ||
-      notification.data?.event_id ||
-      notification.payload?.event_id ||
-      extractEventIdFromTargetUrl(notification.target_url);
-
-    if (eventId) {
-      return workspacePath(
-        workspaceId,
-        `/${eventId}?tab=tasks${taskId ? `&taskId=${taskId}` : ""}`
-      );
-    }
-
     return workspacePath(workspaceId, "/home");
   }
 
@@ -114,18 +62,6 @@ export function getNotificationTargetPath(
         ? "?focus=follow-up"
         : "";
       return workspacePath(workspaceId, `/leads/${leadId}${query}`);
-    }
-  }
-
-  // EXPENSE
-  if (category === "expense") {
-    const expenseId =
-      notification.target_id ||
-      notification.resource_id ||
-      notification.object_id;
-
-    if (expenseId) {
-      return workspacePath(workspaceId, `/expenses/${expenseId}`);
     }
   }
 
@@ -155,14 +91,8 @@ export function getNotificationTargetPath(
 
   if (targetType && targetId) {
     switch (targetType) {
-      case "event":
-        return workspacePath(workspaceId, `/${targetId}`);
-
       case "lead":
         return workspacePath(workspaceId, `/leads/${targetId}`);
-
-      case "expense":
-        return workspacePath(workspaceId, `/expenses/${targetId}`);
 
       case "demo_booking":
         return workspacePath(workspaceId, `/demo-bookings`);

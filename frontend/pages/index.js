@@ -6,7 +6,6 @@ import apiClient from "@/lib/apiClient";
 import { ensureLastWorkspaceValid, setLastWorkspaceId } from "@/lib/lastWorkspace";
 import { getWorkspaceScheduledDeletionRedirect } from "@/lib/workspaceScheduledDeletion";
 import MarketingHomePage from "@/components/marketing/MarketingHomePage";
-import { getPlanSegmentFromMe, homeSuffixForPlanSegment } from "@/lib/authConfig";
 import { workspacePath } from "@/lib/workspacePath";
 
 export default function Home({ guest }) {
@@ -33,8 +32,7 @@ export default function Home({ guest }) {
 
     if (id) {
       setLastWorkspaceId(id);
-      const home = homeSuffixForPlanSegment(getPlanSegmentFromMe(userData));
-      router.replace(workspacePath(id, home));
+      router.replace(workspacePath(id, "/home"));
       return;
     }
 

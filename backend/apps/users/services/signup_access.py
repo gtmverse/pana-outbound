@@ -27,13 +27,9 @@ def is_public_signup_allowed(
     - Open public signup flag
     - Sales / team links (sales_allow, plan=team)
     - Valid access key
-    - Individual self-serve (default /signup → plan_segment individual)
+    - Self-serve signup from the default /signup page
     """
-    from apps.users.services.plan_segment import (
-        PLAN_SEGMENT_INDIVIDUAL,
-        normalize_plan_segment,
-        resolve_plan_segment_from_signup,
-    )
+    from apps.users.services.plan_segment import normalize_plan_segment
 
     if public_signup_enabled():
         return True
@@ -44,12 +40,20 @@ def is_public_signup_allowed(
     if signup_access_key_valid(access_key):
         return True
 
-    segment = resolve_plan_segment_from_signup(
-        plan=plan,
-        plan_segment=plan_segment,
-        sales_allow=sales_allow,
-    )
-    return segment == PLAN_SEGMENT_INDIVIDUAL
+    # Default /signup (no plan, no key) is self-serve and stays open.
+    return True
+
+
+def email_already_exists(user) -> dict:
+    """409 payload when a completed account already uses this email."""
+    message = "A user with this email already exists."
+    return {
+        "code": "EMAIL_ALREADY_EXISTS",
+        "error": message,
+        "detail": message,
+        "name": (getattr(user, "name", None) or "").strip(),
+        "workspace_name": None,
+    }
 
 
 SIGNUP_DISABLED_MESSAGE = (

@@ -367,19 +367,7 @@ class ReminderDeliveryTests(TestCase):
         details = {d['label']: d['value'] for d in self.email.call_args.kwargs['props']['details']}
         self.assertEqual(details['Follow-up date'], 'Dec 10, 2026 at 3:00 PM IST')
 
-    def test_olai_reminders_need_the_team_plan(self):
-        Workspace.objects.filter(pk=self.workspace.pk).update(
-            plan_tier='olai_pro', metadata={'plan_segment': 'individual'},
-        )
-        self._lead()
-        process_due_lead_follow_up_reminders(now=self.DAY_BEFORE)
-        self.assertEqual(self._reminders(), [])
-
-        Workspace.objects.filter(pk=self.workspace.pk).update(plan_tier='olai_team')
-        process_due_lead_follow_up_reminders(now=self.DAY_BEFORE + timedelta(minutes=5))
-        self.assertEqual(len(self._reminders()), 1)
-
-    def test_events_reminders_on_free_plan(self):
+    def test_reminders_on_free_plan(self):
         Workspace.objects.filter(pk=self.workspace.pk).update(plan_tier='free')
         self._lead()
         process_due_lead_follow_up_reminders(now=self.DAY_BEFORE)

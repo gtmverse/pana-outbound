@@ -19,24 +19,24 @@ describe("nextAuthUrl", () => {
   });
 
   it("strips trailing slashes from NEXTAUTH_URL", () => {
-    process.env.NEXTAUTH_URL = "https://events.pana.space/";
-    expect(resolveNextAuthUrl()).toBe("https://events.pana.space");
+    process.env.NEXTAUTH_URL = "https://app.pana.space/";
+    expect(resolveNextAuthUrl()).toBe("https://app.pana.space");
   });
 
   it("falls back to NEXT_PUBLIC_APP_DOMAIN", () => {
-    process.env.NEXT_PUBLIC_APP_DOMAIN = "https://events.pana.space/";
-    expect(resolveNextAuthUrl()).toBe("https://events.pana.space");
+    process.env.NEXT_PUBLIC_APP_DOMAIN = "https://app.pana.space/";
+    expect(resolveNextAuthUrl()).toBe("https://app.pana.space");
   });
 
   it("builds Google OAuth callback path", () => {
-    expect(googleOAuthCallbackUrl("https://events.pana.space")).toBe(
-      "https://events.pana.space/api/auth/callback/google",
+    expect(googleOAuthCallbackUrl("https://app.pana.space")).toBe(
+      "https://app.pana.space/api/auth/callback/google",
     );
   });
 
   it("normalizes bare hostnames to https origin", () => {
-    expect(normalizeAppOrigin("events.pana.space")).toBe(
-      "https://events.pana.space",
+    expect(normalizeAppOrigin("app.pana.space")).toBe(
+      "https://app.pana.space",
     );
   });
 });

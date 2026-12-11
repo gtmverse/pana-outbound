@@ -8,7 +8,7 @@ from django.test import SimpleTestCase
 
 from apps.integrations.services import salesforce_service as sf
 
-REDIRECT = 'https://olai.example/auth/oauth/callback?provider=salesforce'
+REDIRECT = 'https://app.example/auth/oauth/callback?provider=salesforce'
 
 
 class SalesforcePkceTests(SimpleTestCase):

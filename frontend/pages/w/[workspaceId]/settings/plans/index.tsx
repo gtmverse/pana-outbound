@@ -13,7 +13,7 @@ import {
   SettingsEntityPageHeader,
 } from "@/components/settings/settings-entity-ui";
 import {
-  plansForSegment,
+  TEAM_PLANS,
   CREDIT_PACKS,
   TEAM_FEATURE_COMPARISON,
   formatPlanPrice,
@@ -51,7 +51,7 @@ function daysUntil(iso) {
 }
 
 function formatPlanLimits(plan: PricingPlan) {
-  return [plan.events, plan.seats, plan.contacts, plan.aiCredits]
+  return [plan.seats, plan.contacts, plan.aiCredits]
     .filter(Boolean)
     .join(" · ");
 }
@@ -452,7 +452,7 @@ export default function PlansPage() {
   }, [membersData]);
 
   const currentPlanId = planIdFromBilling(billing);
-  const teamPlans = plansForSegment("team");
+  const teamPlans = TEAM_PLANS;
   const isFreePlan =
     currentPlanId === "free" ||
     (billing?.entitlements?.plan_tier || billing?.plan_tier || "")
@@ -461,14 +461,12 @@ export default function PlansPage() {
   const currentPlan = isFreePlan
     ? {
         id: "free",
-        segment: "team" as const,
         name: "Free",
         description: "No paid subscription on this workspace.",
         monthlyPriceUsd: 0,
         monthlyPriceInr: null,
         priceLabel: "No paid subscription",
         cta: "Choose a plan",
-        events: "Limited",
         seats: "1 user",
         contacts: "10 contacts",
         aiCredits: "0 AI credits/mo",

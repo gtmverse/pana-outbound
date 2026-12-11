@@ -25,7 +25,6 @@ import {
 import apiClient from "@/lib/apiClient";
 import { integrationsClient, useProviderConnected } from "@/lib/integrations";
 import { getMeUserId } from "@/lib/meProfile";
-import { getPlanSegmentFromMe } from "@/lib/authConfig";
 import { workspacePath } from "@/lib/workspacePath";
 import { ButtonLoader } from "@/components/ui/loader";
 import { toast } from "react-hot-toast";
@@ -497,7 +496,6 @@ export default function ScheduleDemoModal({
     () => apiClient.getMe(),
   );
   const currentUserId = getMeUserId(userData);
-  const isIndividualPlan = getPlanSegmentFromMe(userData) === "individual";
 
   const { connected: calendlyConnected } = useProviderConnected(
     workspaceId,
@@ -978,31 +976,19 @@ export default function ScheduleDemoModal({
         date,
         startTime,
         endTime,
-        mode: (() => {
-          const mode = normalizeDemoMode(editingBooking.mode);
-          if (
-            isIndividualPlan &&
-            mode !== "google_meet" &&
-            mode !== "in_person"
-          ) {
-            return "google_meet";
-          }
-          return mode;
-        })(),
+        mode: normalizeDemoMode(editingBooking.mode),
         notes: editingBooking.notes || "",
         meeting_link: editingBooking.meeting_link || "",
         status: editingBooking.status || "scheduled",
       });
     } else {
-      const defaultMode = isIndividualPlan
-        ? "google_meet"
-        : calendlyConnected
-          ? "calendly"
-          : gcalConnected
-            ? "google_meet"
-            : hubspotConnected
-              ? "hubspot"
-              : DEFAULT_FORM.mode;
+      const defaultMode = calendlyConnected
+        ? "calendly"
+        : gcalConnected
+          ? "google_meet"
+          : hubspotConnected
+            ? "hubspot"
+            : DEFAULT_FORM.mode;
       setFormData({
         ...DEFAULT_FORM,
         mode: defaultMode,
@@ -1042,7 +1028,6 @@ export default function ScheduleDemoModal({
     calendlyConnected,
     gcalConnected,
     hubspotConnected,
-    isIndividualPlan,
     lead?.display_name,
     lead?.email,
     lead?.company,
@@ -1669,13 +1654,10 @@ export default function ScheduleDemoModal({
 
   const demoModeOptions = useMemo(
     () =>
-      DEMO_MEETING_MODES.filter((option) => {
-        if (isIndividualPlan) {
-          return option.value === "google_meet" || option.value === "in_person";
-        }
-        return option.value !== "hubspot" || hubspotConnected;
-      }),
-    [hubspotConnected, isIndividualPlan],
+      DEMO_MEETING_MODES.filter(
+        (option) => option.value !== "hubspot" || hubspotConnected,
+      ),
+    [hubspotConnected],
   );
 
   return (
@@ -2202,7 +2184,7 @@ export default function ScheduleDemoModal({
               </div>
             )}
 
-            {formData.mode === "google_meet" && !isEdit && !isIndividualPlan && (
+            {formData.mode === "google_meet" && !isEdit && (
               <div className="space-y-3">
                 <div className="flex items-center gap-2.5">
                   <Checkbox

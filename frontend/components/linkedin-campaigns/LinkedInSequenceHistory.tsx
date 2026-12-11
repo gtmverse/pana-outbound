@@ -291,7 +291,7 @@ export function LinkedInSequenceHistory({ workspaceId, sequenceId, showSummaryCa
                     )}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white font-bold text-sm shadow-2xs">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-orange-500 text-white font-bold text-sm shadow-2xs">
                         {getInitials(item.lead_name)}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -323,7 +323,7 @@ export function LinkedInSequenceHistory({ workspaceId, sequenceId, showSummaryCa
               {/* Active Contact Header Bar */}
               <div className="p-4 border-b border-border bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white font-bold text-sm shadow-2xs">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-orange-500 text-white font-bold text-sm shadow-2xs">
                     {getInitials(activeContact.lead_name)}
                   </div>
                   <div className="min-w-0">

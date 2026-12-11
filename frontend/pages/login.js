@@ -11,11 +11,9 @@ import { getWorkspaceScheduledDeletionRedirect } from "@/lib/workspaceScheduledD
 import {
   APPLICATION_LOGIN_FAILURE_MESSAGE,
   isApplicationLoginFailure,
-  parseCrossProductLoginError,
   resolveLoginErrorMessage,
   showGoogleAuth,
 } from "@/lib/authConfig";
-import { CrossProductNotice } from "@/components/auth/CrossProductNotice";
 import {
   AuthDivider,
   AuthError,
@@ -55,9 +53,6 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(queryError || "");
   const [loading, setLoading] = useState(false);
-  const [accountConflict, setAccountConflict] = useState(null);
-  const [accessRequestSent, setAccessRequestSent] = useState(false);
-  const [requestAccessLoading, setRequestAccessLoading] = useState(false);
 
   useEffect(() => {
     if (
@@ -78,43 +73,9 @@ export default function Login() {
     }
   }, [session, status]);
 
-  useEffect(() => {
-    const err = session?.backendAuthError;
-    if (!err || (err.code !== "ACCOUNT_ON_OLAI" && err.code !== "REQUEST_ACCESS")) {
-      return;
-    }
-    setAccountConflict({
-      code: err.code,
-      name: err.name || "",
-      workspaceName: err.workspace_name || "",
-    });
-    signOut({ redirect: false });
-  }, [session]);
-
-  const handleRequestAccess = async () => {
-    if (!email?.trim()) {
-      toast.error("Enter your email first.");
-      return;
-    }
-    setRequestAccessLoading(true);
-    try {
-      await apiClient.requestDomainAccess({
-        email: email.trim(),
-        name: accountConflict?.name || email.trim(),
-      });
-      setAccessRequestSent(true);
-      toast.success("Request sent. You'll hear back once your admin approves.");
-    } catch (e) {
-      toast.error(e.message || "Could not send request.");
-    } finally {
-      setRequestAccessLoading(false);
-    }
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    setAccountConflict(null);
     setLoading(true);
 
     try {
@@ -125,11 +86,6 @@ export default function Login() {
       });
 
       if (result?.error) {
-        const conflict = parseCrossProductLoginError(result.error);
-        if (conflict) {
-          setAccountConflict(conflict);
-          return;
-        }
         if (isApplicationLoginFailure(result.error)) {
           toast.error(APPLICATION_LOGIN_FAILURE_MESSAGE);
           return;
@@ -199,19 +155,6 @@ export default function Login() {
 
   return (
     <AuthShell side="signin">
-      {accountConflict ? (
-        <div className="mb-6">
-          <CrossProductNotice
-            code={accountConflict.code}
-            name={accountConflict.name}
-            workspaceName={accountConflict.workspaceName}
-            onUseDifferentEmail={() => router.push("/signup")}
-            onRequestAccess={handleRequestAccess}
-            requestAccessLoading={requestAccessLoading}
-            accessRequestSent={accessRequestSent}
-          />
-        </div>
-      ) : null}
       {deleted === "1" && (
         <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Your account has been scheduled for deletion. Check your email for a
@@ -290,8 +233,8 @@ export default function Login() {
 
       <AuthFooterLinks
         links={[
-          ["Terms and Conditions", "https://www.pana.space/events/terms-and-conditions"],
-          ["Privacy Policy", "https://www.pana.space/events/privacy-policy"],
+          ["Terms and Conditions", "https://www.pana.space/terms-and-conditions"],
+          ["Privacy Policy", "https://www.pana.space/privacy-policy"],
         ]}
       />
     </AuthShell>

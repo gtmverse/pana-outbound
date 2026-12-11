@@ -11,8 +11,7 @@ Channels per notification (see apps.notifications.handlers.lead):
 Each user's Settings → Notifications → Leads choices decide: "App" for
 in-app and push, "Email" for email. Unticked means not sent.
 
-Plans: every Pana Outbound plan gets them. In Pana Olai only Team (and
-Enterprise, which includes Team) does: the `lead_notifications` entitlement.
+Plans: every plan gets them.
 """
 
 from __future__ import annotations
@@ -33,7 +32,6 @@ from apps.leads.services.lead_follow_up_schedule import (
 
 logger = logging.getLogger(__name__)
 
-LEAD_NOTIFICATIONS_FEATURE = 'lead_notifications'
 LEAD_EMAIL_TEMPLATE = 'lead_notification'
 FOLLOW_UP_FOCUS = 'follow-up'
 
@@ -42,33 +40,8 @@ _CONTACT_METHOD_LABELS = dict(PREFERRED_CONTACT_METHOD_CHOICES)
 
 
 def lead_notifications_enabled(workspace) -> bool:
-    """
-    Plan check, on the backend, per workspace.
-
-    Pana Outbound workspaces: always (every plan). Pana Olai workspaces: only when
-    the plan includes `lead_notifications` (Team, Enterprise, or a workspace
-    plan override granting it). Unlike the general Olai gate, legacy individual
-    tiers are not let through. A billing lookup error fails open, so a billing
-    problem never silences notifications.
-    """
-    from apps.billing.entitlements.olai import is_olai_workspace
-    from apps.billing.entitlements.resolver import get_workspace_entitlements
-
-    if workspace is None:
-        return False
-    try:
-        if not is_olai_workspace(workspace):
-            return True
-        allowed = bool(get_workspace_entitlements(workspace).has_feature(LEAD_NOTIFICATIONS_FEATURE))
-    except Exception:
-        logger.exception('Lead notification plan check failed for workspace %s', workspace.pk)
-        return True
-    if not allowed:
-        logger.info(
-            'Lead notifications skipped: workspace %s plan does not include them',
-            workspace.pk,
-        )
-    return allowed
+    """Whether this workspace gets lead notifications: every workspace does."""
+    return workspace is not None
 
 
 # ── Names and links ────────────────────────────────────────────────────────
@@ -133,14 +106,6 @@ def next_actions_text(lead) -> str:
 
 
 def product_name(workspace) -> str:
-    """'Pana Olai' for Olai workspaces, otherwise 'Pana Outbound'."""
-    try:
-        from apps.billing.entitlements.olai import is_olai_workspace
-
-        if workspace is not None and is_olai_workspace(workspace):
-            return 'Pana Olai'
-    except Exception:
-        logger.exception('Product lookup failed for workspace %s', getattr(workspace, 'pk', None))
     return 'Pana Outbound'
 
 

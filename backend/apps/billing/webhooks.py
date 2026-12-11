@@ -274,7 +274,7 @@ def _process_event(event_type: str, data_object: Any) -> None:
                 stripe_subscription_id='',
                 subscription_status='canceled',
                 plan_tier='free',
-                plan_segment='individual',
+                plan_segment='team',
                 billing_source='',
                 subscription_auto_renew=False,
             )

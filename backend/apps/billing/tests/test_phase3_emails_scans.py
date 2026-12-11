@@ -24,8 +24,8 @@ class EmailsMonthUsageTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Emails Quota WS',
             owner=self.user,
-            plan_tier='individual_elite',
-            plan_segment='individual',
+            plan_tier='team_professional',
+            plan_segment='team',
             subscription_status='active',
         )
 
@@ -70,12 +70,11 @@ class UsageSnapshotTests(TestCase):
             name='Snapshot WS',
             owner=self.user,
             plan_tier='free',
-            plan_segment='individual',
+            plan_segment='team',
         )
 
     def test_usage_snapshot_includes_emails_month(self):
         snap = usage_snapshot(self.workspace)
         self.assertIn('emails_month', snap)
-        self.assertNotIn('badge_scans', snap)
         self.assertNotIn('digital_cards', snap)
         self.assertEqual(snap['emails_month']['used'], 0)

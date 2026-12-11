@@ -1,5 +1,5 @@
 /**
- * Signup access gates and plan-segment / onboarding flow helpers.
+ * Signup access gates and login error helpers.
  */
 function firstQueryValue(value) {
   if (value == null) return undefined;
@@ -32,8 +32,8 @@ export function isSignupPageAllowed(query) {
   // Public / env-gated open signup
   if (isPublicSignupEnabled()) return true;
 
-  // Individual self-serve entry is `/signup` (no plan / plan=individual)
-  if (!plan || plan === "individual") return true;
+  // Plain `/signup` is open self-serve.
+  if (!plan) return true;
 
   return false;
 }
@@ -52,24 +52,9 @@ export function isSalesOnboardingSignup(query) {
   return allow === "1" || allow === "true";
 }
 
-/**
- * individual | team — from signup URL rules. Events is the team product, so
- * signups default to team; individual self-serve (Olai) lives in olai-frontend.
- */
-export function resolvePlanSegmentFromQuery(query) {
-  if (isSalesOnboardingSignup(query)) return "team";
-  const plan = String(firstQueryValue(query?.plan) || "").trim().toLowerCase();
-  const planSegment = String(firstQueryValue(query?.plan_segment) || "")
-    .trim()
-    .toLowerCase();
-  if (plan === "individual" || planSegment === "individual") {
-    return "individual";
-  }
-  return "team";
-}
-
+/** Body fields sent with signup / eligibility checks. Every workspace is a team workspace. */
 export function signupRequestExtrasFromQuery(query) {
-  const extras = {};
+  const extras = { plan_segment: "team", plan: "team" };
   const accessKey = signupAccessKeyFromQuery(query);
   if (accessKey) {
     extras.access_key = accessKey;
@@ -77,119 +62,7 @@ export function signupRequestExtrasFromQuery(query) {
   if (isSalesOnboardingSignup(query)) {
     extras.sales_allow = true;
   }
-  const planSegment = resolvePlanSegmentFromQuery(query);
-  extras.plan_segment = planSegment;
-  extras.product = "events";
-  if (planSegment === "team") {
-    extras.plan = "team";
-  }
   return extras;
-}
-
-const PENDING_PLAN_SEGMENT_KEY = "pana_pending_plan_segment";
-
-export function rememberPendingPlanSegment(query) {
-  if (typeof window === "undefined") return;
-  try {
-    sessionStorage.setItem(
-      PENDING_PLAN_SEGMENT_KEY,
-      resolvePlanSegmentFromQuery(query),
-    );
-  } catch {
-    // ignore
-  }
-}
-
-export function consumePendingPlanSegment() {
-  if (typeof window === "undefined") return null;
-  try {
-    const value = sessionStorage.getItem(PENDING_PLAN_SEGMENT_KEY);
-    sessionStorage.removeItem(PENDING_PLAN_SEGMENT_KEY);
-    if (value === "team" || value === "individual") return value;
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-export function peekPendingPlanSegment() {
-  if (typeof window === "undefined") return null;
-  try {
-    const value = sessionStorage.getItem(PENDING_PLAN_SEGMENT_KEY);
-    if (value === "team" || value === "individual") return value;
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-/**
- * Read plan_segment from getMe().
- * Explicit signup metadata wins. Unset / legacy → team (ignore schema-default
- * workspace.plan_segment=individual when metadata was never set).
- */
-export function getPlanSegmentFromMe(me) {
-  const fromUser = me?.user?.metadata?.plan_segment;
-  if (fromUser === "team" || fromUser === "individual") return fromUser;
-  const fromWsMeta = me?.active_workspace?.metadata?.plan_segment;
-  if (fromWsMeta === "team" || fromWsMeta === "individual") return fromWsMeta;
-  return "team";
-}
-
-export function isTeamPlanSegment(segment) {
-  return segment === "team";
-}
-
-/** Paths (workspace-relative suffix) restricted to team plan. */
-export const TEAM_ONLY_PATH_PREFIXES = [];
-
-/** Paths (workspace-relative suffix) restricted to individual plan. */
-export const INDIVIDUAL_ONLY_PATH_PREFIXES = [];
-
-function pathMatchesPrefixes(suffix, prefixes) {
-  if (!suffix) return false;
-  const path = suffix.startsWith("/") ? suffix : `/${suffix}`;
-  const base = path.split("?")[0];
-  return prefixes.some(
-    (prefix) => base === prefix || base.startsWith(`${prefix}/`),
-  );
-}
-
-export function isTeamOnlyWorkspacePath(suffix) {
-  if (!suffix) return false;
-  return pathMatchesPrefixes(suffix, TEAM_ONLY_PATH_PREFIXES);
-}
-
-export function isIndividualOnlyWorkspacePath(suffix) {
-  return pathMatchesPrefixes(suffix, INDIVIDUAL_ONLY_PATH_PREFIXES);
-}
-
-export const INDIVIDUAL_HOME_SUFFIX = "/home";
-export const TEAM_HOME_SUFFIX = "/home";
-
-export function homeSuffixForPlanSegment(segment) {
-  return segment === "individual" ? INDIVIDUAL_HOME_SUFFIX : TEAM_HOME_SUFFIX;
-}
-
-export function parseCrossProductLoginError(error) {
-  if (!error || typeof error !== "string" || !error.startsWith("{")) return null;
-  try {
-    const data = JSON.parse(error);
-    if (
-      data?.code === "ACCOUNT_ON_EVENTS" ||
-      data?.code === "ACCOUNT_ON_OLAI" ||
-      data?.code === "REQUEST_ACCESS"
-    ) {
-      return {
-        code: data.code,
-        name: data.name || "",
-        workspaceName: data.workspace_name || "",
-      };
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 export const APPLICATION_LOGIN_FAILURE_MESSAGE =

@@ -16,18 +16,6 @@ class StripeWebhookEvent(models.Model):
         ordering = ['-received_at']
 
 
-class RevenueCatWebhookEvent(models.Model):
-    """Stores RevenueCat event ids so webhooks are processed at most once."""
-
-    id = models.CharField(primary_key=True, max_length=255)
-    event_type = models.CharField(max_length=128, db_index=True)
-    received_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        db_table = 'billing_revenuecat_webhook_events'
-        ordering = ['-received_at']
-
-
 class WorkspaceCreditBalance(models.Model):
     """
     Cached workspace credit totals. Source of truth is CreditLedgerEntry.
@@ -160,45 +148,3 @@ class WorkspacePlanOverride(models.Model):
 
     def __str__(self):
         return f'override workspace={self.workspace_id} enabled={self.enabled}'
-
-
-class PlanUsageEvent(models.Model):
-    """
-    One counted use of a metered plan quota (e.g. a business card scan).
-
-    Unique per (workspace, key, reference) so retries never count twice.
-    Quotas count rows created in the current UTC calendar month.
-    """
-
-    KEY_CARD_SCAN = 'card_scan'
-    # Olai Free trial badge scans (lifetime quota, not monthly).
-    KEY_BADGE_SCAN = 'badge_scan'
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    workspace = models.ForeignKey(
-        'workspaces.Workspace',
-        on_delete=models.CASCADE,
-        related_name='plan_usage_events',
-    )
-    key = models.CharField(max_length=64)
-    reference = models.CharField(max_length=128)
-    metadata = models.JSONField(default=dict, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
-
-    class Meta:
-        db_table = 'billing_plan_usage_events'
-        constraints = [
-            models.UniqueConstraint(
-                fields=['workspace', 'key', 'reference'],
-                name='billing_plan_usage_event_unique_ref',
-            ),
-        ]
-        indexes = [
-            models.Index(
-                fields=['workspace', 'key', 'created_at'],
-                name='billing_usage_ws_key_created',
-            ),
-        ]
-
-    def __str__(self):
-        return f'{self.key} workspace={self.workspace_id} ref={self.reference}'

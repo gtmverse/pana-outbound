@@ -23,7 +23,6 @@ from apps.email_campaigns.services.mailbox_send import send_via_mailbox
 from apps.email_campaigns.services.template_render import render_email_content
 from apps.email_campaigns.services.unsubscribe import (
     append_tracking_pixel,
-    append_signature,
     append_unsubscribe_footer,
     build_tracking_pixel_url,
     build_unsubscribe_url,
@@ -490,7 +489,6 @@ def send_sequence_step_email(enrollment: SequenceEnrollment) -> dict:
         email_template=step.email_template,
         mailbox=connection,
     )
-    body_html = append_signature(body_html, getattr(step, 'signature_html', ''))
     unsubscribe_url = build_unsubscribe_url(
         sequence.workspace_id,
         email,

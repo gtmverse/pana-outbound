@@ -154,10 +154,6 @@ def duplicate_sequence(sequence: EmailSequence, *, user=None) -> EmailSequence:
                 subject=step.subject,
                 body_html=step.body_html,
                 email_template=step.email_template,
-                signature_id=step.signature_id,
-                signature_name=step.signature_name,
-                signature_html=step.signature_html,
-                signature_size=step.signature_size,
                 is_enabled=step.is_enabled,
             )
             for step in steps

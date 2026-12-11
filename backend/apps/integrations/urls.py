@@ -102,7 +102,6 @@ path(
     path('calendar/create-demo-event/', calendar.create_demo_event, name='calendar_create_demo_event'),
     path('calendly/connect/', calendly.calendly_connect, name='calendly_connect'),
     path('calendly/callback/', calendly.calendly_callback, name='calendly_callback'),
-    path('calendly/olai/callback/', calendly.calendly_callback, name='calendly_olai_callback'),
     path('calendly/status/', calendly.calendly_status, name='calendly_status'),
     path('calendly/disconnect/', calendly.calendly_disconnect, name='calendly_disconnect'),
     path('calendly/sync/', calendly.calendly_sync, name='calendly_sync'),

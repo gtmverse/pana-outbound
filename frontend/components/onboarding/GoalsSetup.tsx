@@ -130,7 +130,7 @@ export default function GoalsSetup({
           className="flex flex-col gap-8 items-start justify-end overflow-hidden pl-8 pt-8 rounded-2xl min-h-[600px]"
           style={{
             background:
-              "linear-gradient(180deg, #F7EAD3 -88.58%, rgba(247, 234, 211, 0.00) 100%)",
+              "#FBF4E9",
           }}
         >
           <div className="flex gap-1 items-center px-2 py-1 rounded-lg">

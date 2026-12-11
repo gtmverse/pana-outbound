@@ -30,8 +30,6 @@ const CATEGORIES = [
   { key: "task", label: "Tasks" },
   { key: "lead", label: "Leads" },
   { key: "demo_booking", label: "Demos" },
-  { key: "event", label: "Events" },
-  { key: "expense", label: "Expenses" },
   { key: "admin", label: "Admin" },
 ];
 

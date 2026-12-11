@@ -97,7 +97,7 @@ function MessageCard({
           {initials(m.from)}
         </span>
       ) : m.kind === "manual" ? (
-        <span className="z-10 mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white ring-4 ring-[#fbfbfc] dark:ring-background">
+        <span className="z-10 mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white ring-4 ring-[#fbfbfc] dark:ring-background">
           {(m.author || "You").slice(0, 1).toUpperCase()}
         </span>
       ) : (

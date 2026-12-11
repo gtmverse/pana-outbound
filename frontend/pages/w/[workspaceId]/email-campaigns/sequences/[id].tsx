@@ -296,10 +296,6 @@ function SequenceBuilderContent() {
         subject: draft.subject || "",
         body_html: draft.body_html || "",
         email_template: draft.email_template || null,
-        signature_id: draft.signature_id || "",
-        signature_name: draft.signature_name || "",
-        signature_html: draft.signature_html || "",
-        signature_size: draft.signature_size || "",
         is_enabled: draft.is_enabled !== false,
       };
       const updated = await apiClient.updateSequenceStep(

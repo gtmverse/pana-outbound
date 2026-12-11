@@ -14,8 +14,8 @@ export type AgentDef = {
   name: string;
   role: string;
   icon: LucideIcon;
-  /** Avatar gradient. */
-  gradient: string;
+  /** Solid avatar colour. */
+  fill: string;
   /** Soft tint for chips and rings. */
   tint: string;
   text: string;
@@ -27,7 +27,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     name: "Atlas",
     role: "Strategist",
     icon: Compass,
-    gradient: "from-violet-500 to-indigo-500",
+    fill: "bg-violet-600",
     tint: "bg-violet-50 dark:bg-violet-950/30",
     text: "text-violet-700 dark:text-violet-300",
   },
@@ -36,7 +36,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     name: "Scout",
     role: "Researcher",
     icon: Radar,
-    gradient: "from-sky-500 to-cyan-400",
+    fill: "bg-sky-600",
     tint: "bg-sky-50 dark:bg-sky-950/30",
     text: "text-sky-700 dark:text-sky-300",
   },
@@ -45,7 +45,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     name: "Quill",
     role: "Copywriter",
     icon: PenLine,
-    gradient: "from-amber-400 to-yellow-500",
+    fill: "bg-amber-500",
     tint: "bg-amber-50 dark:bg-amber-950/30",
     text: "text-amber-700 dark:text-amber-300",
   },
@@ -54,7 +54,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     name: "Relay",
     role: "Outreach",
     icon: Send,
-    gradient: "from-emerald-500 to-teal-400",
+    fill: "bg-emerald-600",
     tint: "bg-emerald-50 dark:bg-emerald-950/30",
     text: "text-emerald-700 dark:text-emerald-300",
   },
@@ -63,7 +63,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     name: "Echo",
     role: "Replies",
     icon: MessageSquareReply,
-    gradient: "from-pink-500 to-rose-500",
+    fill: "bg-pink-600",
     tint: "bg-pink-50 dark:bg-pink-950/30",
     text: "text-pink-700 dark:text-pink-300",
   },
@@ -88,12 +88,12 @@ export function AgentAvatar({
   return (
     <span className={cn("relative inline-flex shrink-0", className)} title={`${a.name} · ${a.role}`}>
       {working ? (
-        <span className={cn("absolute -inset-0.5 animate-pulse rounded-full bg-gradient-to-br opacity-40 blur-[3px]", a.gradient)} />
+        <span className={cn("absolute -inset-0.5 animate-pulse rounded-full opacity-30", a.fill)} />
       ) : null}
       <span
         className={cn(
-          "relative flex items-center justify-center rounded-full bg-gradient-to-br text-white shadow-sm ring-2 ring-white dark:ring-card",
-          a.gradient,
+          "relative flex items-center justify-center rounded-full text-white shadow-sm ring-2 ring-white dark:ring-card",
+          a.fill,
           dims,
         )}
       >

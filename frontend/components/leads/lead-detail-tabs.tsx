@@ -32,7 +32,6 @@ interface LeadDetailTabsProps {
   onChange: (tab: LeadDetailTabId) => void;
   leadId: string;
   workspaceId: string;
-  individualPlan?: boolean;
 }
 
 function countItems(data: unknown): number {
@@ -49,7 +48,6 @@ export default function LeadDetailTabs({
   onChange,
   leadId,
   workspaceId,
-  individualPlan = false,
 }: LeadDetailTabsProps) {
   const { data: tasksData } = useSWR(
     workspaceId && leadId ? `lead-tab-tasks-${workspaceId}-${leadId}` : null,
@@ -87,7 +85,7 @@ export default function LeadDetailTabs({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="tablist">
-      {TABS.filter((tab) => !(individualPlan && tab.id === "tasks")).map((tab) => {
+      {TABS.map((tab) => {
         const Icon = tab.icon;
         const isActive = activeTab === tab.id;
         const count = tab.showCount ? counts[tab.id] ?? 0 : null;

@@ -38,14 +38,14 @@ REDIS_URL = _redis_url
 # Outbound campaign mail (Celery workers send sequences) needs absolute API + app URLs.
 if not (API_BASE_URL or '').strip():
     raise ImproperlyConfigured(
-        'API_BASE_URL must be set in production (e.g. https://eventsapi.pana.space). '
+        'API_BASE_URL must be set in production (e.g. https://api.example.com). '
         'Email unsubscribe and tracking links are broken without it.'
     )
 _frontend_origin = (FRONTEND_URL or APP_DOMAIN or '').strip().rstrip('/')
 if not _frontend_origin or 'localhost' in _frontend_origin:
     raise ImproperlyConfigured(
         'APP_DOMAIN or FRONTEND_URL must be set to the public frontend origin in production '
-        '(e.g. https://events.pana.space). Merge tags like {lead_url} use this value.'
+        '(e.g. https://app.example.com). Merge tags like {lead_url} use this value.'
     )
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
@@ -73,9 +73,6 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True   
 CSRF_TRUSTED_ORIGINS = [
-    'https://events.pana.space',
-    'https://olai.pana.space',
-    'https://eventsapi.pana.space',
     'https://mathiverse.gridapps.in',
     'https://api.mathiverse.gridapps.in',
 ] + [
@@ -152,8 +149,6 @@ CORS_ALLOWED_ORIGINS = [
     for origin in env.list(
         "CORS_ALLOWED_ORIGINS",
         default=[
-            "https://events.pana.space",
-            "https://olai.pana.space",
             "https://pana.space",
             "https://www.pana.space",
         ],
@@ -163,8 +158,6 @@ CORS_ALLOWED_ORIGINS = [
 for _marketing_origin in (
     "https://pana.space",
     "https://www.pana.space",
-    "https://eventshare.pana.space",
-    "https://olaishare.pana.space",
 ):
     if _marketing_origin not in CORS_ALLOWED_ORIGINS:
         CORS_ALLOWED_ORIGINS.append(_marketing_origin)

@@ -4,71 +4,6 @@ from rest_framework.response import Response
 from rest_framework import status
 from apps.onboarding.services import OnboardingService
 from apps.onboarding.serializers import OnboardingSummarySerializer
-from apps.billing.services.subscription_access import individual_requires_subscription
-from apps.users.services.plan_segment import (
-    PLAN_SEGMENT_TEAM,
-    get_plan_segment_from_metadata,
-)
-from apps.workspaces.models import WorkspaceMembership
-
-
-def _active_workspace_for_user(user):
-    membership = (
-        WorkspaceMembership.objects.filter(user=user, is_active=True)
-        .select_related('workspace')
-        .order_by('-created_at')
-        .first()
-    )
-    return membership.workspace if membership else None
-
-
-def _individual_blocked_from_complete(user) -> str | None:
-    """Return error message if individual must subscribe before completing."""
-    if bool((user.metadata or {}).get('workspace_onboarding_exempt')):
-        return None
-    segment = get_plan_segment_from_metadata(user.metadata)
-    if segment == PLAN_SEGMENT_TEAM:
-        return None
-    # Free plan: individuals finish onboarding without paying.
-    from django.conf import settings
-
-    if getattr(settings, 'OLAI_FREE_PLAN_ENABLED', False):
-        return None
-    workspace = _active_workspace_for_user(user)
-    if workspace is not None:
-        if individual_requires_subscription(workspace):
-            return (
-                'Individual plans require an active subscription '
-                'before finishing onboarding.'
-            )
-        return None
-    # Individual (or unset) with no workspace — still require pay before complete.
-    return (
-        'Individual plans require an active subscription '
-        'before finishing onboarding.'
-    )
-
-
-def _record_onboarding_started(user) -> None:
-    from apps.olai_lifecycle.models import ProductSignal
-    from apps.olai_lifecycle.services.eligibility import is_olai_segment, onboarding_completed
-    from apps.olai_lifecycle.services.signals import record_signal
-
-    if is_olai_segment(user) and not onboarding_completed(user):
-        record_signal(user, ProductSignal.ONBOARDING_STARTED, source='web')
-
-
-def _olai_resume_step(user) -> str:
-    """Where an Olai user left off ('onboarding' | 'payment'), so the generic
-    reminder-email link resumes at the right stage on any device."""
-    from apps.olai_lifecycle.services.eligibility import is_olai_segment, resume_step_for
-
-    if not is_olai_segment(user):
-        return ''
-    try:
-        return resume_step_for(user)
-    except Exception:
-        return ''
 
 
 @api_view(['GET', 'POST', 'PUT'])
@@ -84,7 +19,6 @@ def get_onboarding_data(request):
         user = request.user
 
         workspace_id = None
-        _record_onboarding_started(user)
 
         if request.method in ('POST', 'PUT'):
             # Save all onboarding data in one call
@@ -150,12 +84,6 @@ def get_onboarding_data(request):
                     OnboardingService.send_team_invitations(user, invitations)
 
             if data.get('complete', False):
-                block_msg = _individual_blocked_from_complete(user)
-                if block_msg:
-                    return Response(
-                        {'error': block_msg},
-                        status=status.HTTP_402_PAYMENT_REQUIRED,
-                    )
                 result = OnboardingService.complete_onboarding(user)
                 workspace_id = result.get('workspace_id')
 
@@ -168,18 +96,11 @@ def get_onboarding_data(request):
             )
 
         serializer = OnboardingSummarySerializer(summary_data)
-        workspace = _active_workspace_for_user(user)
         return Response(
             {
                 'success': True,
                 'workspace_id': workspace_id,
                 'data': serializer.data,
-                'individual_requires_subscription': (
-                    individual_requires_subscription(workspace)
-                    if workspace
-                    else False
-                ),
-                'olai_resume_step': _olai_resume_step(user),
             },
             status=status.HTTP_200_OK,
         )
@@ -199,12 +120,6 @@ def complete_onboarding(request):
     """
     try:
         user = request.user
-        block_msg = _individual_blocked_from_complete(user)
-        if block_msg:
-            return Response(
-                {'error': block_msg},
-                status=status.HTTP_402_PAYMENT_REQUIRED,
-            )
 
         result = OnboardingService.complete_onboarding(user)
 

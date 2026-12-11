@@ -1,4 +1,3 @@
-import json
 import logging
 
 from django.conf import settings
@@ -10,11 +9,9 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.billing.revenuecat_webhooks import handle_revenuecat_event
 from apps.billing.services import stripe_service
 from apps.billing.services.credits.queries import get_workspace_credit_balance
 from apps.billing.entitlements import entitlements_payload, usage_snapshot
-from apps.billing.services.revenuecat_service import is_revenuecat_configured
 from apps.billing.webhooks import handle_stripe_event
 from apps.workspaces.models import Workspace, WorkspaceMembership
 from common.frontend_origin import (
@@ -63,7 +60,7 @@ def _workspace_or_404(workspace_id):
 
 def _resolve_checkout_return_path(workspace_id, return_path: str | None) -> str:
     """Allowlisted relative path for Checkout success/cancel redirects."""
-    default = f'/events/{workspace_id}/settings/billing'
+    default = f'/w/{workspace_id}/settings/billing'
     raw = (return_path or '').strip()
     if not raw:
         return default
@@ -78,21 +75,17 @@ def _resolve_checkout_return_path(workspace_id, return_path: str | None) -> str:
         return default
     if raw == '/onboarding' or raw.startswith('/onboarding?'):
         return '/onboarding'
-    # /w/ is the Outbound app's route prefix; /events/ is still used by Olai.
-    for root in ('w', 'events'):
-        for page in ('billing', 'plans'):
-            prefix = f'/{root}/{workspace_id}/settings/{page}'
-            if raw == prefix or raw.startswith(prefix + '?'):
-                return prefix
+    for page in ('billing', 'plans'):
+        prefix = f'/w/{workspace_id}/settings/{page}'
+        if raw == prefix or raw.startswith(prefix + '?'):
+            return prefix
     return default
 
 
 def _checkout_origin(request, workspace) -> str:
     """
-    Return to the site that started checkout.
-
-    Olai payments stay on olai.pana.space; Events payments stay on
-    events.pana.space. Unknown origins fall back to the workspace product.
+    Return to the site that started checkout when it is a known frontend,
+    else the app origin.
     """
     supplied = (request.data.get('return_origin') or '').strip().rstrip('/')
     if is_allowlisted_return_origin(supplied):
@@ -106,7 +99,6 @@ def _checkout_origin(request, workspace) -> str:
 def _billing_summary_dict(workspace, *, can_manage_billing: bool):
     from apps.billing.services.subscription_access import (
         has_active_subscription,
-        individual_requires_subscription,
         workspace_plan_segment,
     )
 
@@ -118,7 +110,6 @@ def _billing_summary_dict(workspace, *, can_manage_billing: bool):
     billing_source = (workspace.billing_source or '').strip()
     return {
         'stripe_configured': configured,
-        'revenuecat_configured': is_revenuecat_configured(),
         'plans': plans,
         'default_lookup_key': stripe_service.default_lookup_key(),
         'default_price_id': stripe_service.default_lookup_key(),
@@ -128,7 +119,6 @@ def _billing_summary_dict(workspace, *, can_manage_billing: bool):
         'billing_price_id': workspace.billing_price_id or '',
         'billing_currency': workspace.billing_currency or '',
         'plan_tier': getattr(workspace, 'plan_tier', '') or 'free',
-        'plan_segment': getattr(workspace, 'plan_segment', '') or 'individual',
         'subscription_status': status_val,
         'subscription_auto_renew': bool(workspace.subscription_auto_renew),
         # True when Stripe cancel_at_period_end is set (portal scheduled cancel).
@@ -138,9 +128,6 @@ def _billing_summary_dict(workspace, *, can_manage_billing: bool):
         'subscription_current_period_end': workspace.subscription_current_period_end,
         'has_active_subscription': bool(has_active),
         'plan_segment': workspace_plan_segment(workspace),
-        'individual_requires_subscription': individual_requires_subscription(
-            workspace
-        ),
         'can_manage_billing': can_manage_billing,
         'pending_plan_change': stripe_service.get_pending_plan_change(workspace),
         'credits': get_workspace_credit_balance(workspace.id),
@@ -200,24 +187,7 @@ def workspace_billing_checkout_view(request, workspace_id):
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    from apps.billing.services.revenuecat_service import inferred_billing_source
-
     st = (workspace.subscription_status or '').strip()
-    billing_source = inferred_billing_source(workspace)
-    if (
-        billing_source == Workspace.BILLING_SOURCE_REVENUECAT
-        and st in stripe_service.ACTIVE_SUBSCRIPTION_STATUSES
-    ):
-        return Response(
-            {
-                'error': (
-                    'This workspace is billed via the mobile app (App Store / Play Store). '
-                    'Cancel that subscription and wait for it to expire before upgrading on the web.'
-                ),
-                'billing_source': billing_source,
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
     price_key = (
         (request.data.get('lookup_key') or '').strip()
         or (request.data.get('price_id') or '').strip()
@@ -225,7 +195,7 @@ def workspace_billing_checkout_view(request, workspace_id):
         or None
     )
 
-    # Plan switch through Checkout (Pana Olai upgrades): the new subscription is
+    # Plan switch through Checkout: the new subscription is
     # paid in Checkout and the current one is cancelled once that succeeds.
     replaces_subscription_id = ''
     if st in stripe_service.ACTIVE_SUBSCRIPTION_STATUSES:
@@ -337,25 +307,6 @@ def workspace_billing_change_plan_view(request, workspace_id):
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    from apps.billing.services.revenuecat_service import inferred_billing_source
-
-    st = (workspace.subscription_status or '').strip()
-    billing_source = inferred_billing_source(workspace)
-    if (
-        billing_source == Workspace.BILLING_SOURCE_REVENUECAT
-        and st in stripe_service.ACTIVE_SUBSCRIPTION_STATUSES
-    ):
-        return Response(
-            {
-                'error': (
-                    'This workspace is billed via the mobile app. '
-                    'Manage that subscription in the App Store / Play Store.'
-                ),
-                'billing_source': billing_source,
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
     lookup_key = (
         (request.data.get('lookup_key') or '').strip()
         or (request.data.get('price_id') or '').strip()
@@ -405,13 +356,6 @@ def workspace_billing_credit_pack_checkout_view(request, workspace_id):
     workspace = _workspace_or_404(workspace_id)
     if not workspace:
         return Response({'error': 'Workspace not found'}, status=status.HTTP_404_NOT_FOUND)
-
-    # Pana Olai: credit top-ups are Starter and up (not on Free).
-    from apps.billing.entitlements.olai import olai_feature_gate_error
-
-    plan_error = olai_feature_gate_error(workspace, 'credit_topups')
-    if plan_error is not None:
-        return Response(plan_error.to_dict(), status=status.HTTP_403_FORBIDDEN)
 
     if not stripe_service.is_stripe_configured():
         return Response(
@@ -538,18 +482,6 @@ def workspace_billing_portal_view(request, workspace_id):
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    if (workspace.billing_source or '').strip() == Workspace.BILLING_SOURCE_REVENUECAT:
-        return Response(
-            {
-                'error': (
-                    'This subscription is managed in the mobile app '
-                    '(App Store / Google Play), not Stripe.'
-                ),
-                'billing_source': Workspace.BILLING_SOURCE_REVENUECAT,
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
     if not (workspace.stripe_customer_id or workspace.stripe_subscription_id):
         return Response(
             {'error': 'No Stripe customer found for this workspace yet. Start checkout first.'},
@@ -557,7 +489,7 @@ def workspace_billing_portal_view(request, workspace_id):
         )
 
     base = _checkout_origin(request, workspace)
-    return_url = f'{base}/events/{workspace_id}/settings/billing'
+    return_url = f'{base}/w/{workspace_id}/settings/billing'
 
     try:
         payload = stripe_service.create_billing_portal_session(
@@ -615,48 +547,3 @@ def stripe_webhook_view(request):
 
     return HttpResponse(status=204)
 
-
-def _revenuecat_auth_ok(request) -> bool:
-    expected = (getattr(settings, 'REVENUECAT_WEBHOOK_AUTH', '') or '').strip()
-    if not expected:
-        return False
-    auth = (request.META.get('HTTP_AUTHORIZATION') or '').strip()
-    if not auth:
-        return False
-    if auth == expected:
-        return True
-    # Allow configuring either the full header value or the bare token.
-    if auth.lower().startswith('bearer '):
-        token = auth[7:].strip()
-        if token == expected or expected.lower() == f'bearer {token}'.lower():
-            return True
-    return False
-
-
-@csrf_exempt
-@require_POST
-def revenuecat_webhook_view(request):
-    """
-    RevenueCat → backend subscription sync.
-
-    Configure in RevenueCat dashboard:
-      URL:  POST /api/v1/billing/webhooks/revenuecat/
-      Auth: Authorization header matching REVENUECAT_WEBHOOK_AUTH
-    """
-    if not is_revenuecat_configured():
-        return HttpResponse('Webhook not configured', status=503)
-    if not _revenuecat_auth_ok(request):
-        return HttpResponse('Unauthorized', status=401)
-
-    try:
-        payload = json.loads(request.body.decode('utf-8') or '{}')
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return HttpResponse('Bad Request', status=400)
-
-    try:
-        handle_revenuecat_event(payload)
-    except Exception:
-        logger.exception('RevenueCat webhook handling failed')
-        return HttpResponse('Internal Server Error', status=500)
-
-    return HttpResponse(status=204)

@@ -17,8 +17,8 @@ def _sub(
     *,
     sub_id='sub_new',
     status='active',
-    lookup_key='olai_pro_usd_monthly',
-    plan_tier='olai_pro',
+    lookup_key='team_business_usd_monthly',
+    plan_tier='team_business',
     replaces='sub_old',
 ):
     meta = {'workspace_id': 'ws'}
@@ -55,12 +55,12 @@ class PlanSwitchSyncTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Switch WS',
             owner=self.user,
-            plan_tier='individual_solo',
-            plan_segment='individual',
+            plan_tier='team_professional',
+            plan_segment='team',
             subscription_status='trialing',
             stripe_customer_id='cus_switch',
             stripe_subscription_id='sub_old',
-            billing_price_id='price_solo',
+            billing_price_id='price_professional',
             billing_source='stripe',
             metadata={'billing_pending_plan': {'plan_tier': 'free'}},
         )
@@ -88,7 +88,7 @@ class PlanSwitchSyncTests(TestCase):
 
         self.workspace.refresh_from_db()
         self.assertEqual(self.workspace.stripe_subscription_id, 'sub_old')
-        self.assertEqual(self.workspace.plan_tier, 'individual_solo')
+        self.assertEqual(self.workspace.plan_tier, 'team_professional')
         mock_cancel.assert_not_called()
 
     @patch('apps.billing.services.credits.grants.ensure_period_credit_grant')
@@ -96,18 +96,18 @@ class PlanSwitchSyncTests(TestCase):
         Workspace.objects.filter(pk=self.workspace.pk).update(
             stripe_subscription_id='sub_new',
             subscription_status='active',
-            plan_tier='olai_pro',
+            plan_tier='team_business',
         )
         self.workspace.refresh_from_db()
 
         stripe_service.sync_workspace_from_subscription(
             self.workspace,
-            _sub(sub_id='sub_old', status='canceled', plan_tier='individual_solo', replaces=''),
+            _sub(sub_id='sub_old', status='canceled', plan_tier='team_professional', replaces=''),
         )
 
         self.workspace.refresh_from_db()
         self.assertEqual(self.workspace.stripe_subscription_id, 'sub_new')
-        self.assertEqual(self.workspace.plan_tier, 'olai_pro')
+        self.assertEqual(self.workspace.plan_tier, 'team_business')
         self.assertEqual(self.workspace.subscription_status, 'active')
 
     @patch('apps.billing.services.credits.grants.ensure_period_credit_grant')
@@ -178,8 +178,8 @@ class PlanSwitchWebhookTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Hook WS',
             owner=self.user,
-            plan_tier='individual_solo',
-            plan_segment='individual',
+            plan_tier='team_professional',
+            plan_segment='team',
             subscription_status='active',
             stripe_customer_id='cus_switch',
             stripe_subscription_id='sub_old',
@@ -226,12 +226,12 @@ class PlanSwitchCheckoutApiTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Switch API WS',
             owner=self.user,
-            plan_tier='individual_solo',
-            plan_segment='individual',
+            plan_tier='team_professional',
+            plan_segment='team',
             subscription_status='trialing',
             stripe_customer_id='cus_switch',
             stripe_subscription_id='sub_old',
-            billing_price_id='price_solo',
+            billing_price_id='price_professional',
             billing_source='stripe',
         )
         WorkspaceMembership.objects.create(
@@ -242,7 +242,7 @@ class PlanSwitchCheckoutApiTests(TestCase):
         self.url = f'/api/v1/workspaces/{self.workspace.id}/billing/checkout/'
 
     def test_active_subscription_without_replace_flag_is_rejected(self):
-        resp = self.client.post(self.url, {'lookup_key': 'olai_pro_usd_monthly'}, format='json')
+        resp = self.client.post(self.url, {'lookup_key': 'team_business_usd_monthly'}, format='json')
         self.assertEqual(resp.status_code, 400)
 
     @patch('apps.billing.services.stripe_service.create_checkout_session')
@@ -259,7 +259,7 @@ class PlanSwitchCheckoutApiTests(TestCase):
         resp = self.client.post(
             self.url,
             {
-                'lookup_key': 'olai_pro_usd_monthly',
+                'lookup_key': 'team_business_usd_monthly',
                 'replace_subscription': True,
                 'skip_trial': True,
             },
@@ -276,10 +276,10 @@ class PlanSwitchCheckoutApiTests(TestCase):
         return_value=True,
     )
     def test_downgrade_with_replace_flag_is_rejected(self, _ok):
-        Workspace.objects.filter(pk=self.workspace.pk).update(plan_tier='olai_pro')
+        Workspace.objects.filter(pk=self.workspace.pk).update(plan_tier='team_business')
         resp = self.client.post(
             self.url,
-            {'lookup_key': 'individual_solo_usd_monthly', 'replace_subscription': True},
+            {'lookup_key': 'team_professional_usd_monthly', 'replace_subscription': True},
             format='json',
         )
         self.assertEqual(resp.status_code, 400)

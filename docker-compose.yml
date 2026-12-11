@@ -84,49 +84,6 @@ services:
     stdin_open: true
     tty: true
 
-  share:
-    build:
-      context: ./share
-    command: npm run dev
-    env_file:
-      - .env
-    environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8000/api
-      - NEXT_PUBLIC_SHARE_DOMAIN=http://localhost:3001
-      - NEXT_PUBLIC_PUBLIC_BASE_DOMAIN=localhost:3001
-      - NEXT_PUBLIC_APP_DOMAIN=http://localhost:3000
-    ports:
-      - "3001:3001"
-    volumes:
-      - ./share:/app
-      - /app/node_modules
-      - /app/.next
-    depends_on:
-      - backend
-    stdin_open: true
-    tty: true
-
-  olai-frontend:
-    build:
-      context: ./olai-frontend
-    command: npm run dev
-    env_file:
-      - .env
-    environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8000/api
-      - NEXTAUTH_URL=http://localhost:3002
-      - NEXT_PUBLIC_TEAM_APP_URL=http://localhost:3000
-      - NEXT_PUBLIC_APP_DOMAIN=localhost:3002
-    ports:
-      - "3002:3002"
-    volumes:
-      - ./olai-frontend:/app
-      - /app/node_modules
-      - /app/.next
-    depends_on:
-      - backend
-    stdin_open: true
-    tty: true
 
 volumes:
   pgdata:

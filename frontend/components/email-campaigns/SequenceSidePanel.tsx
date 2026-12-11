@@ -1,8 +1,7 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
-import Link from "next/link";
-import { Eye, PenLine } from "lucide-react";
+import { Eye } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -19,16 +18,6 @@ import TemplatePreview, {
 } from "@/components/email-templates/template-preview";
 import VariablePicker from "@/components/email-templates/variable-picker";
 import { apiClient } from "@/lib/apiClient";
-import { workspacePath } from "@/lib/workspacePath";
-import { useMySignatureOptions } from "@/components/email-signature/useMySignatureOptions";
-import { ScaledSignaturePreview } from "@/components/email-signature/ScaledSignaturePreview";
-import {
-  DEFAULT_SIGNATURE_SIZE,
-  SIGNATURE_SIZES,
-  scaleSignatureHtml,
-  signatureNaturalWidth,
-  signatureSize,
-} from "@/lib/signatureHtmlSize";
 import { cn } from "@/lib/utils";
 import {
   AUTO_TRIGGER_OPTIONS,
@@ -52,150 +41,6 @@ const CAMPAIGN_VARIABLE_EXCLUDE = new Set([
   "assigned_to_email",
   "lead_url",
 ]);
-
-const NO_SIGNATURE = "__none__";
-
-function withSignature(html, signatureHtml) {
-  const sig = (signatureHtml || "").trim();
-  if (!sig) return html || "";
-  return `${html || ""}<div style="margin-top:24px;">${sig}</div>`;
-}
-
-/**
- * Pick one of your signatures from Brand Kit → Email signatures. The step keeps
- * a copy of its HTML, added under the body (above unsubscribe) when sending.
- */
-function StepSignaturePicker({ stepDraft, setStepDraft, workspaceId, canManage, onSaveStep }) {
-  const { options } = useMySignatureOptions(workspaceId);
-  const savedId = stepDraft.signature_id || "";
-  const savedHtml = stepDraft.signature_html || "";
-  const hasSaved = Boolean(savedHtml.trim());
-  const size = signatureSize(stepDraft.signature_size || DEFAULT_SIGNATURE_SIZE);
-  const current = options.find((o) => o.id === savedId);
-  // Saved from another device or by a teammate: still listed so it isn't lost.
-  const showSavedOnly = hasSaved && !current;
-  const latestHtml = current ? scaleSignatureHtml(current.html, size.scale) : "";
-  const outdated = Boolean(current && hasSaved && latestHtml !== savedHtml);
-  const designedWidth = signatureNaturalWidth(current?.html || options[0]?.html || "");
-
-  const apply = async (option, sizeId = size.id, message) => {
-    const nextSize = signatureSize(sizeId);
-    const updated = {
-      ...stepDraft,
-      signature_id: option?.id || "",
-      signature_name: option?.name || "",
-      signature_html: option ? scaleSignatureHtml(option.html, nextSize.scale) : "",
-      signature_size: option ? nextSize.id : "",
-    };
-    setStepDraft(updated);
-    await onSaveStep?.(updated, {
-      successMessage: message || (option ? "Signature added" : "Signature removed"),
-    });
-  };
-
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <Label>Signature</Label>
-        <Link
-          href={workspacePath(workspaceId, "/email-signature")}
-          target="_blank"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <PenLine className="h-3 w-3" />
-          Manage signatures
-        </Link>
-      </div>
-      <Select
-        value={hasSaved ? savedId || "__saved__" : NO_SIGNATURE}
-        disabled={!canManage}
-        onValueChange={(value) => {
-          if (value === "__saved__" || value === savedId) return;
-          apply(value === NO_SIGNATURE ? null : options.find((o) => o.id === value));
-        }}
-      >
-        <SelectTrigger>
-          <SelectValue placeholder="No signature" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NO_SIGNATURE}>No signature</SelectItem>
-          {showSavedOnly ? (
-            <SelectItem value={savedId || "__saved__"}>
-              {stepDraft.signature_name || "Saved signature"}
-            </SelectItem>
-          ) : null}
-          {options.map((o) => (
-            <SelectItem key={o.id} value={o.id}>
-              {o.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {options.length === 0 && !hasSaved ? (
-        <p className="text-xs text-muted-foreground">
-          No signatures yet. Create one in Email signatures, then pick it here.
-        </p>
-      ) : null}
-
-      {hasSaved ? (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Size</span>
-            <div
-              className="inline-flex rounded-md border bg-muted/40 p-0.5"
-              role="radiogroup"
-              aria-label="Signature size"
-            >
-              {SIGNATURE_SIZES.map((s) => {
-                const active = s.id === size.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    disabled={!canManage || !current}
-                    title={current ? undefined : "Open the signature on this device to resize it"}
-                    onClick={() => !active && apply(current, s.id, `Signature size: ${s.label}`)}
-                    className={cn(
-                      "rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed",
-                      active
-                        ? "bg-white text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {s.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {designedWidth
-              ? `${Math.round(designedWidth * size.scale)} px wide in the email (${Math.round(size.scale * 100)}% of the ${designedWidth} px design).`
-              : `${Math.round(size.scale * 100)}% of the designed size.`}{" "}
-            Added under the email, above the unsubscribe line.
-          </p>
-        </div>
-      ) : null}
-
-      {outdated && canManage ? (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-amber-200/80 bg-amber-50/50 px-3 py-2 text-xs text-amber-950">
-          <span>This signature was edited since you added it.</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7"
-            onClick={() => apply(current, size.id, "Signature updated")}
-          >
-            Use latest
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 /** Right panel for Sequence tab — email steps only. Audience is a separate tab. */
 export function SequenceSidePanel({
@@ -454,14 +299,6 @@ export function SequenceSidePanel({
             ref={bodyEditorRef}
             content={stepDraft.body_html || ""}
             variables={composeVariables}
-            sendTimePreview={
-              (stepDraft.signature_html || "").trim() ? (
-                <ScaledSignaturePreview
-                  html={stepDraft.signature_html}
-                  className="rounded-md border bg-white p-2"
-                />
-              ) : null
-            }
             onChange={(html) =>
               setStepDraft((prev) =>
                 prev ? { ...prev, body_html: html } : prev,
@@ -469,13 +306,6 @@ export function SequenceSidePanel({
             }
           />
         </div>
-        <StepSignaturePicker
-          stepDraft={stepDraft}
-          setStepDraft={setStepDraft}
-          workspaceId={workspaceId}
-          canManage={canManage}
-          onSaveStep={onSaveStep}
-        />
         {canManage && (
           <Button type="button" onClick={() => onSaveStep?.()}>
             Save email
@@ -492,7 +322,7 @@ export function SequenceSidePanel({
           template={{
             name: `Email ${stepDraft.step_order || ""}`.trim() || "Campaign email",
             subject: stepDraft.subject || "",
-            body_html: withSignature(stepDraft.body_html, stepDraft.signature_html),
+            body_html: stepDraft.body_html || "",
           }}
           onSendTest={
             canManage && sequenceId
@@ -504,7 +334,6 @@ export function SequenceSidePanel({
                       to_email: toEmail,
                       subject: stepDraft.subject || "",
                       body_html: stepDraft.body_html || "",
-                      signature_html: stepDraft.signature_html || "",
                     },
                   );
                 }

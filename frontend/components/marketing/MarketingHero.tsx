@@ -31,8 +31,6 @@ export function MarketingHero() {
 
   return (
     <section className="relative overflow-hidden bg-zinc-950 pb-20 pt-16 text-white sm:pb-28 sm:pt-24">
-      <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-amber-500/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 -left-20 h-80 w-80 rounded-full bg-violet-600/20 blur-3xl" />
       <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
         <div className="mx-auto max-w-3xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-200">
@@ -65,7 +63,7 @@ export function MarketingHero() {
           </form>
           <p className="mt-3 text-xs text-zinc-500">Pay as you go. No SDRs or email setup needed.</p>
         </div>
-        <div className="mx-auto mt-14 max-w-2xl overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 p-1 shadow-2xl shadow-black/40">
+        <div className="mx-auto mt-14 max-w-2xl overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-1 shadow-2xl shadow-black/40">
           <ol className="space-y-3 rounded-xl bg-zinc-900/90 p-6 text-left sm:p-8">
             {PIPELINE.map(([label, state]) => (
               <li key={label} className="flex items-center gap-3 text-sm">

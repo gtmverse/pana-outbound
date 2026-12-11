@@ -54,28 +54,7 @@
    npm run email:dev                        # http://localhost:3000
    ```
 
-6. **Share app (public pages)**
-
-   ```bash
-   cd ../share
-   npm install
-   cp .env.example .env.local
-   npm run dev                         # http://localhost:3001
-   ```
-
-7. **Olai app (individual / solo plan)**
-
-   ```bash
-   cd ../olai-frontend
-   pnpm install
-   cp .env.example .env.local
-   pnpm dev                            # http://localhost:3002
-   ```
-
-   Backend: set `INDIVIDUAL_FRONTEND_URL=http://localhost:3002`.  
-   See `olai-frontend/README.md`.
-
-8. **Auth config**
+6. **Auth config**
    - The frontend expects `NEXT_PUBLIC_API_URL=http://localhost:8000/api`
    - NextAuth needs `NEXTAUTH_SECRET` and (optionally) Google credentials
 
@@ -98,8 +77,6 @@
 | --------------------- | -------------------------------------------------------- |
 | Backend tests         | `cd backend && source .venv/bin/activate && pytest`      |
 | Frontend tests        | `cd frontend && npm test`                                |
-| Share app dev         | `cd share && npm run dev`                                |
-| Help docs dev         | `cd helpdocs && npm run start` (optional; markdown only) |
 | Lint frontend         | `cd frontend && npm run lint`                            |
 | Collect static (prod) | `python manage.py collectstatic`                         |
 | Create superuser      | `python manage.py createsuperuser`                       |
@@ -108,8 +85,6 @@
 
 - backend/: Django project (DRF)
 - frontend/: Next.js app (authenticated product UI)
-- share/: Next.js app (public forms, events, business cards + custom domain host)
-- helpdocs/: Docusaurus help documentation site
 - docker-compose.yml
 - .env.example
 
@@ -117,8 +92,8 @@
 
 | Doc                                                | Description                                                |
 | -------------------------------------------------- | ---------------------------------------------------------- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)       | System architecture (backend, frontend, share, deployment) |
-| [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)         | Environment variables (backend, frontend, share)           |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)       | System architecture (backend, frontend, deployment) |
+| [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)         | Environment variables (backend, frontend)           |
 | [MODULE_PERMISSIONS.md](MODULE_PERMISSIONS.md)     | Role permission matrix                                     |
 | [DEPLOYMENT.md](DEPLOYMENT.md)                     | Production deployment                                      |
 | [RAILWAY_SETUP.md](RAILWAY_SETUP.md)               | Railway services setup                                     |
@@ -126,9 +101,7 @@
 | [TROUBLESHOOTING_AUTH.md](TROUBLESHOOTING_AUTH.md) | Auth and login troubleshooting                             |
 | [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)           | Developer onboarding                                       |
 | [backend/README.md](backend/README.md)             | Backend development guide                                  |
-| [helpdocs/README.md](helpdocs/README.md)           | Help site + REST API reference (`helpdocs/docs/api/`)      |
 
-Optional product specs: [docs/LEAD_CAPTURE_SPEC.md](docs/LEAD_CAPTURE_SPEC.md), [docs/QR_SCANNER.md](docs/QR_SCANNER.md).
 
 Security (RBAC, webhooks, CSP, headers) is implemented in the codebase — no separate audit checklist docs in this repo.
 

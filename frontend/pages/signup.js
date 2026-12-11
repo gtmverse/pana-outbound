@@ -4,7 +4,6 @@ import { useRouter } from "next/router";
 import { signIn, signOut, useSession } from "next-auth/react";
 import toast from "react-hot-toast";
 import { Input } from "@/components/ui/input";
-import { CrossProductNotice } from "@/components/auth/CrossProductNotice";
 import {
   AuthDivider,
   AuthError,
@@ -22,8 +21,6 @@ import {
   isSignupPageAllowed,
   showGoogleAuth,
   signupRequestExtrasFromQuery,
-  rememberPendingPlanSegment,
-  resolvePlanSegmentFromQuery,
 } from "../lib/authConfig";
 import {
   resolveInviteErrorCopy,
@@ -53,16 +50,12 @@ export default function Signup() {
   const [inviteError, setInviteError] = useState(null);
   const [loadingInvite, setLoadingInvite] = useState(false);
   const [domainBlockedInfo, setDomainBlockedInfo] = useState(null);
-  const [accountConflict, setAccountConflict] = useState(null);
   const [accessRequestSent, setAccessRequestSent] = useState(false);
   const [requestAccessLoading, setRequestAccessLoading] = useState(false);
 
   useEffect(() => {
     if (!router.isReady) return;
-    if (isSignupPageAllowed(router.query)) {
-      rememberPendingPlanSegment(router.query);
-      return;
-    }
+    if (isSignupPageAllowed(router.query)) return;
     router.replace("/login");
   }, [router.isReady, router.query, router]);
 
@@ -74,17 +67,7 @@ export default function Signup() {
 
   useEffect(() => {
     const err = session?.backendAuthError;
-    if (!err) return;
-    if (err.code === "ACCOUNT_ON_OLAI" || err.code === "REQUEST_ACCESS") {
-      setAccountConflict({
-        code: err.code,
-        name: err.name || "",
-        workspaceName: err.workspace_name || "",
-      });
-      signOut({ redirect: false });
-      return;
-    }
-    if (err.code !== "DOMAIN_CLAIMED") return;
+    if (!err || err.code !== "DOMAIN_CLAIMED") return;
     setDomainBlockedInfo({
       workspaceName: err.workspace_name,
       fromGoogle: true,
@@ -162,7 +145,6 @@ export default function Signup() {
     setFormData({ ...formData, [name]: value });
     setError("");
     setDomainBlockedInfo(null);
-    setAccountConflict(null);
     setAccessRequestSent(false);
   };
 
@@ -175,29 +157,14 @@ export default function Signup() {
         ...signupRequestExtrasFromQuery(router.query),
       });
       if (eligibility && !eligibility.allowed) {
-        if (
-          eligibility.code === "ACCOUNT_ON_OLAI" ||
-          eligibility.code === "REQUEST_ACCESS"
-        ) {
-          setError("");
-          setDomainBlockedInfo(null);
-          setAccountConflict({
-            code: eligibility.code,
-            name: eligibility.name || formData.name,
-            workspaceName: eligibility.workspace_name || "",
-          });
-          return;
-        }
         if (eligibility.code === "EMAIL_ALREADY_EXISTS") {
           setDomainBlockedInfo(null);
-          setAccountConflict(null);
-          setError(eligibility.error || "A user with this email already exists.");
+                setError(eligibility.error || "A user with this email already exists.");
           return;
         }
         if (eligibility.code === "DOMAIN_CLAIMED") {
           setError("");
-          setAccountConflict(null);
-          setDomainBlockedInfo({
+                setDomainBlockedInfo({
             workspaceName: eligibility.workspace_name,
             fromGoogle: false,
           });
@@ -222,12 +189,8 @@ export default function Signup() {
 
   const handleGoogleSignIn = async () => {
     try {
-      rememberPendingPlanSegment(router.query);
       const extras = new URLSearchParams();
-      const planSegment = resolvePlanSegmentFromQuery(router.query);
-      if (planSegment === "team") {
-        extras.set("plan", "team");
-      }
+      extras.set("plan", "team");
       if (router.query.allow === "1" || router.query.allow === "true") {
         extras.set("allow", "1");
       }
@@ -342,24 +305,13 @@ export default function Signup() {
     } catch (err) {
       const details = err.details || {};
       const code = details.code;
-      if (code === "ACCOUNT_ON_OLAI" || code === "REQUEST_ACCESS") {
-        setError("");
-        setDomainBlockedInfo(null);
-        setAccountConflict({
-          code,
-          name: details.name || formData.name,
-          workspaceName: details.workspace_name || "",
-        });
-        return;
-      }
       if (code === "DOMAIN_CLAIMED") {
         const msg =
           details.detail ||
           details.error ||
           "Your team is already on this platform. Request access to join them.";
         setError("");
-        setAccountConflict(null);
-        setDomainBlockedInfo({
+            setDomainBlockedInfo({
           workspaceName: details.workspace_name,
           fromGoogle: false,
         });
@@ -367,8 +319,7 @@ export default function Signup() {
         return;
       }
       setDomainBlockedInfo(null);
-      setAccountConflict(null);
-      const errorMessage =
+        const errorMessage =
         resolveInviteInlineError(err) ||
         err.message ||
         "Signup failed. Please try again.";
@@ -484,22 +435,7 @@ export default function Signup() {
       ) : null}
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
-        {!inviteDetails && accountConflict ? (
-          <CrossProductNotice
-            code={accountConflict.code}
-            name={accountConflict.name}
-            workspaceName={accountConflict.workspaceName}
-            onUseDifferentEmail={() => {
-              setAccountConflict(null);
-              setFormData((prev) => ({ ...prev, email: "" }));
-            }}
-            onRequestAccess={handleRequestAccess}
-            requestAccessLoading={requestAccessLoading}
-            accessRequestSent={accessRequestSent}
-          />
-        ) : null}
-
-        {!inviteDetails && !accountConflict && domainBlockedInfo ? (
+        {!inviteDetails && domainBlockedInfo ? (
           <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
             <p className="font-medium">
               Your team is already on{" "}
@@ -605,8 +541,7 @@ export default function Signup() {
           disabled={
             loading ||
             !!inviteError ||
-            (!!domainBlockedInfo && !inviteDetails && !accessRequestSent) ||
-            (!!accountConflict && accountConflict.code !== "REQUEST_ACCESS")
+            (!!domainBlockedInfo && !inviteDetails && !accessRequestSent)
           }
         >
           {loading ? "Creating account..." : "Create Account"}

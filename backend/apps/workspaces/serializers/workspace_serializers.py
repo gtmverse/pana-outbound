@@ -13,7 +13,6 @@ class WorkspaceSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
     plan_segment = serializers.SerializerMethodField()
     has_active_subscription = serializers.SerializerMethodField()
-    individual_requires_subscription = serializers.SerializerMethodField()
 
     class Meta:
         model = Workspace
@@ -29,7 +28,6 @@ class WorkspaceSerializer(serializers.ModelSerializer):
             'plan_segment',
             'subscription_status',
             'has_active_subscription',
-            'individual_requires_subscription',
             'created_at', 'updated_at',
         ]
         read_only_fields = [
@@ -42,7 +40,6 @@ class WorkspaceSerializer(serializers.ModelSerializer):
             'plan_segment',
             'subscription_status',
             'has_active_subscription',
-            'individual_requires_subscription',
         ]
 
     def get_plan_segment(self, obj):
@@ -54,13 +51,6 @@ class WorkspaceSerializer(serializers.ModelSerializer):
         from apps.billing.services.subscription_access import has_active_subscription
 
         return has_active_subscription(obj)
-
-    def get_individual_requires_subscription(self, obj):
-        from apps.billing.services.subscription_access import (
-            individual_requires_subscription,
-        )
-
-        return individual_requires_subscription(obj)
 
     def validate_slug(self, value):
         if value in (None, ''):

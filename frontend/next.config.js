@@ -95,14 +95,6 @@ const nextConfig = {
         destination: "/auth/oauth/teams-callback",
       },
       {
-        source: "/.well-known/assetlinks.json",
-        destination: "/api/well-known/assetlinks",
-      },
-      {
-        source: "/.well-known/apple-app-site-association",
-        destination: "/api/well-known/apple-app-site-association",
-      },
-      {
         source: "/ingest/static/:path*",
         destination: `${posthogAssetsHost}/static/:path*`,
       },
@@ -128,14 +120,6 @@ const nextConfig = {
         headers: staticAssetHeaders,
       },
       {
-        source: "/.well-known/assetlinks.json",
-        headers: [{ key: "Content-Type", value: "application/json" }],
-      },
-      {
-        source: "/.well-known/apple-app-site-association",
-        headers: [{ key: "Content-Type", value: "application/json" }],
-      },
-      {
         source: "/:path*",
         headers: [
           ...routeHeaders("'self'"),
@@ -147,17 +131,6 @@ const nextConfig = {
 
   async redirects() {
     return [
-      // Workspace pages moved from /events/<workspaceId>/... to /w/<workspaceId>/...
-      {
-        source: "/events/:workspaceId",
-        destination: "/w/:workspaceId",
-        permanent: true,
-      },
-      {
-        source: "/events/:workspaceId/:path*",
-        destination: "/w/:workspaceId/:path*",
-        permanent: true,
-      },
       {
         source: "/settings/teams",
         destination: "/settings/team",
@@ -166,15 +139,6 @@ const nextConfig = {
     ];
   },
 };
-
-if (
-  process.env.NODE_ENV === "production" &&
-  !process.env.NEXT_PUBLIC_PUBLIC_BASE_DOMAIN
-) {
-  console.warn(
-    "[config] NEXT_PUBLIC_PUBLIC_BASE_DOMAIN is unset — workspace subdomain share URLs will fall back to window.location.origin.",
-  );
-}
 
 const withBundleAnalyzer = require("@next/bundle-analyzer")({
   enabled: process.env.ANALYZE === "true",

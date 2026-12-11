@@ -22,7 +22,7 @@ class LeadContactsPlanLimitTests(TestCase):
             name="Contact Limit Co",
             owner=self.owner,
             plan_tier="free",
-            plan_segment="individual",
+            plan_segment="team",
         )
         WorkspaceMembership.objects.create(
             workspace=self.workspace,
@@ -91,7 +91,7 @@ class LeadContactsPlanLimitTests(TestCase):
         self.assertEqual(Lead.objects.filter(workspace=self.workspace).count(), 10)
 
     def test_paid_plan_is_not_blocked_at_ten(self):
-        self.workspace.plan_tier = "individual_lite"
+        self.workspace.plan_tier = "team_professional"
         self.workspace.subscription_status = "active"
         self.workspace.save(update_fields=["plan_tier", "subscription_status"])
         self._seed_leads(10)

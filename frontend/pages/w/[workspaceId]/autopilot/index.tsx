@@ -147,7 +147,7 @@ function SegmentsPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white shadow-sm">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
                 <Target className="h-4 w-4" />
               </span>
               <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">Segments</h1>
@@ -256,7 +256,7 @@ function SegmentsPage() {
                               <span className="inline-flex items-center gap-1.5" title="How well this segment fits your offer">
                                 <span className="h-1 w-12 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
                                   <span
-                                    className="block h-1 rounded-full bg-gradient-to-r from-indigo-500 to-fuchsia-500"
+                                    className="block h-1 rounded-full bg-primary"
                                     style={{ width: `${c.fit_score}%` }}
                                   />
                                 </span>

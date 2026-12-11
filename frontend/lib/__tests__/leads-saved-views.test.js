@@ -47,7 +47,7 @@ function saveNewView(ui, title, snapshot) {
   );
 }
 
-describe("Events saved-view storage key", () => {
+describe("saved-view storage key", () => {
   test("uses listings.leads", () => {
     expect(LEADS_LISTING_KEY).toBe("leads");
     const ui = { views: [{ id: "v1", title: "A", order: ["name"] }] };
@@ -55,12 +55,12 @@ describe("Events saved-view storage key", () => {
   });
 
   test("reads only listings.leads and never seeds", () => {
-    const leads = { views: [{ id: "e", title: "Events", order: ["name"] }] };
-    const olai = { views: [{ id: "o", title: "Olai", order: ["name"] }] };
+    const leads = { views: [{ id: "e", title: "Mine", order: ["name"] }] };
+    const other = { views: [{ id: "o", title: "Other", order: ["name"] }] };
     expect(
-      leadsListingFromPreferences({ listings: { leads, olai_leads: olai } }),
+      leadsListingFromPreferences({ listings: { leads, other_leads: other } }),
     ).toEqual({ raw: leads, seeded: false });
-    expect(leadsListingFromPreferences({ listings: { olai_leads: olai } })).toEqual(
+    expect(leadsListingFromPreferences({ listings: { other_leads: other } })).toEqual(
       { raw: undefined, seeded: false },
     );
     expect(leadsListingFromPreferences(undefined)).toEqual({

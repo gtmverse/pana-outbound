@@ -145,17 +145,6 @@ def render_unsubscribe_html(*, success: bool, message: str) -> str:
 </html>'''
 
 
-def append_signature(html: str, signature_html: str | None) -> str:
-    """Add the sender's email signature after the body (before the footer)."""
-    signature = (signature_html or '').strip()
-    if not signature:
-        return html or ''
-    block = f'<div style="margin-top:24px;">{signature}</div>'
-    if '</body>' in (html or '').lower():
-        return html.replace('</body>', f'{block}</body>')
-    return (html or '') + block
-
-
 def append_unsubscribe_footer(html: str, unsubscribe_url: str) -> str:
     footer = (
         '<div style="margin-top:32px;padding-top:16px;border-top:1px solid #e5e7eb;'

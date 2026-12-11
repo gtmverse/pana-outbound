@@ -65,32 +65,18 @@ class LeadsSavedViewsPreferencesTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(self._listings()["leads"]["views"], [])
 
-    def test_events_and_olai_views_are_stored_separately(self):
-        self._patch({"leads": {"views": [_view("events-1", "Events view")]}})
-        self._patch({"olai_leads": {"views": [_view("olai-1", "Olai view")]}})
-
-        listings = self._listings()
-        self.assertEqual([v["id"] for v in listings["leads"]["views"]], ["events-1"])
-        self.assertEqual([v["id"] for v in listings["olai_leads"]["views"]], ["olai-1"])
-
-        # Deleting in Olai leaves Events alone.
-        self._patch({"olai_leads": {"views": []}})
-        listings = self._listings()
-        self.assertEqual(listings["olai_leads"]["views"], [])
-        self.assertEqual([v["id"] for v in listings["leads"]["views"]], ["events-1"])
-
-    def test_olai_views_are_validated_like_events_views(self):
+    def test_views_are_validated(self):
         bad = {"id": "x", "title": "No order"}
-        resp = self._patch({"olai_leads": {"views": [bad]}})
+        resp = self._patch({"leads": {"views": [bad]}})
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("listings.olai_leads.views[0].order", resp.data["error"])
+        self.assertIn("listings.leads.views[0].order", resp.data["error"])
 
-        resp = self._patch({"olai_leads": {"views": [_view(filters="nope")]}})
+        resp = self._patch({"leads": {"views": [_view(filters="nope")]}})
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("listings.olai_leads.views[0].filters", resp.data["error"])
+        self.assertIn("listings.leads.views[0].filters", resp.data["error"])
 
         too_many = [_view(f"v{i}") for i in range(51)]
-        self.assertEqual(self._patch({"olai_leads": {"views": too_many}}).status_code, 400)
+        self.assertEqual(self._patch({"leads": {"views": too_many}}).status_code, 400)
 
     def test_views_are_private_to_each_member(self):
         self._patch({"leads": {"views": [_view()]}})

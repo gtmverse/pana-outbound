@@ -236,7 +236,7 @@ export default function TemplatePreview({
           <div className="flex-1 min-h-0 overflow-hidden px-6 pb-4 pt-4">
             <TabsContent value="preview" className="h-full mt-0">
               <div className="border rounded-lg overflow-hidden h-full flex flex-col shadow-sm">
-                <div className="bg-gradient-to-b from-gray-50 to-gray-100 px-5 py-3 border-b">
+                <div className="bg-gray-50 px-5 py-3 border-b">
                   <div className="grid grid-cols-[60px_1fr] gap-y-1 gap-x-3 text-sm">
                     <span className="text-muted-foreground font-medium">
                       From

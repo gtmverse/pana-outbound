@@ -22,7 +22,7 @@ def _non_billable_user_ids(workspace) -> list:
     Platform staff parked in a workspace they provisioned are not customer seats.
 
     They stay members after handover, so counting them would push single-seat
-    individual plans over their limit before the customer is even invited.
+    plans over their limit before the customer is even invited.
     """
     from apps.platform.services.workspace_provision import (
         is_platform_provisioned_workspace,
@@ -73,30 +73,9 @@ def count_pending_invites(workspace) -> int:
     )
 
 
-# Individual plans never go above this, even if a higher tier is configured.
-INDIVIDUAL_CONTACTS_CAP = 1000
-
-# Olai plans above Starter have no contact cap (the pricing sheet sets none).
-CONTACTS_CAP_EXEMPT_TIERS = frozenset({'olai_pro', 'olai_team', 'olai_enterprise'})
-
-
 def effective_contacts_limit(ent) -> int | None:
-    """
-    Contacts cap for a workspace.
-
-    Team plans keep their catalog limit. Individual plans keep a lower limit
-    (Free, Solo, Lite) and cannot exceed 1,000 in total. Olai Pro, Team and
-    Enterprise use their catalog limit (unlimited by default).
-    """
-    limit = ent.limit('contacts') if ent is not None else None
-    segment = (getattr(ent, 'segment', None) or '').lower()
-    if segment != 'individual':
-        return limit
-    if getattr(ent, 'plan_tier', None) in CONTACTS_CAP_EXEMPT_TIERS:
-        return limit
-    if limit is None:
-        return INDIVIDUAL_CONTACTS_CAP
-    return min(int(limit), INDIVIDUAL_CONTACTS_CAP)
+    """Contacts cap for a workspace: the plan's catalog limit (None = unlimited)."""
+    return ent.limit('contacts') if ent is not None else None
 
 
 def count_contacts(workspace) -> int:
@@ -118,27 +97,6 @@ def count_emails_month(workspace) -> int:
     ).count()
 
 
-def count_card_scans(workspace) -> int:
-    """Olai business card scans this UTC month (badge scans use credits instead)."""
-    from apps.billing.models import PlanUsageEvent
-
-    return PlanUsageEvent.objects.filter(
-        workspace_id=workspace.pk,
-        key=PlanUsageEvent.KEY_CARD_SCAN,
-        created_at__gte=calendar_month_start_utc(),
-    ).count()
-
-
-def count_trial_badge_scans(workspace) -> int:
-    """Olai Free trial badge scans ever used (lifetime, not monthly)."""
-    from apps.billing.models import PlanUsageEvent
-
-    return PlanUsageEvent.objects.filter(
-        workspace_id=workspace.pk,
-        key=PlanUsageEvent.KEY_BADGE_SCAN,
-    ).count()
-
-
 def usage_snapshot(workspace) -> dict:
     """Current usage vs entitlements limits for billing/UI."""
     ent = get_workspace_entitlements(workspace)
@@ -149,7 +107,6 @@ def usage_snapshot(workspace) -> dict:
     credits = get_workspace_credit_balance(workspace.id)
     from apps.billing.services.credits.grants import (
         period_key_for_workspace,
-        plan_credits_roll_over,
         plan_spent_for_period,
     )
 
@@ -173,24 +130,6 @@ def usage_snapshot(workspace) -> dict:
             'used': emails_used,
             'limit': ent.limit('emails_month'),
         },
-        # Olai plans only: business card scans vs the monthly quota.
-        'card_scans': (
-            {
-                'used': count_card_scans(workspace),
-                'limit': ent.limit('card_scans_month'),
-            }
-            if 'card_scans_month' in ent.limits
-            else None
-        ),
-        # Olai Free only: the one-time free event badge scan.
-        'trial_badge_scans': (
-            {
-                'used': count_trial_badge_scans(workspace),
-                'limit': ent.limit('badge_scans_lifetime'),
-            }
-            if 'badge_scans_lifetime' in ent.limits
-            else None
-        ),
         'ai_credits': {
             'balance': credits.get('balance'),
             'plan_balance': credits.get('plan_balance'),
@@ -199,8 +138,6 @@ def usage_snapshot(workspace) -> dict:
             'lifetime_debited': credits.get('lifetime_debited'),
             'lifetime_credited': credits.get('lifetime_credited'),
             'monthly_grant': ent.limit('ai_credits_month'),
-            # Olai Team+: unused plan credits carry into the next month.
-            'rolls_over': plan_credits_roll_over(workspace, ent),
             # Ledger spend for this period, not (cap − remaining).
             'plan_spent': format(plan_spent, 'f'),
         },

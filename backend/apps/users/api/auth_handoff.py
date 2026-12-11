@@ -19,11 +19,6 @@ _INVALID = {
     "detail": "This sign-in link is invalid or has expired.",
     "code": "HANDOFF_INVALID",
 }
-_WRONG_APP = {
-    "error": "This account should continue in the other app.",
-    "detail": "This account should continue in the other app.",
-    "code": "HANDOFF_WRONG_APP",
-}
 
 
 @api_view(["POST"])
@@ -32,10 +27,7 @@ _WRONG_APP = {
 def handoff_redeem_view(request):
     """Exchange a single-use signup code for the same payload as login."""
     code = request.data.get("code")
-    app = (request.data.get("app") or "").strip().lower()
-    payload, error_code = redeem_signup_handoff(code, app=app)
-    if error_code == "HANDOFF_WRONG_APP":
-        return Response(_WRONG_APP, status=status.HTTP_409_CONFLICT)
+    payload, error_code = redeem_signup_handoff(code)
     if error_code or not payload:
         return Response(_INVALID, status=status.HTTP_400_BAD_REQUEST)
 
