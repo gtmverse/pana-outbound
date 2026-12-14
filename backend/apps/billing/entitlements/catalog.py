@@ -1,8 +1,9 @@
 """
-Plan entitlements catalog (Free + Team plans).
+Plan entitlements catalog.
 
-Source of truth for product limits/features until a DB-backed catalog exists.
-Aligned with docs/billing sheets + stripe-product-catalog.csv.
+Pana Outbound is pay as you go: every workspace gets every feature, and the
+agents spend credits (bought in packs) for what they do. There are no
+subscription tiers. Enterprise is a custom deal set up by hand.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ LimitValue = int | None
 FeatureValue = bool | str  # bool or capability level
 
 FREE_TIER = 'free'
+ENTERPRISE_TIER = 'team_enterprise'
 DEFAULT_SEGMENT = 'team'
 
 
@@ -28,33 +30,8 @@ class PlanDefinition:
     limits: dict[str, LimitValue]
 
 
-# Shared feature keys (boolean unless noted)
-# AI levels: none | limited | standard | higher | basic | advanced | premium | unlimited
-
-_FREE_FEATURES: dict[str, FeatureValue] = {
-    'notes': True,
-    'offline_capture': False,
-    'follow_up_reminder': False,
-    'export': False,
-    'instant_follow_up_email': False,
-    'email_templates': False,  # or 'basic' | 'advanced'
-    'meeting_booking': False,
-    'personal_pipeline': False,
-    'email_sequences': False,
-    'linkedin_assist': False,
-    'ai_enrichment': 'none',
-    'crm': False,
-    'team_collaboration': False,
-    'campaign_hub': False,
-    'email_campaigns': False,
-    'linkedin_outreach': False,
-    'api_access': False,
-    'webhooks': False,
-    'sso': False,
-    'audit_logs': False,
-}
-
-_TEAM_BASE_FEATURES: dict[str, FeatureValue] = {
+# Every feature is on for every workspace.
+_ALL_FEATURES: dict[str, FeatureValue] = {
     'notes': True,
     'offline_capture': True,
     'follow_up_reminder': True,
@@ -65,19 +42,30 @@ _TEAM_BASE_FEATURES: dict[str, FeatureValue] = {
     'personal_pipeline': True,
     'email_sequences': True,
     'linkedin_assist': True,
-    'ai_enrichment': 'limited',
+    'ai_enrichment': 'unlimited',
     'crm': True,
     'team_collaboration': True,
-    'ai_meeting_opportunities': 'basic',
-    'ai_follow_up_assistant': 'basic',
+    'ai_meeting_opportunities': 'unlimited',
+    'ai_follow_up_assistant': 'unlimited',
     'campaign_hub': True,
     'email_campaigns': True,
     'linkedin_outreach': True,
     'custom_branding': True,
-    'api_access': False,
-    'webhooks': False,
+    'api_access': True,
+    'webhooks': True,
     'sso': False,
-    'audit_logs': False,
+    'audit_logs': True,
+}
+
+# No caps on users, contacts, emails or mailboxes. Credits are the only limit:
+# `ai_credits_month` 0 means no monthly allotment (credits come from packs and
+# the one-time welcome grant); None means unlimited.
+_NO_CAPS: dict[str, LimitValue] = {
+    'seats': None,
+    'contacts': None,
+    'emails_month': None,
+    'mailboxes': None,
+    'personal_calendars': None,
 }
 
 
@@ -102,126 +90,37 @@ PLAN_CATALOG: dict[str, PlanDefinition] = {
     FREE_TIER: _plan(
         FREE_TIER,
         'team',
-        'Free',
-        features={
-            **_FREE_FEATURES,
-            'ai_enrichment': 'limited',
-        },
-        limits={
-            'seats': 1,
-            'contacts': 10,
-            'emails_month': 0,
-            'mailboxes': 0,
-            'ai_credits_month': 0,
-            'personal_calendars': 0,
-        },
+        'Pay as you go',
+        features=dict(_ALL_FEATURES),
+        limits={**_NO_CAPS, 'ai_credits_month': 0},
     ),
-    'team_professional': _plan(
-        'team_professional',
-        'team',
-        'Professional',
-        features={
-            **_TEAM_BASE_FEATURES,
-            'ai_enrichment': 'limited',
-            'ai_meeting_opportunities': 'basic',
-            'ai_follow_up_assistant': 'basic',
-        },
-        limits={
-            'seats': 5,
-            'contacts': 25000,
-            'emails_month': 25000,
-            'mailboxes': None,
-            'ai_credits_month': 5000,
-            'personal_calendars': None,
-        },
-    ),
-    'team_business': _plan(
-        'team_business',
-        'team',
-        'Business',
-        features={
-            **_TEAM_BASE_FEATURES,
-            'ai_enrichment': 'higher',
-            'ai_meeting_opportunities': 'advanced',
-            'ai_follow_up_assistant': 'advanced',
-            'api_access': True,
-            'webhooks': True,
-        },
-        limits={
-            'seats': 10,
-            'contacts': 100000,
-            'emails_month': 100000,
-            'mailboxes': None,
-            'ai_credits_month': 10000,
-            'personal_calendars': None,
-        },
-    ),
-    'team_growth': _plan(
-        'team_growth',
-        'team',
-        'Growth',
-        features={
-            **_TEAM_BASE_FEATURES,
-            'ai_enrichment': 'high',
-            'ai_meeting_opportunities': 'premium',
-            'ai_follow_up_assistant': 'premium',
-            'api_access': True,
-            'webhooks': True,
-            'sso': 'optional',
-            'audit_logs': True,
-        },
-        limits={
-            'seats': 20,
-            'contacts': 250000,
-            'emails_month': 250000,
-            'mailboxes': None,
-            'ai_credits_month': 20000,
-            'personal_calendars': None,
-        },
-    ),
-    'team_enterprise': _plan(
-        'team_enterprise',
+    ENTERPRISE_TIER: _plan(
+        ENTERPRISE_TIER,
         'team',
         'Enterprise',
-        features={
-            **_TEAM_BASE_FEATURES,
-            'ai_enrichment': 'unlimited',
-            'ai_meeting_opportunities': 'unlimited',
-            'ai_follow_up_assistant': 'unlimited',
-            'api_access': True,
-            'webhooks': True,
-            'sso': True,
-            'audit_logs': True,
-        },
-        limits={
-            'seats': None,
-            'contacts': None,
-            'emails_month': None,
-            'mailboxes': None,
-            'ai_credits_month': None,
-            'personal_calendars': None,
-        },
+        features={**_ALL_FEATURES, 'sso': True},
+        # Custom volume: credits are granted by hand per contract.
+        limits={**_NO_CAPS, 'ai_credits_month': 0},
     ),
 }
 
-
-# Aliases for legacy / short names
+# The old subscription tiers (and short names) now resolve to pay as you go.
 PLAN_TIER_ALIASES: dict[str, str] = {
-    'professional': 'team_professional',
-    'business': 'team_business',
-    'growth': 'team_growth',
-    'enterprise': 'team_enterprise',
-    'teams': 'team_business',
+    'pay_as_you_go': FREE_TIER,
+    'team_professional': FREE_TIER,
+    'team_business': FREE_TIER,
+    'team_growth': FREE_TIER,
+    'professional': FREE_TIER,
+    'business': FREE_TIER,
+    'growth': FREE_TIER,
+    'teams': FREE_TIER,
+    'enterprise': ENTERPRISE_TIER,
 }
 
-
-# Relative rank for upgrade (higher) vs downgrade (lower). Same rank = lateral / no-op.
+# Relative rank for upgrade (higher) vs downgrade (lower).
 PLAN_TIER_RANK: dict[str, int] = {
     FREE_TIER: 0,
-    'team_professional': 100,
-    'team_business': 200,
-    'team_growth': 300,
-    'team_enterprise': 400,
+    ENTERPRISE_TIER: 400,
 }
 
 
@@ -237,19 +136,8 @@ def normalize_plan_tier(raw: str | None) -> str:
         return value
     if value in PLAN_TIER_ALIASES:
         return PLAN_TIER_ALIASES[value]
-    # lookup_key style: team_business_usd_monthly → team_business
-    # Longer keys first so the most specific tier wins.
-    for tier in sorted(PLAN_CATALOG.keys(), key=len, reverse=True):
-        if value.startswith(tier):
-            return tier
     if 'enterprise' in value:
-        return 'team_enterprise'
-    if 'growth' in value:
-        return 'team_growth'
-    if 'professional' in value:
-        return 'team_professional'
-    if 'business' in value or 'team' in value:
-        return 'team_business'
+        return ENTERPRISE_TIER
     return FREE_TIER
 
 

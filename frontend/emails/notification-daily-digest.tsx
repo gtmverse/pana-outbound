@@ -146,7 +146,7 @@ export default function NotificationDailyDigestEmail({
 
 NotificationDailyDigestEmail.PreviewProps = {
   recipient_name: 'Alex',
-  workspace_name: 'Acme Events',
-  overdue_tasks: [{ title: 'Confirm booth setup', due_label: 'Jun 10, 2026' }],
-  due_today_tasks: [{ title: 'Send attendee list to vendor', due_label: 'Jun 18, 2026' }],
+  workspace_name: 'Acme Inc.',
+  overdue_tasks: [{ title: 'Send proposal to Horizon Labs', due_label: 'Jun 10, 2026' }],
+  due_today_tasks: [{ title: 'Follow up with Taylor Johnson', due_label: 'Jun 18, 2026' }],
 } as NotificationDailyDigestEmailProps;

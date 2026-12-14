@@ -34,19 +34,19 @@ from apps.workspaces.models.workspace import Workspace
 
 LEAD_FORM_EXPORT = (
     "First Name,Last Name,Display Name,Email,Phone Number,Company,Job Title,"
-    "Website,Event,Assign to Sales Rep,Status,LinkedIn URL,Twitter URL,"
+    "Website,Assign to Sales Rep,Status,LinkedIn URL,Twitter URL,"
     "Instagram URL,Facebook URL,Company Name,Company Size,Industry,"
-    "Annual Revenue,Lead Type,Interested In,Decision Role,Budget,Timeline,"
+    "Annual Revenue,Interested In,Decision Role,Budget,Timeline,"
     "Lead Score,Next Follow Up,Next Action,Detailed Next Action,Notes,"
     "Preferred Mode of Communication,Reminder,Consent Given,Custom Tags\n"
     "Rahul,Menon,Rahul Menon,rahul.menon@brightforge.io,+1 415 555 0142,"
     "BrightForge Analytics,VP Marketing,https://brightforge.io,"
-    "Global MarTech Summit,Ananya A M,New,"
+    "Ananya A M,New,"
     "https://linkedin.com/in/rahulmenon-test,https://twitter.com/rahulmenon_test,"
-    ",,BrightForge Analytics,51-200,SaaS / Analytics,$5M-$10M,Hot,"
+    ",,BrightForge Analytics,51-200,SaaS / Analytics,$5M-$10M,"
     "Product Demo,Decision Maker,$10K-$25K,0-3 months,85,2026-10-02,"
     "Schedule Demo Call,Send calendar invite for a 30-min walkthrough,"
-    '"Met at booth 214; very engaged",Email,1 day before,Yes,vip;demo-booked\n'
+    '"Met on a call; very engaged",Email,1 day before,Yes,vip;demo-booked\n'
 )
 
 
@@ -61,7 +61,6 @@ class AutoMappingTests(SimpleTestCase):
 
         self.assertEqual(set(mapping), set(headers))
         self.assertEqual(mapping["Assign to Sales Rep"], "assigned_to")
-        self.assertEqual(mapping["Lead Type"], "event_interest_level")
         self.assertEqual(mapping["Preferred Mode of Communication"], "preferred_contact_method")
         self.assertEqual(mapping["Custom Tags"], "tags")
         self.assertEqual(mapping["Next Follow Up"], "next_follow_up_date")
@@ -126,8 +125,6 @@ class ValueParsingTests(SimpleTestCase):
         cases = {
             ("next_action", "Schedule Demo Call"): "schedule_demo",
             ("next_action", "Send Follow-up Email"): "email",
-            ("event_interest_level", "Hot"): "hot",
-            ("event_interest_level", "medium"): "warm",
             ("decision_role", "Decision Maker"): "decision_maker",
             ("preferred_contact_method", "WhatsApp"): "whatsapp",
             ("follow_up_reminder", "1 day before"): "1_day_before",
@@ -224,7 +221,6 @@ class ImportAllFieldsTests(TestCase):
         self.assertEqual(lead.company_size, "mid_market")
         self.assertEqual(lead.industry, "SaaS / Analytics")
         self.assertEqual(lead.annual_revenue, "1m_10m")
-        self.assertEqual(lead.event_interest_level, "hot")
         self.assertEqual(lead.interested_in, ["product_demo"])
         self.assertEqual(lead.decision_role, "decision_maker")
         self.assertTrue(lead.decision_maker)
@@ -248,7 +244,7 @@ class ImportAllFieldsTests(TestCase):
         )
         # The Notes column reads the notes thread.
         self.assertEqual(
-            LeadNote.objects.get(lead=lead).body, "Met at booth 214; very engaged"
+            LeadNote.objects.get(lead=lead).body, "Met on a call; very engaged"
         )
 
     def test_existing_workspace_tag_is_reused_case_insensitively(self):

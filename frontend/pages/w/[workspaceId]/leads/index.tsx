@@ -27,10 +27,6 @@ import { renderLeadTableCell } from "@/components/leads/renderLeadTableCell";
 import { useLeadStatuses } from "@/hooks/useLeadStatuses";
 import { statusLabel } from "@/lib/lead-statuses";
 import {
-  INTEREST_LEVEL_OPTIONS,
-  labelForOption,
-} from "@/lib/leadFieldOptions";
-import {
   panaLifecycleLabel,
   resolvePanaLifecycleStage,
 } from "@/lib/panaLifecycle";
@@ -112,6 +108,7 @@ import { useListOrdering } from "@/hooks/useListOrdering";
 import { useWorkspaceBilling } from "@/lib/useWorkspaceBilling";
 import { contactsLimitReachedMessage, quotaEnforced } from "@/lib/planUsage";
 import { PlanQuotaBanner } from "@/components/billing/PlanUpgradePanel";
+import { LockedProspects } from "@/components/outbound/locked-prospects";
 import {
   applyPersistedLeadEnrichment,
   enrichSavedLeadContact,
@@ -139,8 +136,6 @@ function parseLeadsQuery(query) {
         : "all",
     source: typeof query.source === "string" ? query.source : "all",
     industry: typeof query.industry === "string" ? query.industry : "all",
-    interest_level:
-      typeof query.interest_level === "string" ? query.interest_level : "all",
     score_range:
       typeof query.score_range === "string" ? query.score_range : "all",
     company_size:
@@ -148,8 +143,6 @@ function parseLeadsQuery(query) {
     annual_revenue:
       typeof query.annual_revenue === "string" ? query.annual_revenue : "all",
     team_id: typeof query.team_id === "string" ? query.team_id : "all",
-    attendee_type:
-      typeof query.attendee_type === "string" ? query.attendee_type : "all",
     assigned_to:
       typeof query.assigned_to === "string" ? query.assigned_to : "all",
     created_from:
@@ -208,12 +201,10 @@ function buildLeadsUrlQuery(patch, router) {
   }
   if (next.source !== "all") q.source = next.source;
   if (next.industry !== "all") q.industry = next.industry;
-  if (next.interest_level !== "all") q.interest_level = next.interest_level;
   if (next.score_range !== "all") q.score_range = next.score_range;
   if (next.company_size !== "all") q.company_size = next.company_size;
   if (next.annual_revenue !== "all") q.annual_revenue = next.annual_revenue;
   if (next.team_id !== "all") q.team_id = next.team_id;
-  if (next.attendee_type !== "all") q.attendee_type = next.attendee_type;
   if (next.assigned_to !== "all") q.assigned_to = next.assigned_to;
   if (next.created_from) q.created_from = next.created_from;
   if (next.created_to) q.created_to = next.created_to;
@@ -368,17 +359,6 @@ const LEAD_BASE_LIST_COLUMNS = [
     sortField: "status",
     alwaysVisible: false,
     defaultVisible: true,
-    headClassName:
-      "min-w-[8.5rem] whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
-    headerButtonClassName:
-      "inline-flex items-center rounded-md px-1 py-0.5 -ml-1 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-  },
-  {
-    id: "event_interest_level",
-    label: "Lead Type",
-    sortField: "event_interest_level",
-    alwaysVisible: false,
-    defaultVisible: false,
     headClassName:
       "min-w-[8.5rem] whitespace-nowrap px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400",
     headerButtonClassName:
@@ -588,12 +568,10 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
     pana_lifecycle_stage,
     source,
     industry,
-    interest_level,
     score_range,
     company_size,
     annual_revenue,
     team_id,
-    attendee_type,
     assigned_to,
     created_from,
     created_to,
@@ -644,12 +622,10 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
     pana_lifecycle_stage,
     source,
     industry,
-    interest_level,
     score_range,
     company_size,
     annual_revenue,
     team_id,
-    attendee_type,
     assigned_to,
     created_from,
     created_to,
@@ -686,9 +662,6 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
     string | null
   >(null);
   const [updatingConsentLeadId, setUpdatingConsentLeadId] = useState<
-    string | null
-  >(null);
-  const [updatingLeadTypeLeadId, setUpdatingLeadTypeLeadId] = useState<
     string | null
   >(null);
   const [updatingSourceLeadId, setUpdatingSourceLeadId] = useState<
@@ -1056,69 +1029,6 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
     [workspaceId],
   );
 
-  const handleLeadTypeChange = useCallback(
-    async (lead: any, newLevel: string) => {
-      if (!workspaceId) return;
-      const nextLevel = (newLevel || "").trim().toLowerCase();
-      const previousLevel = (lead.event_interest_level || "").trim().toLowerCase();
-      if (previousLevel === nextLevel) return;
-
-      const leadId = String(lead.id);
-      const previousScore = lead.lead_score;
-      setUpdatingLeadTypeLeadId(leadId);
-      setLeads((prev) =>
-        prev.map((row) =>
-          String(row.id) === leadId
-            ? { ...row, event_interest_level: nextLevel || null }
-            : row,
-        ),
-      );
-
-      try {
-        const updated = await apiClient.patch(
-          `/v1/${workspaceId}/leads/${lead.slug || lead.id}/`,
-          { event_interest_level: nextLevel },
-        );
-        setLeads((prev) =>
-          prev.map((row) =>
-            String(row.id) === leadId
-              ? {
-                  ...row,
-                  event_interest_level:
-                    updated?.event_interest_level ?? (nextLevel || null),
-                  lead_score:
-                    updated?.lead_score !== undefined
-                      ? updated.lead_score
-                      : row.lead_score,
-                }
-              : row,
-          ),
-        );
-        toast.success(
-          nextLevel
-            ? `Lead type updated to ${labelForOption(nextLevel, INTEREST_LEVEL_OPTIONS)}`
-            : "Lead type cleared",
-        );
-      } catch (error: any) {
-        setLeads((prev) =>
-          prev.map((row) =>
-            String(row.id) === leadId
-              ? {
-                  ...row,
-                  event_interest_level: previousLevel || null,
-                  lead_score: previousScore,
-                }
-              : row,
-          ),
-        );
-        toast.error(error?.message || "Failed to update lead type");
-      } finally {
-        setUpdatingLeadTypeLeadId(null);
-      }
-    },
-    [workspaceId],
-  );
-
   const handleLeadSourceChange = useCallback(
     async (lead: any, newSource: string) => {
       if (!workspaceId) return;
@@ -1147,7 +1057,7 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
         );
         const label =
           apiLeadSourceMap.get(newSource) ||
-          leadSourceLabel(newSource, lead.raw_payload, lead.event_channel, apiLeadSourceMap);
+          leadSourceLabel(newSource, lead.raw_payload, lead.matched_crm_provider, apiLeadSourceMap);
         toast.success(`Source updated to ${label}`);
       } catch (error: any) {
         setLeads((prev) =>
@@ -1434,10 +1344,6 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
           ? handleLeadConsentChange
           : undefined,
         updatingConsentLeadId,
-        onLeadTypeChange: permissions.canEdit
-          ? handleLeadTypeChange
-          : undefined,
-        updatingLeadTypeLeadId,
         onSourceChange: permissions.canEdit
           ? handleLeadSourceChange
           : undefined,
@@ -1470,14 +1376,12 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
       handleLeadStatusChange,
       handleLeadLifecycleChange,
       handleLeadConsentChange,
-      handleLeadTypeChange,
       handleLeadSourceChange,
       handleLeadAssigneeChange,
       handleLeadTagsChange,
       updatingStatusLeadId,
       updatingLifecycleLeadId,
       updatingConsentLeadId,
-      updatingLeadTypeLeadId,
       updatingSourceLeadId,
       apiLeadSources,
       apiLeadSourceMap,
@@ -1965,12 +1869,10 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
     pana_lifecycle_stage,
     source,
     industry,
-    interest_level,
     score_range,
     company_size,
     annual_revenue,
     team_id,
-    attendee_type,
     assigned_to,
     created_from,
     created_to,
@@ -2011,12 +1913,10 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
     pana_lifecycle_stage,
     source,
     industry,
-    interest_level,
     score_range,
     company_size,
     annual_revenue,
     team_id,
-    attendee_type,
     assigned_to,
     created_from,
     created_to,
@@ -2729,6 +2629,7 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
           </div>
           <AgentStack ids={["scout", "quill", "relay", "echo"]} size="sm" />
         </div>
+        {workspaceId ? <LockedProspects workspaceId={workspaceId} className="mb-4" /> : null}
         {contactsLimitReached && workspaceId ? (
           <PlanQuotaBanner
             workspaceId={workspaceId}

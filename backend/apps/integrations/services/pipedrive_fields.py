@@ -1,14 +1,13 @@
 """
-Pipedrive person field provisioning for the event fields in crm_fields.
+Pipedrive person field provisioning for the custom fields in crm_fields.
 
 Pipedrive keys a custom field by a 40-character hash, and a person payload
 writes the field under that key. Provisioning lists every person field, reuses
 one that already has our label (or an alias), creates the rest, and stores the
 resolved key per logical field on Connection.config.
 
-    Lead Source / Event Name / LinkedIn Profile / Pana Lead URL   varchar
+    Lead Source / LinkedIn Profile / Pana Lead URL                varchar
     Event Notes                                                    text
-    Event Lead Interest Level                                      enum
     Event Lead Tags                                                set
     Next Follow-up Date                                            date
 

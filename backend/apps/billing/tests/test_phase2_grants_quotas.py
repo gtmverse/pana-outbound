@@ -18,7 +18,11 @@ from apps.billing.entitlements import (
     usage_snapshot,
 )
 from apps.billing.entitlements.gates import PlanGateError
-from apps.billing.models import CreditLedgerEntry, WorkspaceCreditBalance
+from apps.billing.models import (
+    CreditLedgerEntry,
+    WorkspaceCreditBalance,
+    WorkspacePlanOverride,
+)
 from apps.billing.services.credits.grants import (
     ensure_period_credit_grant,
     period_key_for_workspace,
@@ -32,6 +36,18 @@ from apps.workspaces.services.workspace_invite import invite_email_to_workspace
 User = get_user_model()
 
 
+def _set_overrides(workspace, *, limits=None, tier=''):
+    """Pay as you go has no allotment or caps; contracts set them by override."""
+    WorkspacePlanOverride.objects.update_or_create(
+        workspace=workspace,
+        defaults={
+            'enabled': True,
+            'limit_overrides': limits or {},
+            'effective_plan_tier': tier,
+        },
+    )
+
+
 class PlanCreditGrantTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
@@ -41,11 +57,12 @@ class PlanCreditGrantTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Grant WS',
             owner=self.user,
-            plan_tier='team_professional',
+            plan_tier='team_enterprise',
             plan_segment='team',
             subscription_status='active',
             subscription_current_period_end=timezone.now() + timedelta(days=20),
         )
+        _set_overrides(self.workspace, limits={'ai_credits_month': 5000})
 
     def test_grants_monthly_allotment(self):
         entry = ensure_period_credit_grant(self.workspace)
@@ -64,17 +81,19 @@ class PlanCreditGrantTests(TestCase):
             CreditLedgerEntry.objects.filter(source='plan_grant').count(), 1
         )
 
-    def test_upgrade_tops_up_same_period(self):
+    def test_raised_allotment_tops_up_same_period(self):
         ensure_period_credit_grant(self.workspace)
-        self.workspace.plan_tier = 'team_business'
-        self.workspace.save(update_fields=['plan_tier'])
+        _set_overrides(self.workspace, limits={'ai_credits_month': 10000})
+        self.workspace = Workspace.objects.get(pk=self.workspace.pk)
         top_up = ensure_period_credit_grant(self.workspace)
         self.assertIsNotNone(top_up)
         self.assertEqual(top_up.credits, Decimal('5000.0000'))  # 10000 - 5000
         balance = WorkspaceCreditBalance.objects.get(workspace=self.workspace)
         self.assertEqual(balance.balance, Decimal('10000.0000'))
 
-    def test_free_tier_no_grant(self):
+    def test_pay_as_you_go_has_no_monthly_grant(self):
+        WorkspacePlanOverride.objects.filter(workspace=self.workspace).delete()
+        self.workspace = Workspace.objects.get(pk=self.workspace.pk)
         self.workspace.plan_tier = 'free'
         self.workspace.save(update_fields=['plan_tier'])
         self.assertIsNone(ensure_period_credit_grant(self.workspace))
@@ -94,7 +113,7 @@ class CreditHardStopTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Hard Stop WS',
             owner=self.user,
-            plan_tier='team_professional',
+            plan_tier='free',
             plan_segment='team',
             subscription_status='active',
         )
@@ -124,6 +143,8 @@ class CreditHardStopTests(TestCase):
 
     @override_settings(PLAN_ENFORCEMENT_MODE='hard')
     def test_hard_allows_when_balance_sufficient(self):
+        _set_overrides(self.workspace, limits={'ai_credits_month': 5000})
+        self.workspace = Workspace.objects.get(pk=self.workspace.pk)
         ensure_period_credit_grant(self.workspace)
         entry = record_usage(
             workspace_id=self.workspace.id,
@@ -171,8 +192,13 @@ class SeatContactQuotaTests(TestCase):
         self.assertEqual(count_seats(self.workspace), 1)
 
     @override_settings(PLAN_ENFORCEMENT_MODE='hard')
+    def test_no_seat_cap_on_pay_as_you_go(self):
+        self.assertTrue(check_seats(self.workspace, used=500).allowed)
+
+    @override_settings(PLAN_ENFORCEMENT_MODE='hard')
     def test_invite_blocked_at_seat_limit(self):
-        # Free plan seats=1; owner already occupies it
+        # A contract seat cap of 1; the owner already occupies it.
+        _set_overrides(self.workspace, limits={'seats': 1})
         outcome = invite_email_to_workspace(
             self.workspace,
             self.owner,
@@ -219,18 +245,14 @@ class SeatContactQuotaTests(TestCase):
         self.assertTrue(outcome['ok'])
 
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
-    def test_team_seats_still_follow_enforcement_mode(self):
-        self.workspace.plan_tier = 'team_professional'
-        self.workspace.plan_segment = 'team'
-        self.workspace.save(update_fields=['plan_tier', 'plan_segment'])
+    def test_seat_cap_follows_enforcement_mode(self):
+        _set_overrides(self.workspace, limits={'seats': 5})
 
         self.assertTrue(check_seats(self.workspace, used=5).allowed)
 
     @override_settings(PLAN_ENFORCEMENT_MODE='hard')
-    def test_team_seats_blocked_at_limit_under_hard_enforcement(self):
-        self.workspace.plan_tier = 'team_professional'
-        self.workspace.plan_segment = 'team'
-        self.workspace.save(update_fields=['plan_tier', 'plan_segment'])
+    def test_seat_cap_blocks_under_hard_enforcement(self):
+        _set_overrides(self.workspace, limits={'seats': 5})
 
         self.assertFalse(check_seats(self.workspace, used=5).allowed)
 
@@ -251,6 +273,7 @@ class SeatContactQuotaTests(TestCase):
 
     @override_settings(PLAN_ENFORCEMENT_MODE='hard')
     def test_contacts_quota_assert(self):
+        _set_overrides(self.workspace, limits={'contacts': 10})
         for i in range(10):
             person = Person.objects.create(primary_email=f'c{i}@test.com')
             Lead.objects.create(
@@ -262,3 +285,37 @@ class SeatContactQuotaTests(TestCase):
         self.assertEqual(count_contacts(self.workspace), 10)
         with self.assertRaises(PlanGateError):
             assert_quota(self.workspace, 'contacts', used=10, delta=1)
+
+
+@override_settings(WELCOME_CREDITS=150)
+class WelcomeGrantTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email='welcome@test.com',
+            password='secret123',
+        )
+        self.workspace = Workspace.objects.create(
+            name='Welcome WS',
+            owner=self.user,
+            plan_tier='free',
+            plan_segment='team',
+        )
+
+    def test_signup_grants_welcome_credits_once(self):
+        from apps.billing.services.credits.grants import grant_signup_credits
+
+        grant_signup_credits(self.workspace)
+        grant_signup_credits(self.workspace)
+
+        entries = CreditLedgerEntry.objects.filter(
+            workspace=self.workspace, source='welcome_grant'
+        )
+        self.assertEqual(entries.count(), 1)
+        self.assertEqual(entries.get().credits, Decimal('150.0000'))
+        balance = WorkspaceCreditBalance.objects.get(workspace=self.workspace)
+        self.assertEqual(balance.balance, Decimal('150.0000'))
+        self.assertFalse(
+            CreditLedgerEntry.objects.filter(
+                workspace=self.workspace, source='plan_grant'
+            ).exists()
+        )

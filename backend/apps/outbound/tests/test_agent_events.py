@@ -58,11 +58,25 @@ class AgentEventSignalTests(TestCase):
         shifted = AgentEvent.objects.get(workspace=self.ws, kind="capacity_shifted")
         self.assertIn("away from", shifted.text)
 
+    def _lead(self):
+        from apps.leads.models import Lead, Person
+
+        person = Person.objects.create(primary_email="lena@novastone.io", full_name="Lena Fox")
+        return Lead.objects.create(
+            workspace=self.ws, person=person, email="lena@novastone.io", first_name="Lena",
+            company="Novastone", job_title="Head of SEO", source="autopilot",
+        )
+
     def test_prospect_lifecycle_no_duplicates(self):
         cl = CampaignLead.objects.create(
             campaign=self.campaign, apollo_person_id="p1",
             preview={"first_name": "Lena", "title": "Head of SEO", "company": "Novastone"},
         )
+        # Spotted in search but not unlocked yet: no "Found" event.
+        self.assertNotIn("found_prospect", self.kinds())
+        cl.lead = self._lead()
+        cl.stage = CampaignLead.Stage.VERIFIED
+        cl.save()
         found = AgentEvent.objects.get(workspace=self.ws, kind="found_prospect")
         self.assertEqual(found.agent, "scout")
         self.assertEqual(found.text, 'Found Lena (Head of SEO, Novastone) for "SaaS sales"')
@@ -77,6 +91,26 @@ class AgentEventSignalTests(TestCase):
         self.assertEqual(kinds.count("found_prospect"), 1)
         self.assertEqual(kinds.count("wrote_email"), 1)
         self.assertEqual(kinds.count("queued_email"), 1)
+
+    def test_locked_then_found_once_unlocked(self):
+        cl = CampaignLead.objects.create(
+            campaign=self.campaign, apollo_person_id="p2",
+            preview={"first_name": "Don", "title": "CEO", "company": "Translational Software"},
+        )
+        cl.stage = CampaignLead.Stage.LOCKED
+        cl.save()
+        cl.save()
+        locked = AgentEvent.objects.get(workspace=self.ws, kind="locked_prospect")
+        self.assertEqual(
+            locked.text,
+            'Don (CEO, Translational Software) is locked for "SaaS sales": waiting for Apollo to unlock',
+        )
+        self.assertNotIn("found_prospect", self.kinds())
+        cl.lead = self._lead()
+        cl.stage = CampaignLead.Stage.VERIFIED
+        cl.save()
+        self.assertEqual(self.kinds().count("found_prospect"), 1)
+        self.assertEqual(self.kinds().count("locked_prospect"), 1)
 
     def test_log_never_raises(self):
         self.assertIsNone(agent_events.log("not-a-uuid", "atlas", "x", "y"))

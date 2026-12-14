@@ -29,7 +29,7 @@ class LeadNotesFilterTests(TestCase):
         self._lead("thread@example.com", thread=["Follow up about pricing tiers"])
         # Both, neither mentions pricing.
         self._lead(
-            "other@example.com", notes="Met at booth", thread=["Sent the deck"], status="contacted"
+            "other@example.com", notes="Met at webinar", thread=["Sent the deck"], status="contacted"
         )
         # No notes at all.
         self._lead("blank@example.com", notes="")

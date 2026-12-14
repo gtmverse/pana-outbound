@@ -1,10 +1,26 @@
 import logging
+import threading
 from typing import Any
 
 import requests
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
+
+# Apollo's error code (e.g. BILLING.AUTHORIZATION.PROSPECTING_PAUSED_FOR_PAYMENT)
+# from the last failed call on this thread.
+_last_error = threading.local()
+
+
+def _remember_error(response) -> None:
+    code = ""
+    try:
+        body = response.json() or {}
+        details = body.get("error_details") or {}
+        code = str(details.get("code") or body.get("error_code") or "")
+    except Exception:
+        pass
+    _last_error.code = code
 
 
 class ApolloService:
@@ -26,6 +42,11 @@ class ApolloService:
         }
 
     @classmethod
+    def last_error_code(cls) -> str:
+        """Apollo's error code from the last failed call on this thread, or ''."""
+        return getattr(_last_error, "code", "") or ""
+
+    @classmethod
     def match_person(cls, email: str) -> tuple[dict | None, int]:
         """Match and enrich person data by email."""
         return cls.match_person_params(email=email)
@@ -37,6 +58,7 @@ class ApolloService:
         Accepts email, linkedin_url, first_name, last_name, organization_name, etc.
         Returns (person_data, status_code).
         """
+        _last_error.code = ""
         headers = cls._headers()
         if not headers:
             return None, 401
@@ -79,6 +101,7 @@ class ApolloService:
                 except Exception:
                     logger.exception("Failed to record Apollo people-match credits")
                 return data.get("person"), 200
+            _remember_error(response)
             logger.warning(
                 "Apollo API error: %s - %s",
                 response.status_code,
@@ -106,6 +129,7 @@ class ApolloService:
         {"person_titles": [...], "person_locations": [...]}.
         Returns ({"people": [...], "total_entries": n}, status_code).
         """
+        _last_error.code = ""
         headers = cls._headers()
         if not headers:
             return None, 401
@@ -142,6 +166,7 @@ class ApolloService:
                     "people": data.get("people") or [],
                     "total_entries": data.get("total_entries") or 0,
                 }, 200
+            _remember_error(response)
             logger.warning(
                 "Apollo people search error: %s - %s",
                 response.status_code,
@@ -165,6 +190,7 @@ class ApolloService:
         Enrich company firmographics via Apollo Organization Enrichment API.
         Returns (organization_data, status_code).
         """
+        _last_error.code = ""
         headers = cls._headers()
         if not headers:
             return None, 401
@@ -200,6 +226,7 @@ class ApolloService:
                 except Exception:
                     logger.exception("Failed to record Apollo org-enrich credits")
                 return data.get("organization"), 200
+            _remember_error(response)
             logger.warning(
                 "Apollo org enrich error: %s - %s",
                 response.status_code,

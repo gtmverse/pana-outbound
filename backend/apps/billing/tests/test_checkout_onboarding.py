@@ -50,11 +50,11 @@ class CheckoutReturnPathTests(TestCase):
 
 
 class CatalogCheckoutKeyTests(TestCase):
-    def test_team_plans_are_checkoutable(self):
-        self.assertTrue(
+    def test_old_team_plans_are_not_checkoutable(self):
+        self.assertFalse(
             is_checkoutable_lookup_key("team_professional_usd_monthly")
         )
-        self.assertTrue(is_checkoutable_lookup_key("team_growth_usd_monthly"))
+        self.assertFalse(is_checkoutable_lookup_key("team_growth_usd_monthly"))
 
     def test_removed_individual_plans_are_not_checkoutable(self):
         self.assertFalse(is_checkoutable_lookup_key("individual_solo_usd_monthly"))

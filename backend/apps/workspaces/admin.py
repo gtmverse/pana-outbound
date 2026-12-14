@@ -8,7 +8,6 @@ from .models import (
     WorkspaceCompanyProfile,
     WorkspaceCompetitor,
     WorkspaceICPOption,
-    WorkspacePublicHost,
 )
 
 @admin.register(Workspace)
@@ -49,17 +48,3 @@ class WorkspaceICPOptionAdmin(admin.ModelAdmin):
     search_fields = ("value", "workspace__name")
     readonly_fields = ("normalized_value", "created_at", "updated_at")
     raw_id_fields = ("workspace", "created_by")
-
-
-@admin.register(WorkspacePublicHost)
-class WorkspacePublicHostAdmin(admin.ModelAdmin):
-    list_display = (
-        "hostname",
-        "workspace",
-        "service_type",
-        "status",
-        "is_primary",
-        "verified_at",
-    )
-    list_filter = ("status", "service_type", "provider")
-    search_fields = ("hostname", "workspace__name")

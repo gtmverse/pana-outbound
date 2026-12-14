@@ -7,8 +7,7 @@ from .workspace import Workspace
 class WorkspaceICPProfile(models.Model):
     """
     Account-level ideal customer profile. A workspace can keep several (one per
-    audience) and marks one as the default; events can pick a specific profile.
-    Event-planning inputs (budgets, booth tiers) stay on WorkspaceICPConfig.
+    audience) and marks one as the default.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

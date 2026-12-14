@@ -105,7 +105,6 @@ def _serialize(row):
         "contact_name": _contact_name(lead),
         "job_title": lead.job_title or "",
         "company": lead.company or "",
-        "event_name": lead.event_name or "",
         "email": lead.email or "",
         "tags": _tag_labels(lead.tags),
         "next_follow_up_at": row.next_follow_up_at.isoformat(),
@@ -156,7 +155,6 @@ def _matches_bucket(row, bucket, today, week_start, week_end, zone):
 def _apply_filters(rows, params, zone):
     search = _text(params.get("q") or params.get("search"), 120).lower()
     status = _text(params.get("status"), 20)
-    event = _text(params.get("event"), 150)
     tag = _text(params.get("tag"), 80).lower()
     bucket = _text(params.get("bucket"), 20) or "all"
     if bucket not in BUCKETS:
@@ -168,8 +166,6 @@ def _apply_filters(rows, params, zone):
         lead = row.contact
         if status and status != "all" and row.status != status:
             continue
-        if event and event != "all" and (lead.event_name or "") != event:
-            continue
         if tag and tag != "all":
             labels = [label.lower() for label in _tag_labels(lead.tags)]
             if tag not in labels:
@@ -179,7 +175,6 @@ def _apply_filters(rows, params, zone):
                 [
                     _contact_name(lead),
                     lead.company or "",
-                    lead.event_name or "",
                     lead.email or "",
                     lead.job_title or "",
                 ]
@@ -205,7 +200,6 @@ def _summary_payload(rows, zone, month_value):
         "completed": 0,
         "meetings_booked": 0,
     }
-    events = set()
     tags = set()
     calendar = {}
     window_total = 0
@@ -237,8 +231,6 @@ def _summary_payload(rows, zone, month_value):
     for row in rows:
         lead = row.contact
         counts["all"] += 1
-        if lead.event_name:
-            events.add(lead.event_name)
         for label in _tag_labels(lead.tags):
             tags.add(label)
         if _matches_bucket(row, "due_now", today, week_start, week_end, zone):
@@ -274,7 +266,6 @@ def _summary_payload(rows, zone, month_value):
         "completed": counts["completed"],
         "meetings_booked": counts["meetings_booked"],
         "all": counts["all"],
-        "events": sorted(events),
         "tags": sorted(tags),
         "calendar": [calendar[key] for key in sorted(calendar)],
         "month": month_start.strftime("%Y-%m"),

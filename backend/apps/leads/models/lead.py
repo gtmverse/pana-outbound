@@ -69,18 +69,13 @@ class Lead(models.Model):
     )
     person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name='leads')
     
-    # Event Snapshot (optional - not used for demo_booking leads)
-    event_name = models.CharField(max_length=150, blank=True)
-    event_date = models.DateField(null=True, blank=True)
-    event_channel = models.CharField(max_length=100, blank=True)
+    # CRM whose record id is stored in matched_crm_id (e.g. "hubspot").
+    matched_crm_provider = models.CharField(max_length=100, blank=True)
 
     # Capture Details
     source = models.CharField(max_length=50, choices=SOURCE_CHOICES)
     captured_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='captured_leads')
     captured_at = models.DateTimeField(auto_now_add=True)
-
-    # Event Lead Source — set once when the event lead is created; never overwrite.
-    event_lead_source = models.CharField(max_length=40, blank=True, default="")
 
     # First-touch attribution (immutable once set)
     first_capture_method = models.CharField(max_length=40, blank=True, default="")
@@ -89,18 +84,15 @@ class Lead(models.Model):
     first_source_medium = models.CharField(max_length=100, blank=True, default="")
     first_source_platform = models.CharField(max_length=100, blank=True, default="")
     first_campaign = models.CharField(max_length=255, blank=True, default="")
-    first_event_phase = models.CharField(max_length=20, blank=True, default="")
     first_touch_at = models.DateTimeField(null=True, blank=True)
 
     # Latest-touch attribution (engagement activities only)
-    latest_event_source = models.CharField(max_length=40, blank=True, default="")
     latest_capture_method = models.CharField(max_length=40, blank=True, default="")
     latest_activity_source = models.CharField(max_length=255, blank=True, default="")
     latest_source_channel = models.CharField(max_length=40, blank=True, default="")
     latest_source_medium = models.CharField(max_length=100, blank=True, default="")
     latest_source_platform = models.CharField(max_length=100, blank=True, default="")
     latest_campaign = models.CharField(max_length=255, blank=True, default="")
-    latest_event_phase = models.CharField(max_length=20, blank=True, default="")
     latest_touch_at = models.DateTimeField(null=True, blank=True)
 
     # Raw attribution (last known / capture-time UTMs)
@@ -177,17 +169,7 @@ class Lead(models.Model):
     )
     employee_count = models.IntegerField(blank=True, null=True)
     
-    # Event Qualification
-    event_interest_level = models.CharField(
-        max_length=10,
-        choices=[
-            ('cold', 'Cold'),
-            ('warm', 'Warm'),
-            ('hot', 'Hot'),
-        ],
-        blank=True,
-        null=True
-    )
+    # Qualification
     decision_maker = models.BooleanField(default=False)
     decision_role = models.CharField(
         max_length=32,

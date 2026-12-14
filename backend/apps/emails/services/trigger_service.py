@@ -134,8 +134,6 @@ class EmailTriggerService:
             'team_member_email': getattr(captured_by, 'email', '') or '',
             'assigned_to_name': _user_display_name(assigned_to),
             'assigned_to_email': getattr(assigned_to, 'email', '') or '',
-            # Legacy free-text label on the lead; kept so older templates render.
-            'event_name': getattr(lead, 'event_name', '') or '',
             # Autopilot / AI-generated sequence variables.
             'lead_title': getattr(lead, 'job_title', '') or '',
             'personalized_line': _outbound_opener(lead),

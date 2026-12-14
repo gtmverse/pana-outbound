@@ -39,15 +39,14 @@ class LeadQualificationNormalizationTests(TestCase):
 
     def test_coerce_incoming_choice_fields_empty_strings(self):
         data = coerce_incoming_choice_fields(
-            {"company_size": "", "customer_type": "", "event_interest_level": ""}
+            {"company_size": "", "customer_type": ""}
         )
         self.assertIsNone(data["company_size"])
         self.assertIsNone(data["customer_type"])
-        self.assertIsNone(data["event_interest_level"])
 
-    def test_coerce_incoming_choice_fields_legacy_interest(self):
-        data = coerce_incoming_choice_fields({"event_interest_level": "high"})
-        self.assertEqual(data["event_interest_level"], "hot")
+    def test_coerce_incoming_choice_fields_legacy_timeline(self):
+        data = coerce_incoming_choice_fields({"purchase_timeline": "6_plus_months"})
+        self.assertEqual(data["purchase_timeline"], "future")
 
 
 class LeadQualificationApiTests(TestCase):
@@ -75,7 +74,6 @@ class LeadQualificationApiTests(TestCase):
                 "first_name": "Buyer",
                 "last_name": "Lead",
                 "company": "Acme",
-                "event_interest_level": "hot",
                 "interested_in": ["product_demo", "pricing"],
                 "decision_role": "decision_maker",
                 "purchase_timeline": "0_30_days",
@@ -129,7 +127,6 @@ class LeadQualificationApiTests(TestCase):
                 "source": "manual",
                 "company_size": "",
                 "customer_type": "",
-                "event_interest_level": "",
                 "purchase_timeline": "",
             },
             format="json",
@@ -138,9 +135,8 @@ class LeadQualificationApiTests(TestCase):
         lead = Lead.objects.get(email="mobile@acme.com")
         self.assertIsNone(lead.company_size)
         self.assertIsNone(lead.customer_type)
-        self.assertIsNone(lead.event_interest_level)
 
-    def test_create_maps_legacy_event_interest_level(self):
+    def test_create_ignores_removed_event_interest_level(self):
         response = self.client.post(
             self.url,
             {
@@ -149,9 +145,9 @@ class LeadQualificationApiTests(TestCase):
                 "last_name": "Interest",
                 "company": "Acme",
                 "source": "manual",
-                "event_interest_level": "medium",
+                "event_interest_level": "high",
             },
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data["event_interest_level"], "warm")
+        self.assertNotIn("event_interest_level", response.data)

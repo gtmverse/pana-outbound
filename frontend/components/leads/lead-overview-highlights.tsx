@@ -6,18 +6,10 @@ import {
   HiOutlineBuildingOffice2,
   HiOutlineCalendarDays,
   HiOutlineChartBar,
-  HiOutlineChevronDown,
-  HiOutlineFire,
   HiOutlineMapPin,
   HiOutlinePhone,
   HiOutlinePencil,
 } from "react-icons/hi2";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import apiClient from "@/lib/apiClient";
 import EditableRecordValue from "@/components/leads/editable-record-value";
 import LeadAdditionalContacts from "@/components/leads/LeadAdditionalContacts";
@@ -35,18 +27,6 @@ import {
 import { FollowUpDateTimeInput } from "@/components/leads/follow-up-datetime-input";
 import { cn } from "@/lib/utils";
 import { toast } from "react-hot-toast";
-
-const INTEREST_LEVEL_OPTIONS = [
-  { value: "cold", label: "Cold" },
-  { value: "warm", label: "Warm" },
-  { value: "hot", label: "Hot" },
-] as const;
-
-const INTEREST_LEVEL_LABELS: Record<string, string> = {
-  cold: "Cold",
-  warm: "Warm",
-  hot: "Hot",
-};
 
 function icpStatusLabel(score: number | null | undefined): string {
   if (score == null) return "Not scored";
@@ -214,11 +194,6 @@ export default function LeadOverviewHighlights({
         label="AI lead score"
         score={lead.ai_lead_score}
         icon={HiOutlineChartBar}
-      />
-      <InterestLevelTile
-        lead={lead}
-        canEdit={canEdit}
-        onSave={(level) => patchLead({ event_interest_level: level || "" })}
       />
       <NextFollowUpTile
         lead={lead}
@@ -427,72 +402,6 @@ function ComputedScoreTile({
       ) : (
         <span className="text-sm text-gray-500">Not scored</span>
       )}
-    </HighlightTileShell>
-  );
-}
-
-function InterestLevelTile({
-  lead,
-  canEdit,
-  onSave,
-}: {
-  lead: any;
-  canEdit: boolean;
-  onSave: (level: string) => Promise<void>;
-}) {
-  const level = lead.event_interest_level || "";
-  const label = level
-    ? INTEREST_LEVEL_LABELS[level.toLowerCase()] || level.replace(/_/g, " ")
-    : "";
-
-  if (!canEdit) {
-    return (
-      <HighlightTileShell label="Interest level" icon={HiOutlineFire}>
-        <span
-          className={cn(
-            "text-sm",
-            label ? "font-medium text-gray-900" : "text-gray-400",
-          )}
-        >
-          {label || "Not rated"}
-        </span>
-      </HighlightTileShell>
-    );
-  }
-
-  return (
-    <HighlightTileShell label="Interest level" icon={HiOutlineFire}>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="group/tile flex w-full min-w-0 items-center gap-1 rounded-md border border-transparent px-1 py-0.5 text-left transition-colors hover:border-gray-200 hover:bg-gray-50"
-          >
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate text-sm",
-                label ? "font-medium text-gray-900" : "italic text-gray-400",
-              )}
-            >
-              {label || "Not rated"}
-            </span>
-            <HiOutlineChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400 opacity-0 transition-opacity group-hover/tile:opacity-100" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-40">
-          <DropdownMenuItem onClick={() => void onSave("")}>
-            <span className="text-gray-400">Not rated</span>
-          </DropdownMenuItem>
-          {INTEREST_LEVEL_OPTIONS.map((opt) => (
-            <DropdownMenuItem
-              key={opt.value}
-              onClick={() => void onSave(opt.value)}
-            >
-              {opt.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
     </HighlightTileShell>
   );
 }

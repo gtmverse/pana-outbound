@@ -34,12 +34,22 @@ VALID_EMAIL_STATUSES = {"verified"}
 
 
 class ApolloUnavailable(Exception):
-    """Apollo could not answer. `forbidden` means the key itself is not allowed (401/403)."""
+    """Apollo could not answer.
 
-    def __init__(self, message: str = "", *, status: int | None = None):
+    `forbidden`: the key itself is not allowed (401/403).
+    `billing`: Apollo paused prospecting on the account (payment issue).
+    """
+
+    def __init__(self, message: str = "", *, status: int | None = None, billing: bool = False):
         super().__init__(message)
         self.status = status
-        self.forbidden = status in (401, 403)
+        self.billing = billing
+        self.forbidden = status in (401, 403) and not billing
+
+
+def is_billing_block(status: int, code: str) -> bool:
+    """Apollo refuses because of the Apollo account's billing, not this person."""
+    return status == 402 or (code or "").upper().startswith("BILLING")
 
 
 def search_filters(icp: ICP) -> dict:
@@ -62,6 +72,12 @@ def _search(icp: ICP, *, page: int, per_page: int) -> dict:
         return sandbox.search_people(search_filters(icp), page=page, per_page=per_page)
     data, status = ApolloService.search_people(search_filters(icp), page=page, per_page=per_page)
     if data is None:
+        if is_billing_block(status, ApolloService.last_error_code()):
+            raise ApolloUnavailable(
+                "Apollo has paused prospecting until a payment issue on the Apollo account is resolved.",
+                status=status,
+                billing=True,
+            )
         raise ApolloUnavailable(f"Apollo search failed (status {status}).", status=status)
     return data
 
@@ -142,7 +158,13 @@ def unlock_person(apollo_id: str, *, workspace_id=None) -> dict | None:
     # outbound rate, so the vendor-cost ledger row is skipped.
     with credits_scope(workspace_id=workspace_id, feature="lead_enrich"):
         person, status = ApolloService.match_person_params(id=apollo_id)
-    if status in (401, 429) or status >= 500:
+    if is_billing_block(status, ApolloService.last_error_code()):
+        raise ApolloUnavailable(
+            "Apollo has paused prospecting until a payment issue on the Apollo account is resolved.",
+            status=status,
+            billing=True,
+        )
+    if status in (401, 403, 429) or status >= 500:
         raise ApolloUnavailable(f"Apollo unlock failed (status {status}).", status=status)
     if not person:
         return None

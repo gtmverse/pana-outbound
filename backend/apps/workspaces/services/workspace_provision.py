@@ -28,16 +28,7 @@ def _icp_defaults_from_session(session: OnboardingSession | None) -> dict:
         return {}
     from apps.onboarding.services.onboarding_service import OnboardingService
 
-    annual_budget = None
     expected_revenue = None
-
-    try:
-        if session.event_budget:
-            annual_budget = Decimal(
-                str(session.event_budget).replace("$", "").replace(",", "").strip()
-            )
-    except (InvalidOperation, ValueError):
-        annual_budget = None
 
     try:
         if session.average_deal_size:
@@ -57,7 +48,6 @@ def _icp_defaults_from_session(session: OnboardingSession | None) -> dict:
             session.target_company_sizes
         ),
         "preferred_regions": [session.target_region] if session.target_region else [],
-        "annual_event_budget": annual_budget,
         "expected_revenue_per_lead": expected_revenue,
     }
 

@@ -48,6 +48,5 @@ export function mergeLeadFieldAliases(lead: Record<string, unknown>): Record<str
     annual_revenue: pick("annual_revenue", "annualRevenue"),
     company_size: pick("company_size", "companySize"),
     employee_count: pick("employee_count", "employeeCount"),
-    event_interest_level: pick("event_interest_level", "eventInterestLevel"),
   };
 }

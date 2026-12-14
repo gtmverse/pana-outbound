@@ -43,12 +43,11 @@ class LeadCsvExportTests(TestCase):
             company='Acme',
             job_title='Director',
             status='qualified',
-            event_interest_level='hot',
             next_follow_up_date=timezone.make_aware(datetime(2026, 5, 22, 9, 0)),
             lead_score=80,
             captured_by=self.user,
             assigned_to=self.user,
-            notes='Legacy booth note',
+            notes='Legacy call note',
             city='Austin',
             country='United States',
             custom_fields_data={'budget': 'Enterprise'},
@@ -82,7 +81,7 @@ class LeadCsvExportTests(TestCase):
         self.assertIn('Notes', header)
         self.assertIn('Account', header)
         self.assertIn('Lifecycle', header)
-        self.assertIn('Lead Type', header)
+        self.assertNotIn('Lead Type', header)
         self.assertIn('Next Follow Up', header)
         self.assertIn('Assigned to', header)
         self.assertIn('Created by', header)
@@ -98,9 +97,8 @@ class LeadCsvExportTests(TestCase):
         row = parsed[0]
         self.assertEqual(row['Email'], 'alice@example.com')
         self.assertEqual(row['Company'], 'Acme')
-        self.assertEqual(row['Notes'], 'Legacy booth note')
+        self.assertEqual(row['Notes'], 'Legacy call note')
         self.assertEqual(row['Lifecycle'], 'Lead')
-        self.assertEqual(row['Lead Type'], 'Hot')
         self.assertIn('2026-05-22', row['Next Follow Up'])
         self.assertEqual(row['Assigned to'], 'Export Tester')
         self.assertEqual(row['Created by'], 'Export Tester')

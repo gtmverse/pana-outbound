@@ -33,7 +33,6 @@ import {
   Plus,
   Columns3Cog,
   ShieldCheck,
-  Flame,
   Search,
   StickyNote,
   Tag,
@@ -84,7 +83,6 @@ const COLUMN_ICONS: Record<string, LucideIcon> = {
   linkedin_url: Linkedin,
   job_title: Tag,
   status: Tag,
-  event_interest_level: Flame,
   next_follow_up_date: Calendar,
   source: Hash,
   event: Calendar,
@@ -95,7 +93,6 @@ const COLUMN_ICONS: Record<string, LucideIcon> = {
   assigned_to: User,
   notes: StickyNote,
   tags: Tag,
-  event_name: Calendar,
   consent_given: ShieldCheck,
 };
 

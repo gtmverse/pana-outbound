@@ -61,7 +61,7 @@ class MicrosoftDynamics365PushTests(TestCase):
     @patch('apps.integrations.services.microsoft_dynamics_365_service.get_valid_access_token', return_value=('token', None))
     @patch('requests.patch')
     def test_push_updates_existing_contact(self, mock_patch, _mock_token):
-        lead = self._lead(matched_crm_id='dyn-99', event_channel='microsoft-dynamics-365')
+        lead = self._lead(matched_crm_id='dyn-99', matched_crm_provider='microsoft-dynamics-365')
 
         mock_resp = MagicMock()
         mock_resp.status_code = 204
@@ -77,7 +77,7 @@ class MicrosoftDynamics365PushTests(TestCase):
     @patch('requests.get')
     @patch('requests.post')
     def test_push_creates_contact_when_no_crm_id(self, mock_post, mock_get, _mock_token):
-        lead = self._lead(matched_crm_id='', event_channel='')
+        lead = self._lead(matched_crm_id='', matched_crm_provider='')
 
         mock_search_resp = MagicMock()
         mock_search_resp.status_code = 204
@@ -96,13 +96,13 @@ class MicrosoftDynamics365PushTests(TestCase):
         self.assertIsNone(err)
         lead.refresh_from_db()
         self.assertEqual(lead.matched_crm_id, 'dyn-new-123')
-        self.assertEqual(lead.event_channel, 'microsoft-dynamics-365')
+        self.assertEqual(lead.matched_crm_provider, 'microsoft-dynamics-365')
 
     @patch('apps.integrations.services.microsoft_dynamics_365_service.get_valid_access_token', return_value=('token', None))
     @patch('requests.get')
     @patch('requests.patch')
     def test_push_links_existing_contact_by_email(self, mock_patch, mock_get, _mock_token):
-        lead = self._lead(matched_crm_id='', event_channel='')
+        lead = self._lead(matched_crm_id='', matched_crm_provider='')
 
         mock_search_resp = MagicMock()
         mock_search_resp.status_code = 200
@@ -121,7 +121,7 @@ class MicrosoftDynamics365PushTests(TestCase):
         self.assertIsNone(err)
         lead.refresh_from_db()
         self.assertEqual(lead.matched_crm_id, 'dyn-existing-999')
-        self.assertEqual(lead.event_channel, 'microsoft-dynamics-365')
+        self.assertEqual(lead.matched_crm_provider, 'microsoft-dynamics-365')
 
     @patch('apps.integrations.services.microsoft_dynamics_365_service.push_lead_to_dynamics')
     def test_bulk_push_api_endpoint(self, mock_push_lead):
@@ -158,7 +158,7 @@ class MicrosoftDynamics365PushTests(TestCase):
         lead = self._lead(
             email="hub@test.com",
             first_name="Hub",
-            event_channel="hubspot",
+            matched_crm_provider="hubspot",
             matched_crm_id="999",
         )
 

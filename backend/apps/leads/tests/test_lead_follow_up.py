@@ -58,7 +58,7 @@ class LeadFollowUpApiTests(TestCase):
                 "next_follow_up_date": "2026-05-22T09:00:00",
                 "next_action": "schedule_demo",
                 "detailed_next_action": "Schedule product demo with the solution team.",
-                "notes": "Met at booth 4, interested in demo",
+                "notes": "Met at webinar 4, interested in demo",
                 "preferred_contact_method": "email",
                 "follow_up_reminder": "1_day_before",
             },
@@ -75,7 +75,7 @@ class LeadFollowUpApiTests(TestCase):
         lead = Lead.objects.get(email="follow@acme.com")
         self.assertEqual(lead.next_action, "schedule_demo")
         self.assertEqual(lead.follow_up_reminder, "1_day_before")
-        self.assertEqual(lead.notes, "Met at booth 4, interested in demo")
+        self.assertEqual(lead.notes, "Met at webinar 4, interested in demo")
 
         # Verify IndividualFollowUp is automatically created and linked with only notes
         from apps.users.models import IndividualFollowUp
@@ -85,7 +85,7 @@ class LeadFollowUpApiTests(TestCase):
         self.assertEqual(fu.status, IndividualFollowUp.STATUS_TODO)
         self.assertEqual(fu.workspace, self.workspace)
         self.assertEqual(fu.next_follow_up_at, lead.next_follow_up_date)
-        self.assertEqual(fu.notes, "Met at booth 4, interested in demo")
+        self.assertEqual(fu.notes, "Met at webinar 4, interested in demo")
 
         # Verify it appears in the Follow-ups tab API endpoint
         fu_url = f"/api/v1/users/workspaces/{self.workspace.id}/follow-ups/"
@@ -98,7 +98,7 @@ class LeadFollowUpApiTests(TestCase):
         self.assertEqual(item["company"], "Acme")
         self.assertEqual(item["status"], "todo")
         self.assertEqual(item["next_action"], "schedule_demo")
-        self.assertEqual(item["notes"], "Met at booth 4, interested in demo")
+        self.assertEqual(item["notes"], "Met at webinar 4, interested in demo")
 
     def test_create_lead_without_follow_up_does_not_create_record(self):
         from apps.users.models import IndividualFollowUp

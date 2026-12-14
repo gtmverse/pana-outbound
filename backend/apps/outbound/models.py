@@ -247,6 +247,9 @@ class CampaignLead(models.Model):
 
     class Stage(models.TextChoices):
         SOURCED = "sourced", "Sourced"
+        # Found in search but not unlocked yet (Apollo blocked the unlock);
+        # retried on later runs.
+        LOCKED = "locked", "Locked"
         ENRICHED = "enriched", "Enriched"
         VERIFIED = "verified", "Verified"
         DRAFTED = "drafted", "Drafted"

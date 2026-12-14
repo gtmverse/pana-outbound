@@ -69,7 +69,7 @@ export const DEMO_BOOKING_CONDITION_FIELDS: FilterFieldDef[] = [
   },
   {
     key: "event_name",
-    label: "Event",
+    label: "Meeting",
     type: "text",
     icon: "calendar",
     operators: TEXT_OPERATORS,

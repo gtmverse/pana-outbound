@@ -57,7 +57,11 @@ class Command(BaseCommand):
 
             for cl in CampaignLead.objects.filter(campaign=c).select_related("lead", "campaign"):
                 ref = str(cl.pk)
-                log(ws, ev.SCOUT, "found_prospect", ev.found_text(cl), campaign=c, lead=cl.lead_id, ref=ref, at=cl.created_at)
+                if cl.lead_id:
+                    log(ws, ev.SCOUT, "found_prospect", ev.found_text(cl), campaign=c, lead=cl.lead_id, ref=ref,
+                        at=cl.created_at)
+                elif cl.stage == Stage.LOCKED:
+                    log(ws, ev.SCOUT, "locked_prospect", ev.locked_text(cl), campaign=c, ref=ref, at=cl.created_at)
                 name = ev.lead_name(cl.lead, cl.preview)
                 if cl.stage == Stage.DRAFTED or (cl.stage in AFTER_ENROLL and cl.enrolled_at):
                     # Between finding and queuing, so the three steps read in order.

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 interface SourceRecordSelectProps {
   source?: string | null;
   rawPayload?: Record<string, unknown> | null;
-  eventChannel?: string | null;
+  crmProvider?: string | null;
   canEdit?: boolean;
   onSave: (source: string) => Promise<void>;
 }
@@ -21,7 +21,7 @@ interface SourceRecordSelectProps {
 export default function SourceRecordSelect({
   source,
   rawPayload,
-  eventChannel,
+  crmProvider,
   canEdit = false,
   onSave,
 }: SourceRecordSelectProps) {
@@ -30,7 +30,7 @@ export default function SourceRecordSelect({
   const currentLabel = leadSourceLabel(
     source,
     rawPayload,
-    eventChannel,
+    crmProvider,
     sourceMap,
   );
   const pillClass = leadSourcePillClass(source);

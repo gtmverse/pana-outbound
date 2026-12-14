@@ -217,8 +217,6 @@ def create_demo_booking_for_lead(
         rep_id = None
 
     event_name = (payload.get("event_name") or "").strip()
-    if not event_name and getattr(lead, "event_name", None):
-        event_name = lead.event_name or ""
 
     create_kwargs = {
         "workspace": workspace,

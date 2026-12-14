@@ -9,8 +9,8 @@ from apps.integrations.services.crm_sync.types import CanonicalContact, UpsertBa
 
 logger = logging.getLogger(__name__)
 
-# Maps integration provider_key to Lead.source / event_channel values
-# (event_channel records which CRM a lead is linked to).
+# Maps integration provider_key to Lead.source / matched_crm_provider values
+# (matched_crm_provider records which CRM a lead is linked to).
 PROVIDER_LEAD_SOURCE: dict[str, str] = {
     'hubspot': 'hubspot',
     'pipedrive': 'pipedrive',
@@ -36,10 +36,10 @@ def claim_provider_on_lead(lead, provider_key: str, crm_id: str | None) -> None:
     A blank channel can be claimed. A form contact with no channel yet is linked
     so the next sync updates the same row.
     """
-    channel = (lead.event_channel or '').strip().lower()
+    channel = (lead.matched_crm_provider or '').strip().lower()
     if channel not in ('', (provider_key or '').strip().lower()):
         return
-    lead.event_channel = provider_key
+    lead.matched_crm_provider = provider_key
     crm_id = (crm_id or '').strip()
     if crm_id:
         lead.matched_crm_id = crm_id
@@ -129,7 +129,7 @@ def _apply_contact_to_lead(
     from apps.leads.services.lead_activity_log import log_contact_sync, snapshot_lead_fields
 
     before = snapshot_lead_fields(lead)
-    channel_before = (lead.event_channel or '').strip()
+    channel_before = (lead.matched_crm_provider or '').strip()
     crm_before = (lead.matched_crm_id or '').strip()
     if workspace_id and not lead.workspace_id:
         from apps.workspaces.models import Workspace
@@ -167,7 +167,7 @@ def _apply_contact_to_lead(
         'crm_id': contact.crm_id,
     })
     lead.raw_payload = payload
-    channel_after = (lead.event_channel or "").strip()
+    channel_after = (lead.matched_crm_provider or "").strip()
     crm_after = (lead.matched_crm_id or "").strip()
     newly_linked = (not channel_before and bool(channel_after)) or (
         not crm_before and bool(crm_after)
@@ -202,7 +202,7 @@ def _build_lead_create_kwargs(
         'workspace': workspace,
         'workspace_assignment_source': 'explicit',
         'person': person,
-        'event_channel': provider_key,
+        'matched_crm_provider': provider_key,
         'source': source,
         'status': lead_status,
         'captured_by': user,

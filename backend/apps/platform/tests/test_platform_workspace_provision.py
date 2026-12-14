@@ -307,7 +307,7 @@ class PlatformWorkspaceProvisionTests(TestCase):
         self.assertIn("owner", response.data["error"].lower())
 
     @patch("apps.workspaces.services.workspace_invite.InvitationEmailService.send_invitation")
-    def test_team_provision_starts_professional_trial(self, mock_send):
+    def test_team_provision_starts_pay_as_you_go_trial(self, mock_send):
         mock_send.return_value = {"id": "email-1"}
         from apps.billing.entitlements.resolver import resolve_workspace_plan_tier
         from apps.billing.models import WorkspacePlanOverride
@@ -324,10 +324,10 @@ class PlatformWorkspaceProvisionTests(TestCase):
         self.assertEqual(workspace.plan_segment, "team")
         self.assertEqual(workspace.metadata.get("plan_segment"), "team")
         override = WorkspacePlanOverride.objects.get(workspace=workspace)
-        self.assertEqual(override.effective_plan_tier, "team_professional")
+        self.assertEqual(override.effective_plan_tier, "free")
         days_left = (override.expires_at - timezone.now()).days
         self.assertIn(days_left, (13, 14))
-        self.assertEqual(resolve_workspace_plan_tier(workspace), "team_professional")
+        self.assertEqual(resolve_workspace_plan_tier(workspace), "free")
 
     @patch("apps.workspaces.services.workspace_invite.InvitationEmailService.send_invitation")
     def test_provision_without_segment_has_no_trial(self, mock_send):
@@ -359,6 +359,6 @@ class PlatformWorkspaceProvisionTests(TestCase):
         self.assertTrue(
             WorkspacePlanOverride.objects.filter(
                 workspace_id=response.data["workspace_id"],
-                effective_plan_tier="team_professional",
+                effective_plan_tier="free",
             ).exists()
         )

@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { isPublicPath } from "@/lib/publicPaths";
-import { getPublicBaseDomain } from "@/lib/publicBaseDomain";
-import { parseTenantSubdomain, resolveWorkspaceSlug } from "@/lib/subdomain";
 
 const { applyRequestCsp } = require("./security/csp-nonce");
 
@@ -27,8 +25,6 @@ const secret = process.env.NEXTAUTH_SECRET;
 if (!secret) {
   throw new Error("NEXTAUTH_SECRET environment variable is required");
 }
-
-const PUBLIC_BASE_DOMAIN = getPublicBaseDomain();
 
 /** Workspace ids are UUIDs in this app; avoids rewriting /login etc. */
 const WS_ID_RE =
@@ -84,51 +80,12 @@ function legacyWorkspacePrefixRedirect(
   return NextResponse.redirect(url);
 }
 
-function workspaceNotFoundResponse(): NextResponse {
-  return new NextResponse("Workspace not found", {
-    status: 404,
-    headers: { "Content-Type": "text/plain; charset=utf-8" },
-  });
-}
-
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Next.js client navigations and static assets — skip auth middleware work.
   if (pathname.startsWith("/_next/")) {
     return NextResponse.next();
-  }
-
-  const host = request.headers.get("host") || "";
-  const tenantSlug = parseTenantSubdomain(host, PUBLIC_BASE_DOMAIN);
-
-  if (tenantSlug) {
-    const resolved = await resolveWorkspaceSlug(tenantSlug);
-    if (!resolved?.found) {
-      return workspaceNotFoundResponse();
-    }
-
-    if (
-      resolved.redirect &&
-      resolved.canonical_slug &&
-      resolved.canonical_slug !== tenantSlug
-    ) {
-      const url = request.nextUrl.clone();
-      const [, port] = host.split(":");
-      const baseHost = PUBLIC_BASE_DOMAIN.split(":")[0];
-      url.hostname = `${resolved.canonical_slug}.${baseHost}`;
-      if (port) url.port = port;
-      return NextResponse.redirect(url, 301);
-    }
-
-    if (isPublicPath(pathname)) {
-      return withOptionalNonceCsp(
-        request,
-        NextResponse.next(),
-      );
-    }
-
-    return workspaceNotFoundResponse();
   }
 
   if (isPublicPath(pathname)) {

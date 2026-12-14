@@ -46,7 +46,6 @@ type MyTasksLead = {
   job_title?: string | null;
   email?: string | null;
   status?: string | null;
-  event_name?: string | null;
 };
 
 type MyTaskRow = {
@@ -525,11 +524,6 @@ export default function LeadsMyTasks({
                         <span className="text-gray-400">
                           {STATUS_LABELS[row.status] || row.status}
                         </span>
-                        {lead?.event_name ? (
-                          <span className="truncate text-gray-400">
-                            · {lead.event_name}
-                          </span>
-                        ) : null}
                       </p>
                     </div>
                     <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-gray-300 group-hover:text-primary" />

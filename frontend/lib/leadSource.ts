@@ -34,13 +34,13 @@ export const LEAD_SOURCE_FILTER_OPTIONS = [
 export function leadSourceLabel(
   source: string | null | undefined,
   rawPayload?: Record<string, unknown> | null,
-  eventChannel?: string | null,
+  matchedCrmProvider?: string | null,
   sourceMap?: Map<string, string> | Record<string, string>,
 ): string {
   if (!source) return "—";
   const crmProvider = resolveCrmSyncProvider({
     source,
-    event_channel: eventChannel,
+    matched_crm_provider: matchedCrmProvider,
     raw_payload: rawPayload,
   });
   if (crmProvider) {

@@ -33,15 +33,15 @@ class HotLeadsFilterTests(TestCase):
         rows = resp.data.get("results", resp.data)
         return {r["email"] for r in rows}
 
-    def test_hot_includes_marked_hot_and_scores_of_70_and_above(self):
+    def test_hot_includes_scores_of_70_and_above(self):
         self._lead("seventy@example.com", lead_score=70)
         self._lead("ninety@example.com", lead_score=90)
-        self._lead("marked@example.com", lead_score=20, event_interest_level="hot")
-        self._lead("warm@example.com", lead_score=69, event_interest_level="warm")
+        self._lead("marked@example.com", lead_score=20)
+        self._lead("warm@example.com", lead_score=69)
 
         self.assertEqual(
             self._emails(score_range="hot"),
-            {"seventy@example.com", "ninety@example.com", "marked@example.com"},
+            {"seventy@example.com", "ninety@example.com"},
         )
         # "High (70+)" now really includes 70.
         self.assertEqual(self._emails(score_range="high"), {"seventy@example.com", "ninety@example.com"})

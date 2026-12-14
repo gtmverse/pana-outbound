@@ -80,9 +80,12 @@ def _campaign_lead(sender, instance: CampaignLead, created=False, raw=False, **k
     cl = instance
     ws = cl.campaign.workspace_id
     ref = str(cl.pk)
-    if created:
-        ev.log(ws, ev.SCOUT, "found_prospect", ev.found_text(cl), campaign=cl.campaign_id, lead=cl.lead_id, ref=ref,
-               at=cl.created_at)
+    # "Found" once the person is unlocked (has a lead); "locked" while
+    # Apollo blocks the unlock. Each is stored once per prospect.
+    if cl.lead_id:
+        ev.log(ws, ev.SCOUT, "found_prospect", ev.found_text(cl), campaign=cl.campaign_id, lead=cl.lead_id, ref=ref)
+    elif cl.stage == Stage.LOCKED:
+        ev.log(ws, ev.SCOUT, "locked_prospect", ev.locked_text(cl), campaign=cl.campaign_id, ref=ref)
     if cl.stage == Stage.DRAFTED:
         ev.log(ws, ev.QUILL, "wrote_email", f"Wrote a personalised email for {ev.lead_name(cl.lead, cl.preview)}{ev.at_company(cl)}",
                campaign=cl.campaign_id, lead=cl.lead_id, ref=ref)

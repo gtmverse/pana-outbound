@@ -195,6 +195,45 @@ class TickTests(AutopilotTestBase):
         self.assertEqual(unlock_calls, [])
         self.assertEqual(CampaignLead.objects.get(campaign=other).stage, "skipped")
 
+    def test_apollo_billing_hold_keeps_person_locked_then_unlocks(self):
+        from apps.outbound.services import apollo_sourcing
+
+        def blocked(apollo_id, workspace_id=None):
+            raise apollo_sourcing.ApolloUnavailable("paused", status=422, billing=True)
+
+        result = self.run_tick([search_row(1), search_row(2)], unlock=blocked)
+        self.assertEqual(result.stopped, autopilot.PAUSE_APOLLO_BILLING)
+        cl = CampaignLead.objects.get(apollo_person_id="ap1")
+        self.assertEqual(cl.stage, "locked")
+        self.assertEqual(cl.error, autopilot.PAUSE_APOLLO_BILLING)
+        # Stops at the first blocked unlock and charges nothing.
+        self.assertFalse(CampaignLead.objects.filter(apollo_person_id="ap2").exists())
+        self.assertFalse(CreditReservation.objects.filter(status="reserved").exists())
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.credits_spent, 0)
+
+        # Apollo is back: the locked person is unlocked first, on the next run.
+        self.icp.is_exhausted = True
+        self.icp.save(update_fields=["is_exhausted"])
+        result = self.run_tick([])
+        cl.refresh_from_db()
+        self.assertIsNotNone(cl.lead_id)
+        self.assertEqual(cl.error, "")
+        self.assertEqual(result.enrolled, 1)
+
+    def test_billing_code_is_detected_on_unlock(self):
+        from apps.outbound.services import apollo_sourcing
+
+        code = "BILLING.AUTHORIZATION.PROSPECTING_PAUSED_FOR_PAYMENT"
+        with patch("apps.integrations.services.apollo_service.ApolloService.match_person_params",
+                   return_value=(None, 422)), \
+                patch("apps.integrations.services.apollo_service.ApolloService.last_error_code",
+                      return_value=code):
+            with self.assertRaises(apollo_sourcing.ApolloUnavailable) as ctx:
+                apollo_sourcing.unlock_person("ap-new")
+        self.assertTrue(ctx.exception.billing)
+        self.assertFalse(ctx.exception.forbidden)
+
     def test_pauses_when_credits_run_out(self):
         self.set_balance("0")
         result = self.run_tick([search_row(1)])

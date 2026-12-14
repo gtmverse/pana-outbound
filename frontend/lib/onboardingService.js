@@ -171,7 +171,6 @@ class OnboardingService {
     this.data.goals = {
       primary_goals: goalsData.primaryGoals || [],
       average_deal_size: goalsData.averageDealSize || "",
-      event_budget: goalsData.eventBudget || "",
       target_region: goalsData.targetRegion ? goalsData.targetRegion.toLowerCase() : "",
     };
 
@@ -193,7 +192,6 @@ class OnboardingService {
     return {
       primaryGoals: this.data.goals.primary_goals || [],
       averageDealSize: this.data.goals.average_deal_size || "",
-      eventBudget: this.data.goals.event_budget || "",
       targetRegion: this.data.goals.target_region || "",
     };
   }
@@ -420,7 +418,6 @@ class OnboardingService {
             primary_goals: this.data.goals.primary_goals,
             average_deal_size:
               this.data.goals.average_deal_size,
-            event_budget: this.data.goals.event_budget,
             target_region: this.data.goals.target_region || "",
           },
         }),

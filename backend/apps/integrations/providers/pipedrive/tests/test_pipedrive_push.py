@@ -45,7 +45,7 @@ class PipedrivePushTests(TestCase):
         lead = self._lead(
             email="hub@test.com",
             first_name="Hub",
-            event_channel="hubspot",
+            matched_crm_provider="hubspot",
             matched_crm_id="999",
         )
 
@@ -90,4 +90,4 @@ class PipedrivePushTests(TestCase):
         mock_create.assert_called_once()
         lead.refresh_from_db()
         self.assertEqual(lead.matched_crm_id, "42")
-        self.assertEqual(lead.event_channel, "pipedrive")
+        self.assertEqual(lead.matched_crm_provider, "pipedrive")

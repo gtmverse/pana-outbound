@@ -1,5 +1,5 @@
 """
-Salesforce Lead / Contact field provisioning for the event fields in
+Salesforce Lead / Contact field provisioning for the custom fields in
 crm_fields.
 
 A Pana lead can land in Salesforce as either object (a new one is created as a
@@ -8,8 +8,6 @@ both. Provisioning describes each object, reuses a field that already has our
 label (or an alias), creates the rest through the Tooling API, and stores the
 resolved API name per object and logical field on Connection.config:
 
-    Event Name                  Text(255)
-    Event Lead Interest Level   Picklist
     Event Lead Tags             Picklist (Multi-Select)
     Event Notes                 Long Text Area
     Next Follow-up Date         Date/Time
@@ -39,9 +37,7 @@ import requests
 from apps.integrations.services import crm_fields
 from apps.integrations.services.attio_attributes import (
     EVENT_CONVERSATION_NOTES,
-    EVENT_LEAD_INTEREST_LEVEL,
     EVENT_LEAD_TAGS,
-    EVENT_NAME,
     LEAD_SOURCE,
     NEXT_FOLLOW_UP_DATE,
     PANA_LEAD_URL,
@@ -59,8 +55,6 @@ PERMISSION_SET_LABEL = "Pana Outbound"
 # standard LeadSource picklist; ours is only created if that is missing.
 API_NAMES = {
     LEAD_SOURCE: "Pana_Lead_Source__c",
-    EVENT_NAME: "Event_Name__c",
-    EVENT_LEAD_INTEREST_LEVEL: "Event_Lead_Interest_Level__c",
     EVENT_LEAD_TAGS: "Event_Lead_Tags__c",
     EVENT_CONVERSATION_NOTES: "Event_Notes__c",
     NEXT_FOLLOW_UP_DATE: "Next_Follow_up_Date__c",
@@ -259,7 +253,7 @@ def _connected_user_id(integration, access_token: str) -> str:
 
 def grant_field_access(integration, access_token: str, field_names: list[str]) -> list[str]:
     """
-    Give the connected user read/edit on `field_names` ("Lead.Event_Name__c")
+    Give the connected user read/edit on `field_names` ("Lead.Event_Notes__c")
     through the Pana Outbound permission set. Returns error strings.
     """
     if not field_names:

@@ -56,7 +56,7 @@ class NotesSentimentTests(TestCase):
         )
 
     def test_keyword_neutral(self):
-        self.assertEqual(keyword_notes_sentiment_score("Met at booth"), 50)
+        self.assertEqual(keyword_notes_sentiment_score("Met at webinar"), 50)
 
     @patch("common.openai_json.is_ai_available", return_value=False)
     def test_score_notes_sentiment_falls_back_without_ai(self, _mock_ai):
@@ -87,7 +87,6 @@ class NotesSentimentTests(TestCase):
             notes=self.lead.notes,
             notes_sentiment_score=95,
             notes_sentiment_source="llm",
-            event_interest_level="hot",
         )
         _, breakdown = compute_ai_lead_score(80, ctx)
         self.assertEqual(breakdown["notes_sentiment_raw"], 95)

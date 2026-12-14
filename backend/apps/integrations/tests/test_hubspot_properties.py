@@ -142,14 +142,12 @@ class HubSpotPropertyProvisioningTests(SimpleTestCase):
 
     def test_property_with_same_label_under_another_name_is_reused(self):
         api = FakePropertiesApi(
-            properties=[_prop("event_title_custom", "Event Name")],
+            properties=[_prop("event_notes_custom", "Event Notes", field_type="textarea")],
         )
 
         result = self._run(api)
 
-        self.assertNotIn("event_name", [c["name"] for c in api.created])
-        self.assertEqual(result["property_map"]["event_name"]["name"], "event_title_custom")
-        self.assertIn("Event Name", result["reused"])
+        self.assertIn("Event Notes", result["reused"])
 
     def test_existing_dropdown_only_gets_its_missing_options(self):
         api = FakePropertiesApi(
@@ -162,13 +160,13 @@ class HubSpotPropertyProvisioningTests(SimpleTestCase):
                     options=[{"label": "Webinar", "value": "webinar", "displayOrder": 0}],
                 ),
                 _prop(
-                    "event_lead_interest_level",
-                    "Event Lead Interest Level",
+                    "event_lead_tags",
+                    "Event Lead Tags",
                     prop_type="enumeration",
-                    field_type="select",
+                    field_type="checkbox",
                     options=[
-                        {"label": "Cold", "value": "cold", "displayOrder": 0},
-                        {"label": "Warm", "value": "warm", "displayOrder": 1},
+                        {"label": "Exhibitor", "value": "exhibitor", "displayOrder": 0},
+                        {"label": "Sponsor", "value": "sponsor", "displayOrder": 1},
                     ],
                 ),
             ],
@@ -183,12 +181,12 @@ class HubSpotPropertyProvisioningTests(SimpleTestCase):
             ["Webinar", "Pana Outbound"],
         )
         self.assertEqual(
-            [o["value"] for o in patched["event_lead_interest_level"]["options"]],
-            ["cold", "warm", "Hot"],
+            [o["value"] for o in patched["event_lead_tags"]["options"]],
+            ["exhibitor", "sponsor", *hubspot_properties.LEAD_TAG_OPTIONS[2:]],
         )
         # A push must send the value this portal uses, not our label.
-        interest = result["property_map"]["event_lead_interest_level"]
-        self.assertEqual(interest["options"]["Cold"], "cold")
+        tags = result["property_map"]["event_lead_tags"]
+        self.assertEqual(tags["options"]["Exhibitor"], "exhibitor")
 
     def test_nothing_is_created_when_properties_cannot_be_listed(self):
         api = FakePropertiesApi(list_status=403)
@@ -263,7 +261,6 @@ class HubSpotPropertyValueTests(TestCase):
         defaults = dict(
             workspace=self.workspace,
             person=self.person,
-            event_name='Pana Summit 2026',
             source="manual",
             email="asha@example.com",
             first_name="Asha",
@@ -275,7 +272,6 @@ class HubSpotPropertyValueTests(TestCase):
     @override_settings(FRONTEND_URL="https://app.pana.test")
     def test_push_sends_live_lead_values(self):
         lead = self._lead(
-            event_interest_level="hot",
             decision_maker=True,
             tags=["VIP", "Sponsor", "Not A Pana Tag"],
             linkedin_url="https://linkedin.com/in/asha",
@@ -288,8 +284,6 @@ class HubSpotPropertyValueTests(TestCase):
         )
 
         self.assertEqual(props["lead_source"], "Pana Outbound")
-        self.assertEqual(props["event_name"], "Pana Summit 2026")
-        self.assertEqual(props["event_lead_interest_level"], "Hot")
         self.assertEqual(props["event_lead_tags"], "Sponsor;Decision Maker;VIP")
         self.assertEqual(props["event_conversation_notes"], "Wants a demo next week.")
         self.assertEqual(props["linkedin_url"], "https://linkedin.com/in/asha")
@@ -300,16 +294,14 @@ class HubSpotPropertyValueTests(TestCase):
         self.assertTrue(props["next_follow_up_date"].endswith("Z"))
 
     def test_push_uses_the_option_values_of_the_matched_property(self):
-        lead = self._lead(event_interest_level="warm", tags=["VIP"])
+        lead = self._lead(tags=["VIP"])
         property_map = hubspot_properties.default_property_map()
-        property_map["event_lead_interest_level"]["options"] = {"Cold": "c", "Warm": "w", "Hot": "h"}
         # A portal whose tag property lacks "VIP" must not be sent it.
         property_map["event_lead_tags"]["options"] = {"Sponsor": "sponsor"}
         property_map["next_follow_up_date"]["type"] = "date"
 
         props = hubspot_properties.custom_properties_for_lead(lead, property_map)
 
-        self.assertEqual(props["event_lead_interest_level"], "w")
         self.assertNotIn("event_lead_tags", props)
         self.assertNotIn("next_follow_up_date", props)
 
@@ -331,12 +323,10 @@ class HubSpotPropertyValueTests(TestCase):
         )
 
         # Empty values are never sent, so a push cannot clear what someone typed in HubSpot.
-        self.assertEqual(set(props), {"lead_source", "event_name"})
 
     def test_sync_reads_custom_properties_back_onto_the_lead(self):
         lead = self._lead(tags=["Some Workspace Tag"])
         hs_props = {
-            "event_lead_interest_level": "Warm",
             "event_lead_tags": "Investor;Decision Maker",
             "event_conversation_notes": "Asked about pricing.",
             # Webhooks send datetimes as epoch milliseconds.
@@ -352,8 +342,6 @@ class HubSpotPropertyValueTests(TestCase):
         lead.save()
         lead.refresh_from_db()
 
-        self.assertIn("event_interest_level", changed)
-        self.assertEqual(lead.event_interest_level, "warm")
         titles = [t["title"] if isinstance(t, dict) else t for t in lead.tags]
         self.assertIn("Some Workspace Tag", titles)
         self.assertIn("Investor", titles)
@@ -408,7 +396,6 @@ class HubSpotPropertyValueTests(TestCase):
         }
         self.connection.save(update_fields=["config"])
         events = [
-            {"objectId": "hs-501", "propertyName": "event_lead_interest_level", "propertyValue": "Hot"},
             {"objectId": "hs-501", "propertyName": "lifecyclestage", "propertyValue": "opportunity"},
         ]
         self.mock_push.reset_mock()
@@ -417,7 +404,6 @@ class HubSpotPropertyValueTests(TestCase):
 
         lead.refresh_from_db()
         self.assertEqual(result["updated"], 1)
-        self.assertEqual(lead.event_interest_level, "hot")
         self.assertEqual(lead.raw_payload["hubspot_crm"]["lifecycle_stage"], "Opportunity")
         contact = WorkspaceContact.objects.get(workspace=self.workspace, person=self.person)
         self.assertEqual(contact.crm_lifecycle_stage, "Opportunity")

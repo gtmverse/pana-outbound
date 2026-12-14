@@ -39,13 +39,11 @@ export const LEADS_FILTER_DEFAULTS = {
   pana_lifecycle_stage: "all",
   source: "all",
   industry: "all",
-  interest_level: "all",
   score_range: "all",
   company_size: "all",
   annual_revenue: "all",
   team_id: "all",
   event_id: "all",
-  attendee_type: "all",
   assigned_to: "all",
   created_from: "",
   created_to: "",
@@ -59,10 +57,8 @@ export const PREDEFINED_LEADS_VIEW_COLUMNS = {
     "name",
     "company",
     "email",
-    "event_name",
     "pana_lifecycle_stage",
     "status",
-    "event_interest_level",
     "next_follow_up_date",
     "source",
     "captured_at",
@@ -72,10 +68,8 @@ export const PREDEFINED_LEADS_VIEW_COLUMNS = {
     "name",
     "company",
     "email",
-    "event_name",
     "pana_lifecycle_stage",
     "status",
-    "event_interest_level",
     "next_follow_up_date",
     "source",
     "captured_at",
@@ -85,10 +79,8 @@ export const PREDEFINED_LEADS_VIEW_COLUMNS = {
     "name",
     "company",
     "email",
-    "event_name",
     "pana_lifecycle_stage",
     "status",
-    "event_interest_level",
     "next_follow_up_date",
     "assigned_to",
     "captured_by",
@@ -99,10 +91,8 @@ export const PREDEFINED_LEADS_VIEW_COLUMNS = {
     "name",
     "company",
     "email",
-    "event_name",
     "pana_lifecycle_stage",
     "status",
-    "event_interest_level",
     "next_follow_up_date",
     "assigned_to",
     "source",
@@ -112,10 +102,8 @@ export const PREDEFINED_LEADS_VIEW_COLUMNS = {
     "name",
     "company",
     "email",
-    "event_name",
     "pana_lifecycle_stage",
     "status",
-    "event_interest_level",
     "next_follow_up_date",
     "assigned_to",
     "source",
@@ -239,19 +227,6 @@ export function displayOrderFromVisibility(visibility, columns) {
   return columns.map((c) => c.id).filter((id) => visibility[id]);
 }
 
-function placeEventColumnAfterPhone(order) {
-  if (!order.includes("event_name") || !order.includes("phone")) {
-    return order;
-  }
-  const next = order.filter((id) => id !== "event_name");
-  const phoneIdx = next.indexOf("phone");
-  if (phoneIdx === -1) {
-    return order;
-  }
-  next.splice(phoneIdx + 1, 0, "event_name");
-  return next;
-}
-
 /** Place Notes after Phone (or Email/Company) when it was missing from a saved order. */
 function placeNotesColumnEarly(order) {
   if (!order.includes("notes")) return order;
@@ -289,7 +264,7 @@ export function normalizeColumnOrder(order, visibility, columns) {
       seen.add(c.id);
     }
   }
-  let next = placeEventColumnAfterPhone(out);
+  let next = out;
   if (visibility.notes && (!notesWasInOrder || notesWasTrailing)) {
     next = placeNotesColumnEarly(next);
   }

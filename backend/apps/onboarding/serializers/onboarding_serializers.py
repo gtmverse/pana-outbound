@@ -30,7 +30,6 @@ class OnboardingSessionSerializer(serializers.ModelSerializer):
             # Goals
             'primary_goals',
             'average_deal_size',
-            'event_budget',
             'company_created_at',
             # Profile
             'full_name',

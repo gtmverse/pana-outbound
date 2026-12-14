@@ -7,8 +7,6 @@ them by hand:
 
     Lead Source                (text)        always "Pana Outbound", so a lead
                                              from this product is identifiable
-    Event Name                 (text)        name of the event the lead is mapped to
-    Event Lead Interest Level  (select)      Cold / Warm / Hot
     Event Lead Tags            (multiselect) Exhibitor / Sponsor / Investor /
                                              Partner / High Priority /
                                              Decision Maker / Urgent / VIP
@@ -16,7 +14,7 @@ them by hand:
     Next Follow-up Date        (date)        when the lead is due a follow-up
     Pana Lead URL              (text)        link back to the lead in Pana
 
-These seven are the only attributes we provision. LinkedIn Profile needs none:
+These five are the only attributes we provision. LinkedIn Profile needs none:
 it goes to the `linkedin` attribute Attio ships on every People object.
 
 The attributes an earlier version of this integration created (Lead Status,
@@ -51,8 +49,6 @@ PEOPLE_OBJECT = "people"
 LEAD_SOURCE_VALUE = "Pana Outbound"
 
 LEAD_SOURCE = "lead_source"
-EVENT_NAME = "event_name"
-EVENT_LEAD_INTEREST_LEVEL = "event_lead_interest_level"
 EVENT_LEAD_TAGS = "event_lead_tags"
 EVENT_CONVERSATION_NOTES = "event_conversation_notes"
 NEXT_FOLLOW_UP_DATE = "next_follow_up_date"
@@ -63,7 +59,6 @@ NEXT_FOLLOW_UP_SLUG = "next_follow_up_at"
 LEGACY_FOLLOW_UP_DATE_SLUG = "next_follow_up_date"
 PANA_LEAD_URL = "pana_lead_url"
 
-INTEREST_LEVEL_OPTIONS = ["Cold", "Warm", "Hot"]
 LEAD_TAG_OPTIONS = [
     "Exhibitor",
     "Sponsor",
@@ -88,24 +83,6 @@ ATTRIBUTE_SPECS: list[dict] = [
         "description": "System the lead originated from.",
         "type": "text",
         "options": [],
-        "is_multiselect": False,
-    },
-    {
-        "key": EVENT_NAME,
-        "api_slug": EVENT_NAME,
-        "title": "Event Name",
-        "description": "Event the lead was captured at.",
-        "type": "text",
-        "options": [],
-        "is_multiselect": False,
-    },
-    {
-        "key": EVENT_LEAD_INTEREST_LEVEL,
-        "api_slug": EVENT_LEAD_INTEREST_LEVEL,
-        "title": "Event Lead Interest Level",
-        "description": "Interest level captured at the event.",
-        "type": "select",
-        "options": INTEREST_LEVEL_OPTIONS,
         "is_multiselect": False,
     },
     {
@@ -153,8 +130,8 @@ SELECT_ATTRIBUTE_KEYS = {spec["key"] for spec in ATTRIBUTE_SPECS if spec["type"]
 
 # Attributes provisioned by earlier versions of this integration. They are
 # archived on connect - Attio has no attribute delete, archiving is how an
-# attribute is taken out of the workspace. "Event Name" is deliberately absent:
-# it is still one of ours.
+# attribute is taken out of the workspace. Event Name / Event Lead Interest
+# Level (no longer written) are left alone so customer data is not archived.
 LEGACY_ATTRIBUTE_SLUGS = [
     "lead_status",
     "lead_tag",
@@ -511,9 +488,6 @@ def provision_for_connection(connection, access_token: str) -> dict:
 # Value mapping: lead -> Attio
 # ---------------------------------------------------------------------------
 
-_INTEREST_TO_TITLE = {"cold": "Cold", "warm": "Warm", "hot": "Hot"}
-_TITLE_TO_INTEREST = {v.lower(): k for k, v in _INTEREST_TO_TITLE.items()}
-
 _TAG_BY_LOWER = {title.lower(): title for title in LEAD_TAG_OPTIONS}
 
 
@@ -550,11 +524,6 @@ def _is_decision_maker(lead) -> bool:
     if getattr(lead, "decision_maker", False):
         return True
     return (getattr(lead, "decision_role", None) or "").strip().lower() == "decision_maker"
-
-
-def interest_level_for(lead) -> str | None:
-    """'Cold' / 'Warm' / 'Hot' from the lead's event interest level."""
-    return _INTEREST_TO_TITLE.get((getattr(lead, "event_interest_level", None) or "").strip().lower())
 
 
 def lead_tags_for(lead) -> list[str]:
@@ -661,11 +630,6 @@ def pana_lead_url_for(lead) -> str:
     return f"{base}/w/{workspace_id}/leads/{lead_ref}"
 
 
-def event_name_for(lead) -> str:
-    """The event name stored on the lead (sent to the Attio "Event Name" attribute)."""
-    return (getattr(lead, "event_name", None) or "").strip()
-
-
 def custom_values_for_lead(lead, slug_map: dict, available_slugs=None) -> dict:
     """
     Build the Attio `values` entries for our custom attributes with the
@@ -685,18 +649,6 @@ def custom_values_for_lead(lead, slug_map: dict, available_slugs=None) -> dict:
     slug = usable(LEAD_SOURCE)
     if slug:
         values[slug] = text_value(LEAD_SOURCE_VALUE)
-
-    slug = usable(EVENT_NAME)
-    if slug:
-        event_name = event_name_for(lead)
-        if event_name:
-            values[slug] = text_value(event_name)
-
-    slug = usable(EVENT_LEAD_INTEREST_LEVEL)
-    if slug:
-        interest = interest_level_for(lead)
-        if interest:
-            values[slug] = select_value(interest)
 
     slug = usable(EVENT_LEAD_TAGS)
     if slug:
@@ -775,10 +727,6 @@ def extract_custom_values(values: dict, slug_map: dict) -> dict:
     """Pull our custom attributes out of an Attio record's `values` block."""
     return {
         LEAD_SOURCE: read_text(values, slug_map.get(LEAD_SOURCE)),
-        EVENT_NAME: read_text(values, slug_map.get(EVENT_NAME)),
-        EVENT_LEAD_INTEREST_LEVEL: read_select_title(
-            values, slug_map.get(EVENT_LEAD_INTEREST_LEVEL)
-        ),
         EVENT_LEAD_TAGS: read_select_titles(values, slug_map.get(EVENT_LEAD_TAGS)),
         EVENT_CONVERSATION_NOTES: read_text(values, slug_map.get(EVENT_CONVERSATION_NOTES)),
         NEXT_FOLLOW_UP_DATE: read_text(values, slug_map.get(NEXT_FOLLOW_UP_DATE)),
@@ -880,18 +828,10 @@ def apply_custom_values_to_lead(lead, custom: dict) -> list[str]:
     """
     Write inbound Attio values onto a lead. Returns the changed field names.
 
-    Lead Source / Event Name / Pana Lead URL are outbound markers only - the
-    event a lead belongs to is decided by the sync target, not by Attio, and
-    the lead URL is derived from the lead itself.
+    Lead Source / Pana Lead URL are outbound markers only - the lead URL is
+    derived from the lead itself.
     """
     changed: list[str] = []
-
-    interest = _TITLE_TO_INTEREST.get(
-        (custom.get(EVENT_LEAD_INTEREST_LEVEL) or "").strip().lower()
-    )
-    if interest and lead.event_interest_level != interest:
-        lead.event_interest_level = interest
-        changed.append("event_interest_level")
 
     incoming_tags = [
         _TAG_BY_LOWER[title.strip().lower()]
@@ -899,7 +839,7 @@ def apply_custom_values_to_lead(lead, custom: dict) -> list[str]:
         if title.strip().lower() in _TAG_BY_LOWER
     ]
     # An empty selection is treated as "Attio has nothing to say about tags"
-    # so an unprovisioned workspace never wipes the tags captured at the event.
+    # so an unprovisioned workspace never wipes the lead's existing tags.
     if incoming_tags:
         merged = _merged_tags(lead.tags, incoming_tags, _tag_definitions(lead.workspace_id))
         if merged != (lead.tags or []):

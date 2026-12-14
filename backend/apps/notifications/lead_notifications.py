@@ -56,11 +56,6 @@ def lead_name(lead) -> str:
     )
 
 
-def event_name(lead) -> str:
-    """Legacy free-text source label on the lead (e.g. where it was met), if any."""
-    return (lead.event_name or '').strip()
-
-
 def user_name(user) -> str:
     if not user:
         return ''
@@ -83,12 +78,6 @@ def lead_url(workspace, lead, *, focus: str = '') -> str:
     if focus:
         path += f'?focus={focus}'
     return build_workspace_app_url(workspace, path)
-
-
-def _with_event(text: str, lead) -> str:
-    """'<text> from <source>' when the lead carries a source label."""
-    name = event_name(lead)
-    return f'{text} from {name}' if name else text
 
 
 def contact_method_label(lead) -> str:
@@ -152,13 +141,13 @@ def lead_assigned_content(*, lead, workspace, recipient, actor) -> dict:
     by = user_name(actor)
     product = product_name(workspace)
     title = f'New lead assigned to you: {name}'
-    in_app = _with_event(name, lead) + ' was assigned to you'
+    in_app = name + ' was assigned to you'
     in_app += f' by {by}.' if by else '.'
     return {
         'title': title,
         'description': in_app,
         'push_title': title,
-        'push_body': _with_event(name, lead) + ' was assigned to you.',
+        'push_body': name + ' was assigned to you.',
         'channel_title': f'{name} assigned to {user_name(recipient)}',
         'email': _email(
             subject=f"Alert 👋 New lead assigned to you: {name}. What's next?",
@@ -166,7 +155,6 @@ def lead_assigned_content(*, lead, workspace, recipient, actor) -> dict:
             intro=f'You’ve been assigned a new lead in your workspace {workspace.name} on {product}.',
             details=[
                 ('Lead Name', name),
-                ('Source', event_name(lead)),
                 ('Assigned by', by),
             ],
             paragraphs=[
@@ -191,7 +179,7 @@ def follow_up_scheduled_content(*, lead, workspace, recipient, actor) -> dict:
     if actor and actor.pk == recipient.pk:
         return {
             'title': f'Follow-up scheduled: {name}',
-            'description': f'You scheduled a follow-up with {_with_event(name, lead)} for {when}.',
+            'description': f'You scheduled a follow-up with {name} for {when}.',
             'push_title': f'Follow-up scheduled: {name}',
             'push_body': f'You scheduled a follow-up with {name} for {when}.',
             'email': None,  # no email when you scheduled it yourself
@@ -200,7 +188,7 @@ def follow_up_scheduled_content(*, lead, workspace, recipient, actor) -> dict:
     by = user_name(actor) or 'Someone'
     product = product_name(workspace)
     title = f'New follow-up scheduled: {name}'
-    description = f'{by} scheduled a follow-up for you with {_with_event(name, lead)} for {when}.'
+    description = f'{by} scheduled a follow-up for you with {name} for {when}.'
     return {
         'title': title,
         'description': description,
@@ -215,7 +203,6 @@ def follow_up_scheduled_content(*, lead, workspace, recipient, actor) -> dict:
             ),
             details=[
                 ('Lead Name', name),
-                ('Source', event_name(lead)),
                 ('Follow-up Date', when),
                 ('Next steps for this lead', next_actions_text(lead)),
             ],
@@ -243,13 +230,13 @@ def follow_up_reminder_content(*, lead, workspace, kind: str) -> dict:
         push_title = f'Follow-up in 1 hour: {name}'
         push_body = f'Your follow-up with {name} is due in 1 hour.'
         description = f'Heads up! Your follow-up with {name} is in 1 hour, at {at}{via}.'
-        subject = _with_event(f'Reminder 👋 Follow up in 1 hour with {name}', lead)
+        subject = f'Reminder 👋 Follow up in 1 hour with {name}'
         due = '**in 1 hour**'
     elif kind == REMINDER_THREE_DAYS:
         push_title = f'Follow-up in 3 days: {name}'
         push_body = f'Your follow-up with {name} is due in 3 days.'
         description = f'Heads up! Your follow-up with {name} is scheduled in 3 days, on {when}{via}.'
-        subject = _with_event(f'Reminder 👋 Follow up in 3 days with {name}', lead)
+        subject = f'Reminder 👋 Follow up in 3 days with {name}'
         due = '**in 3 days**'
     else:  # REMINDER_ONE_DAY
         push_title = f'Reminder to follow up tomorrow: {name}'
@@ -258,7 +245,7 @@ def follow_up_reminder_content(*, lead, workspace, kind: str) -> dict:
             description = f'Heads up! Your follow-up with {name} is scheduled for tomorrow via {method}.'
         else:
             description = f'Heads up! Your follow-up with {name} is due tomorrow.'
-        subject = _with_event(f'Reminder 👋 Follow up tomorrow with {name}', lead)
+        subject = f'Reminder 👋 Follow up tomorrow with {name}'
         due = 'for **tomorrow**'
 
     return {
@@ -276,7 +263,6 @@ def follow_up_reminder_content(*, lead, workspace, kind: str) -> dict:
             ),
             details=[
                 ('Lead Name', name),
-                ('Source', event_name(lead)),
                 ('Follow-up date', when),
                 ('How to reach them', method),
             ],

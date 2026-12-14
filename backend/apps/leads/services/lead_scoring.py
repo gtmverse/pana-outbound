@@ -21,12 +21,11 @@ ICP_WEIGHTS = {
 }
 
 AI_WEIGHTS = {
-    "icp_match": 0.30,
-    "lead_temperature": 0.15,
+    "icp_match": 0.35,
     "interested_in": 0.10,
-    "timeline": 0.10,
+    "timeline": 0.15,
     "budget": 0.10,
-    "meeting_intent": 0.05,
+    "meeting_intent": 0.10,
     "notes_sentiment": 0.05,
     "engagement": 0.05,
     "crm_history": 0.05,
@@ -85,7 +84,6 @@ COMPANY_SIZE_TO_EMPLOYEES = {
     "enterprise": (501, 999999),
 }
 
-TEMPERATURE_SCORES = {"hot": 100, "warm": 60, "cold": 25}
 
 SCORING_RECOMPUTE_FIELDS = frozenset(
     {
@@ -103,7 +101,6 @@ SCORING_RECOMPUTE_FIELDS = frozenset(
         "tech_stack",
         "decision_maker",
         "decision_role",
-        "event_interest_level",
         "interested_in",
         "purchase_timeline",
         "deal_budget_range",
@@ -195,7 +192,6 @@ class ScoringContext:
     tech_stack: str = ""
     decision_maker: bool = False
     decision_role: str = ""
-    event_interest_level: str | None = None
     interested_in: list[str] | str | None = None
     purchase_timeline: str | None = None
     deal_budget_range: str | None = None
@@ -641,11 +637,6 @@ def compute_ai_lead_score(
     notes_sentiment, notes_sentiment_source = _resolve_notes_sentiment_component(ctx)
     components = {
         "icp_match": icp_match_score * AI_WEIGHTS["icp_match"],
-        "lead_temperature": TEMPERATURE_SCORES.get(
-            (ctx.event_interest_level or "").lower(),
-            30,
-        )
-        * AI_WEIGHTS["lead_temperature"],
         "interested_in": _interested_in_score(ctx.interested_in)
         * AI_WEIGHTS["interested_in"],
         "timeline": TIMELINE_SCORES.get(
@@ -718,7 +709,6 @@ def scoring_context_from_lead(lead, *, workspace=None) -> ScoringContext:
         tech_stack=getattr(lead, "tech_stack", "") or "",
         decision_maker=bool(lead.decision_maker),
         decision_role=getattr(lead, "decision_role", "") or "",
-        event_interest_level=lead.event_interest_level,
         interested_in=getattr(lead, "interested_in", None) or [],
         purchase_timeline=getattr(lead, "purchase_timeline", None),
         deal_budget_range=getattr(lead, "deal_budget_range", None),

@@ -222,7 +222,7 @@ def build_dynamics_lead_create_kwargs(raw, workspace_id, user, person, dynamics_
         "workspace_id": workspace_id,
         "workspace_assignment_source": "explicit",
         "person": person,
-        "event_channel": "microsoft-dynamics-365",
+        "matched_crm_provider": "microsoft-dynamics-365",
         "source": "crm",
         "captured_by": user,
         "first_name": raw.get("first_name") or "Unknown",
@@ -280,8 +280,8 @@ def apply_dynamics_contact_to_lead(lead, raw, user, dynamics_id):
     if lead.matched_crm_id != dynamics_id:
         lead.matched_crm_id = dynamics_id
         changed = True
-    if lead.event_channel != "microsoft-dynamics-365":
-        lead.event_channel = "microsoft-dynamics-365"
+    if lead.matched_crm_provider != "microsoft-dynamics-365":
+        lead.matched_crm_provider = "microsoft-dynamics-365"
         changed = True
 
     if changed:

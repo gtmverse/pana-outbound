@@ -105,6 +105,7 @@ def build(workspace_id) -> dict:
 
     # Queues.
     need_prospects = sum(1 for c in live if not (c.icp and c.icp.is_exhausted))
+    locked = CampaignLead.objects.filter(campaign__in=campaigns, stage=Stage.LOCKED).count()
     to_write = CampaignLead.objects.filter(
         campaign__in=campaigns, stage__in=(Stage.SOURCED, Stage.ENRICHED, Stage.VERIFIED)
     ).count()
@@ -146,9 +147,17 @@ def build(workspace_id) -> dict:
             else:
                 note = f"Watching {_plural(len(live), 'live segment')} and moving effort to what replies"
         elif agent == "scout":
-            queue = [{"key": "segments_need_prospects", "label": "Segments to search", "count": need_prospects}]
+            queue = [
+                {"key": "segments_need_prospects", "label": "Segments to search", "count": need_prospects},
+                {"key": "locked", "label": "Locked prospects", "count": locked},
+            ]
             if blocker == "credits":
                 status, note = "blocked", "Out of credits: can't unlock new people"
+            elif locked:
+                status, note = "blocked", (
+                    f"{_plural(locked, 'prospect')} locked: Apollo has paused prospecting "
+                    "until the payment issue on the Apollo account is fixed"
+                )
             elif live and not need_prospects:
                 note = "Every live segment has run out of new people"
             else:

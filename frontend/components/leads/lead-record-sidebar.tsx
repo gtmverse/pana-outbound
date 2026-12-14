@@ -196,7 +196,7 @@ export default function LeadRecordSidebar({
       : {};
 
   const name = leadDisplayName(lead);
-  const sourceLabel = leadSourceLabel(lead.source, lead.raw_payload, lead.event_channel);
+  const sourceLabel = leadSourceLabel(lead.source, lead.raw_payload, lead.matched_crm_provider);
   const locationText = formatLocation(lead);
   const ipLocationText = [lead.ip_city, lead.ip_state, lead.ip_country]
     .filter(Boolean)
@@ -350,7 +350,7 @@ export default function LeadRecordSidebar({
               <SourceRecordSelect
                 source={lead.source}
                 rawPayload={lead.raw_payload}
-                eventChannel={lead.event_channel}
+                crmProvider={lead.matched_crm_provider}
                 canEdit={canEdit}
                 onSave={async (newSource) => {
                   await patchLead({ source: newSource });

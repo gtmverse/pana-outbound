@@ -29,9 +29,9 @@ class IndividualFollowUpApiTests(TestCase):
         self.other_client = APIClient()
         self.other_client.force_authenticate(user=self.other)
         self.url = f"/api/v1/users/workspaces/{self.workspace.id}/follow-ups/"
-        self.contact = self._contact("Sarah Chen", "CloudWave", "SaaStr 2026", ["hot"])
+        self.contact = self._contact("Sarah Chen", "CloudWave", ["hot"])
 
-    def _contact(self, name, company, event_name, tags):
+    def _contact(self, name, company, tags):
         person = Person.objects.create(full_name=name, primary_email=f"{name.split()[0].lower()}@example.com")
         first, _, last = name.partition(" ")
         return Lead.objects.create(
@@ -44,7 +44,6 @@ class IndividualFollowUpApiTests(TestCase):
             email=person.primary_email,
             company=company,
             job_title="VP",
-            event_name=event_name,
             tags=tags,
             captured_by=self.owner,
         )
@@ -64,7 +63,6 @@ class IndividualFollowUpApiTests(TestCase):
         self.assertEqual(created.status_code, 201, created.data)
         self.assertEqual(created.data["contact_name"], "Sarah Chen")
         self.assertEqual(created.data["company"], "CloudWave")
-        self.assertEqual(created.data["event_name"], "SaaStr 2026")
         self.assertEqual(created.data["status"], "todo")
         self.assertEqual(created.data["tags"], ["hot"])
 
@@ -98,11 +96,11 @@ class IndividualFollowUpApiTests(TestCase):
         frozen = timezone.make_aware(datetime(2026, 9, 24, 12, 0))
         contacts = [
             (self.contact, "2026-09-24T09:00:00Z", "in_progress"),
-            (self._contact("David Miller", "NexaTech", "SaaStr 2026", ["warm"]), "2026-09-26T09:00:00Z", "todo"),
-            (self._contact("Jessica Patel", "Growthly", "HLTH USA", []), "2026-10-05T09:00:00Z", "in_progress"),
-            (self._contact("Priya Sharma", "Elevate", "ProductCon", []), "2026-09-01T09:00:00Z", "completed"),
-            (self._contact("James Wilson", "InfraScale", "AWS re:Invent", []), "2026-09-24T15:00:00Z", "in_progress"),
-            (self._contact("Emily Davis", "Amazon", "AWS re:Invent", []), "2026-09-20T09:00:00Z", "cancelled"),
+            (self._contact("David Miller", "NexaTech", ["warm"]), "2026-09-26T09:00:00Z", "todo"),
+            (self._contact("Jessica Patel", "Growthly", []), "2026-10-05T09:00:00Z", "in_progress"),
+            (self._contact("Priya Sharma", "Elevate", []), "2026-09-01T09:00:00Z", "completed"),
+            (self._contact("James Wilson", "InfraScale", []), "2026-09-24T15:00:00Z", "in_progress"),
+            (self._contact("Emily Davis", "Amazon", []), "2026-09-20T09:00:00Z", "cancelled"),
         ]
         for contact, when, status in contacts:
             response = self.client.post(
@@ -127,7 +125,6 @@ class IndividualFollowUpApiTests(TestCase):
         self.assertEqual(summary.data["insights"]["follow_up_rate"], 25)
         self.assertEqual(summary.data["insights"]["meetings_booked"], 0)
         self.assertEqual(summary.data["insights"]["opportunities"], 2)
-        self.assertIn("SaaStr 2026", summary.data["events"])
         self.assertTrue(any(day["date"] == "2026-09-24" for day in summary.data["calendar"]))
         self.assertEqual(due.data["count"], 2)
         self.assertEqual(upcoming.data["count"], 1)

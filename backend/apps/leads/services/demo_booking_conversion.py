@@ -93,20 +93,19 @@ def apply_demo_engagement_to_lead(lead, booking):
         from apps.leads.services.attribution import (
             apply_latest_touch,
             map_capture_method,
-            map_event_lead_source,
+            map_activity_source,
         )
         from apps.leads.services.lifecycle import promote_demo_booked
 
         engagement_source = lead_source_from_demo_booking(booking)
         latest_fields = apply_latest_touch(
             lead,
-            event_source=map_event_lead_source(engagement_source),
             capture_method=map_capture_method(engagement_source),
-            activity_source=map_event_lead_source(engagement_source),
+            activity_source=map_activity_source(engagement_source),
             source_channel="outbound",
             source_medium="demo",
             source_platform="Pana",
-            campaign=lead.event_name or booking.event_name or "",
+            campaign=booking.event_name or "",
             touched_at=booking.start_time or booking.created_at,
         )
         if latest_fields:

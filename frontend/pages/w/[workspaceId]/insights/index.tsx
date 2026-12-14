@@ -42,6 +42,7 @@ const HOT = "#c026d3";
 
 const KIND_LABEL: Record<string, string> = {
   found_prospect: "prospects found",
+  locked_prospect: "prospects locked",
   wrote_email: "emails written",
   wrote_sequence: "sequences written",
   queued_email: "emails queued",

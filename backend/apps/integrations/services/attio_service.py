@@ -341,7 +341,7 @@ def _find_lead_for_attio_record(workspace_id, record_id: str, email: str):
 
 def _link_lead_to_attio(lead, record_id: str) -> bool:
     """
-    Record the Attio link on the lead (in memory). matched_crm_id/event_channel
+    Record the Attio link on the lead (in memory). matched_crm_id/matched_crm_provider
     are only claimed when no other CRM owns them, so syncing from Attio never
     cuts a lead's HubSpot (or other) link. Returns True when anything changed.
     """
@@ -356,9 +356,9 @@ def _link_lead_to_attio(lead, record_id: str) -> bool:
         lead.raw_payload = raw
         changed = True
 
-    channel = (lead.event_channel or "").strip().lower()
+    channel = (lead.matched_crm_provider or "").strip().lower()
     if channel in ("", "attio") and (channel != "attio" or lead.matched_crm_id != record_id):
-        lead.event_channel = "attio"
+        lead.matched_crm_provider = "attio"
         lead.matched_crm_id = record_id
         changed = True
     return changed
@@ -507,7 +507,7 @@ def sync_contacts_to_leads(workspace_id, user, limit_param=None):
                     )
 
                     before = snapshot_lead_fields(existing)
-                    channel_before = (existing.event_channel or "").strip()
+                    channel_before = (existing.matched_crm_provider or "").strip()
                     crm_before = (existing.matched_crm_id or "").strip()
                     if not existing.workspace_assignment_source:
                         existing.workspace_assignment_source = 'explicit'
@@ -531,7 +531,7 @@ def sync_contacts_to_leads(workspace_id, user, limit_param=None):
                     raw_p = dict(existing.raw_payload or {})
                     raw_p.update({'attio_sync': True, 'attio_id': record_id, 'attio_custom': custom})
                     existing.raw_payload = raw_p
-                    channel_after = (existing.event_channel or "").strip()
+                    channel_after = (existing.matched_crm_provider or "").strip()
                     crm_after = (existing.matched_crm_id or "").strip()
                     newly_linked = (not channel_before and bool(channel_after)) or (
                         not crm_before and bool(crm_after)
@@ -550,7 +550,7 @@ def sync_contacts_to_leads(workspace_id, user, limit_param=None):
                         workspace_id=workspace_id,
                         workspace_assignment_source='explicit',
                         person=person,
-                        event_channel='attio',
+                        matched_crm_provider='attio',
                         source='attio',
                         captured_by=user,
                         first_name=first_name,
@@ -835,7 +835,7 @@ def handle_webhook_events(connection, events: list) -> dict:
                         workspace=connection.workspace,
                         workspace_assignment_source='explicit',
                         person=person,
-                        event_channel='attio',
+                        matched_crm_provider='attio',
                         source='attio',
                         captured_by=connection.created_by,
                         first_name=first_name,
@@ -1038,8 +1038,8 @@ def _lead_to_attio_properties(lead, available_attributes=None, company_id=None, 
             values["linkedin"] = [{"value": linkedin_url}]
 
     # Our provisioned custom attributes, with the lead's live values:
-    # Lead Source / Event Name / Event Lead Interest Level / Event Lead Tags /
-    # Event Notes / Next Follow-up Date / Pana Lead URL.
+    # Lead Source / Event Lead Tags / Event Notes / Next Follow-up Date /
+    # Pana Lead URL.
     if slug_map:
         values.update(
             attio_attributes.custom_values_for_lead(

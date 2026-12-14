@@ -246,44 +246,15 @@ class PlanSwitchCheckoutApiTests(TestCase):
         self.assertEqual(resp.status_code, 400)
 
     @patch('apps.billing.services.stripe_service.create_checkout_session')
-    @patch(
-        'apps.billing.services.stripe_service.is_checkoutable_lookup_key',
-        return_value=True,
-    )
-    def test_upgrade_with_replace_flag_starts_checkout(self, _ok, mock_create):
-        mock_create.return_value = {
-            'ui_mode': 'hosted',
-            'checkout_url': 'https://checkout.stripe.test/cs_1',
-            'session_id': 'cs_1',
-        }
-        resp = self.client.post(
-            self.url,
-            {
-                'lookup_key': 'team_business_usd_monthly',
-                'replace_subscription': True,
-                'skip_trial': True,
-            },
-            format='json',
-        )
-        self.assertEqual(resp.status_code, 200, resp.data)
-        self.assertEqual(resp.data['checkout_url'], 'https://checkout.stripe.test/cs_1')
-        self.assertEqual(
-            mock_create.call_args.kwargs['replaces_subscription_id'], 'sub_old'
-        )
-
-    @patch(
-        'apps.billing.services.stripe_service.is_checkoutable_lookup_key',
-        return_value=True,
-    )
-    def test_downgrade_with_replace_flag_is_rejected(self, _ok):
-        Workspace.objects.filter(pk=self.workspace.pk).update(plan_tier='team_business')
-        resp = self.client.post(
-            self.url,
-            {'lookup_key': 'team_professional_usd_monthly', 'replace_subscription': True},
-            format='json',
-        )
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn('Downgrade', resp.data['error'])
+    def test_subscription_checkout_is_rejected(self, mock_create):
+        for key in ('team_business_usd_monthly', 'team_professional_usd_monthly'):
+            resp = self.client.post(
+                self.url,
+                {'lookup_key': key, 'replace_subscription': True, 'skip_trial': True},
+                format='json',
+            )
+            self.assertEqual(resp.status_code, 400, resp.data)
+        mock_create.assert_not_called()
 
 
 @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_PUBLISHABLE_KEY='pk_test_x')

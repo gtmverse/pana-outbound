@@ -60,7 +60,6 @@ class OnboardingSession(models.Model):
     # ========== GOALS ==========
     primary_goals = models.JSONField(default=list, blank=True)
     average_deal_size = models.CharField(max_length=100, blank=True, null=True)
-    event_budget = models.CharField(max_length=100, blank=True, null=True)
     
     # ========== PERSONAL PROFILE ==========
     full_name = models.CharField(max_length=255, blank=True, null=True)
@@ -157,7 +156,6 @@ class OnboardingSession(models.Model):
             'goals': {
                 'primary_goals': self.primary_goals,
                 'average_deal_size': self.average_deal_size,
-                'event_budget': self.event_budget,
                 'target_region': self.target_region,
             },
             'profile': {

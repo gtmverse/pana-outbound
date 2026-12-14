@@ -601,7 +601,7 @@ export function EmailTemplateEditorSheet({
                     onChange={(e) =>
                       setFormData({ ...formData, subject: e.target.value })
                     }
-                    placeholder="e.g., You're registered for {event_name}!"
+                    placeholder="e.g., Quick question, {lead_first_name}"
                     required
                   />
                   <p className="text-xs text-muted-foreground">

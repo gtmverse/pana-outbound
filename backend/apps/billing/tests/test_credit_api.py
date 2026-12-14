@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework import status
@@ -63,12 +65,11 @@ class CreditApiTests(TestCase):
         response = self.client.get(self.balance_url)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_balance_read_grants_plan_credits(self):
+    def test_balance_read_grants_no_plan_credits_on_pay_as_you_go(self):
         solo = Workspace.objects.create(
-            name='Team credits',
-            plan_tier='team_professional',
+            name='Pay as you go credits',
+            plan_tier='free',
             plan_segment='team',
-            subscription_status='active',
         )
         WorkspaceMembership.objects.create(
             workspace=solo,
@@ -81,9 +82,9 @@ class CreditApiTests(TestCase):
         first = self.client.get(url)
         second = self.client.get(url)
         self.assertEqual(first.status_code, status.HTTP_200_OK)
-        self.assertEqual(first.data['balance'], '5000.0000')
-        self.assertEqual(first.data['plan_balance'], '5000.0000')
-        self.assertEqual(second.data['balance'], '5000.0000')
+        self.assertEqual(Decimal(first.data['balance']), Decimal('0'))
+        self.assertEqual(Decimal(first.data['plan_balance']), Decimal('0'))
+        self.assertEqual(Decimal(second.data['balance']), Decimal('0'))
 
     def test_unauthenticated_is_rejected(self):
         response = self.client.get(self.balance_url)

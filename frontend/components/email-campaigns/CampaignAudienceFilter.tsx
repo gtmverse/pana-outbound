@@ -383,25 +383,6 @@ export function CampaignAudienceFilter({
           </Select>
         </div>
         <div className="space-y-2">
-          <Label>Attendee type</Label>
-          <Select
-            value={value.attendee_type || "all"}
-            onValueChange={(v) => updateCustom("attendee_type", v)}
-            disabled={disabled}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="All types" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              <SelectItem value="attendee">Attendee</SelectItem>
-              <SelectItem value="exhibitor">Exhibitor</SelectItem>
-              <SelectItem value="speaker">Speaker</SelectItem>
-              <SelectItem value="sponsor">Sponsor</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-2">
           <Label>LinkedIn</Label>
           <Select
             value={value.has_linkedin || "all"}

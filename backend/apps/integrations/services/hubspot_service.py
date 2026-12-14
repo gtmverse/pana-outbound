@@ -1609,7 +1609,7 @@ def apply_hubspot_contact_to_lead(lead, raw, user, hubspot_id):
     from apps.leads.services.lead_activity_log import log_contact_sync, snapshot_lead_fields
 
     before = snapshot_lead_fields(lead)
-    channel_before = (lead.event_channel or '').strip()
+    channel_before = (lead.matched_crm_provider or '').strip()
     crm_before = (lead.matched_crm_id or '').strip()
     if not lead.workspace_assignment_source:
         lead.workspace_assignment_source = 'explicit'
@@ -1639,7 +1639,7 @@ def apply_hubspot_contact_to_lead(lead, raw, user, hubspot_id):
     payload = dict(lead.raw_payload or {})
     payload.update({'hubspot_sync': True, 'hubspot_id': hubspot_id})
     lead.raw_payload = payload
-    channel_after = (lead.event_channel or '').strip()
+    channel_after = (lead.matched_crm_provider or '').strip()
     crm_after = (lead.matched_crm_id or '').strip()
     newly_linked = (not channel_before and bool(channel_after)) or (
         not crm_before and bool(crm_after)
@@ -1660,7 +1660,7 @@ def build_hubspot_lead_create_kwargs(raw, workspace_id, user, person, hubspot_id
         'workspace_id': workspace_id,
         'workspace_assignment_source': 'explicit',
         'person': person,
-        'event_channel': 'hubspot',
+        'matched_crm_provider': 'hubspot',
         'source': 'hubspot',
         'captured_by': user,
         'first_name': raw.get('first_name') or 'Unknown',
@@ -2104,8 +2104,8 @@ def _lead_to_hubspot_properties(
         props["jobtitle"] = lead.job_title
 
     # Our provisioned custom properties with the lead's live values: Lead
-    # Source / Event Name / Interest Level / Tags / Conversation Notes /
-    # Next Follow-up Date / LinkedIn Profile / Pana Lead URL.
+    # Source / Tags / Conversation Notes / Next Follow-up Date / LinkedIn
+    # Profile / Pana Lead URL.
     props.update(
         hubspot_properties.custom_properties_for_lead(
             lead, property_map or hubspot_properties.default_property_map()

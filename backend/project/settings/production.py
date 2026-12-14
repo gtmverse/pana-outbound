@@ -90,7 +90,7 @@ X_FRAME_OPTIONS = 'DENY'
 
 # Allowed hosts - set via environment variable.
 # Railway healthchecks send Host: healthcheck.railway.app (not your public domain).
-# Django treats a leading-dot entry as a subdomain suffix (.railway.app → *.railway.app).
+# Django treats a leading-dot entry as a wildcard host suffix (.railway.app → *.railway.app).
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=[])
 for _host in (
     'healthcheck.railway.app',
@@ -161,21 +161,6 @@ for _marketing_origin in (
 ):
     if _marketing_origin not in CORS_ALLOWED_ORIGINS:
         CORS_ALLOWED_ORIGINS.append(_marketing_origin)
-
-# Override base.py regexes: workspace subdomains over HTTPS only (no http://)
-if PUBLIC_BASE_DOMAIN:
-    import re as _re
-
-    _share_base = SHARE_DOMAIN or PUBLIC_BASE_DOMAIN
-    CORS_ALLOWED_ORIGIN_REGEXES = [
-        _re.compile(rf'^https://[\w-]+\.{_re.escape(PUBLIC_BASE_DOMAIN)}$'),
-    ]
-    if _share_base and _share_base != PUBLIC_BASE_DOMAIN:
-        CORS_ALLOWED_ORIGIN_REGEXES.append(
-            _re.compile(rf'^https://[\w-]+\.{_re.escape(_share_base)}$'),
-        )
-else:
-    CORS_ALLOWED_ORIGIN_REGEXES = []
 
 # CORS Configuration - Keep it simple like before
 CORS_ALLOW_CREDENTIALS = True

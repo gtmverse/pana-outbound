@@ -181,7 +181,6 @@ def rows_to_lead_data(
             ),
             "company": clip(get_field_from_row(row, "company", mapping), "company"),
             "job_title": clip(get_field_from_row(row, "job_title", mapping), "job_title"),
-            "event_name": get_field_from_row(row, "event_name", mapping),
             "custom_fields_data": _custom_fields_from_row(
                 row, mapping, field_defs_by_name
             ),

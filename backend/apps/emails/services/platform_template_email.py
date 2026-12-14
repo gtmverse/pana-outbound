@@ -44,7 +44,6 @@ def _props_lead_created_internal(ctx: Dict[str, Any]) -> Dict[str, Any]:
         'lead_phone': _s(ctx, 'lead_phone'),
         'lead_company': _s(ctx, 'lead_company'),
         'lead_source': _s(ctx, 'lead_source'),
-        'event_name': _s(ctx, 'event_name'),
         'team_member_name': _s(ctx, 'team_member_name'),
         'assigned_to_name': _s(ctx, 'assigned_to_name'),
         'lead_url': _s(ctx, 'lead_url'),

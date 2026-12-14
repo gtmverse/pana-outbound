@@ -20,7 +20,7 @@ class SuggestCompanyNameTests(TestCase):
     def test_gmail_returns_none_not_gmail_label(self):
         self.assertIsNone(suggest_company_name_from_email("john@gmail.com"))
 
-    def test_subdomain_uses_first_label(self):
+    def test_multi_label_domain_uses_first_label(self):
         self.assertEqual(
             suggest_company_name_from_email("user@bangalore.rajamproperty.com"),
             "Bangalore",

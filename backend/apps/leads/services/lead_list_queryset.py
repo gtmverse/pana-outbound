@@ -82,7 +82,7 @@ def capture_leads_q(*, relation: str | None = None) -> Q:
     Uses source only — JSON flag lookups NULL-trap under NOT in SQL
     (missing keys become UNKNOWN and drop rows).
 
-    When annotating a parent model (e.g. Event.objects.annotate(
+    When annotating a parent model (e.g. Account.objects.annotate(
     Count("leads", ...))), pass relation="leads" so lookups resolve
     against Lead rather than the parent.
     """
@@ -92,7 +92,7 @@ def capture_leads_q(*, relation: str | None = None) -> Q:
 
 def exclude_crm_imported_leads(queryset):
     """
-    Analytics totals: event/capture leads only (QR, form, manual, etc.).
+    Analytics totals: captured leads only (manual, CSV, outbound, etc.).
 
     Important: do NOT use queryset.exclude(crm_imported_leads_q()) directly.
     OR'd JSON key lookups return NULL when the key is missing; SQL
@@ -311,10 +311,6 @@ def filter_workspace_leads_queryset(queryset, request, *, workspace_id=None):
     elif has_linkedin == 'false':
         queryset = queryset.filter(Q(linkedin_url__isnull=True) | Q(linkedin_url=''))
 
-    interest_level = request.query_params.get('interest_level')
-    if interest_level and interest_level != 'all':
-        queryset = queryset.filter(event_interest_level=interest_level)
-
     company_size = request.query_params.get('company_size')
     if company_size and company_size != 'all':
         queryset = queryset.filter(company_size=company_size)
@@ -324,12 +320,7 @@ def filter_workspace_leads_queryset(queryset, request, *, workspace_id=None):
         queryset = queryset.filter(annual_revenue=annual_revenue)
 
     score_range = request.query_params.get('score_range')
-    if score_range == 'hot':
-        # "Hot" means either a person marked the lead hot, or it scores high.
-        queryset = queryset.filter(
-            Q(event_interest_level='hot') | Q(lead_score__gte=HOT_LEAD_SCORE)
-        )
-    elif score_range == 'high':
+    if score_range in ('hot', 'high'):
         queryset = queryset.filter(lead_score__gte=HOT_LEAD_SCORE)
     elif score_range == 'medium':
         queryset = queryset.filter(lead_score__gte=30, lead_score__lt=HOT_LEAD_SCORE)
@@ -394,7 +385,7 @@ def filter_workspace_leads_queryset(queryset, request, *, workspace_id=None):
 # with blanks last; the rest sort by raw value with NULLs last.
 _TEXT_ORDER_FIELDS = (
     'display_name', 'company', 'job_title', 'email', 'phone', 'status',
-    'source', 'event_interest_level', 'ip_country', 'ip_state', 'ip_city',
+    'source', 'ip_country', 'ip_state', 'ip_city',
     'country', 'state', 'city', 'industry', 'department', 'website',
     'linkedin_url',
 )

@@ -53,7 +53,7 @@ function escapeHtml(s: string): string {
 /**
  * Basic syntax highlighter that returns a string of HTML with inline
  * color `<span>`s around tag names, attribute names/values, comments and
- * template variables like `{event_name}`.
+ * template variables like `{lead_name}`.
  *
  * Designed to render on a dark editor-style background.
  */

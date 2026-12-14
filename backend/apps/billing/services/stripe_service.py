@@ -52,11 +52,13 @@ def list_offerable_lookup_keys() -> list[str]:
         for x in (getattr(settings, 'STRIPE_PRICE_LOOKUP_KEYS', None) or [])
         if x and str(x).strip()
     ]
-    return keys or ['team_business_usd_monthly']
+    return keys
 
 
 def default_lookup_key() -> str:
-    return list_offerable_lookup_keys()[0]
+    """First offerable subscription key; '' when none (pay-as-you-go only)."""
+    keys = list_offerable_lookup_keys()
+    return keys[0] if keys else ''
 
 
 def is_checkoutable_lookup_key(key: str) -> bool:
@@ -592,6 +594,8 @@ def create_checkout_session(
         raise ValueError('Invalid checkout ui_mode.')
 
     key = (price_lookup_or_id or '').strip() or default_lookup_key()
+    if not key:
+        raise ValueError('No subscription plans are offered. Buy credits instead.')
     # Allow either lookup key or raw price id that maps from an offerable key
     if key.startswith('price_'):
         price_id = key

@@ -8,10 +8,6 @@ class Workspace(models.Model):
     name = models.CharField(max_length=255)
     domain = models.CharField(max_length=255, blank=True, null=True)
     slug = models.SlugField(unique=True, blank=True, null=True)
-    subdomain_enabled = models.BooleanField(
-        default=False,
-        help_text="When enabled, public share URLs use https://{slug}.PUBLIC_BASE_DOMAIN",
-    )
     is_whatsapp_enabled = models.BooleanField(
         default=True,
         help_text="Master toggle to enable/disable all WhatsApp features for this workspace.",
@@ -81,7 +77,7 @@ class Workspace(models.Model):
     stripe_subscription_id = models.CharField(max_length=128, blank=True, default='')
     billing_price_id = models.CharField(max_length=255, blank=True, default='')
     billing_currency = models.CharField(max_length=8, blank=True, default='')
-    # Canonical plan identity for entitlements (e.g. team_business, free)
+    # Canonical plan identity for entitlements (e.g. free, team_enterprise)
     plan_tier = models.CharField(max_length=64, blank=True, default='free')
     plan_segment = models.CharField(max_length=32, blank=True, default='team')
     subscription_status = models.CharField(max_length=32, blank=True, default='')

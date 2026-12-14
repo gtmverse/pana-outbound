@@ -1,16 +1,5 @@
 """Lead attribution / source choice constants."""
 
-EVENT_LEAD_SOURCE_CHOICES = [
-    ("existing_crm_contact", "Existing CRM Contact"),
-    ("prospecting", "Prospecting"),
-    ("imported_attendee", "Imported List"),
-    ("manual_entry", "Manual Entry"),
-    ("api", "API"),
-    ("demo_request", "Demo Request"),
-    ("meeting", "Meeting"),
-    ("other", "Other"),
-]
-
 CAPTURE_METHOD_CHOICES = [
     ("apollo", "Apollo"),
     ("website_form", "Website Form"),
@@ -34,13 +23,7 @@ SOURCE_CHANNEL_CHOICES = [
     ("other", "Other"),
 ]
 
-EVENT_PHASE_CHOICES = [
-    ("pre_event", "Pre-Event"),
-    ("during_event", "During Event"),
-    ("post_event", "Post-Event"),
-]
-
-# Lead.source values that count as a qualifying event interaction → Pana Lead.
+# Lead.source values that count as a qualifying interaction → Pana Lead.
 QUALIFYING_LEAD_SOURCES = frozenset(
     {
         "manual",
@@ -64,12 +47,12 @@ SYSTEM_LEAD_SOURCES = frozenset(
     }
 )
 
-# Map Lead.source → Event Lead Source (set once on create).
-LEAD_SOURCE_TO_EVENT_LEAD_SOURCE = {
+# Map Lead.source → default first/latest activity source label.
+LEAD_SOURCE_TO_ACTIVITY_SOURCE = {
     "apollo": "prospecting",
     "autopilot": "prospecting",
     "manual": "manual_entry",
-    "csv": "imported_attendee",
+    "csv": "imported_list",
     "crm": "existing_crm_contact",
     "hubspot": "existing_crm_contact",
     "salesforce": "existing_crm_contact",

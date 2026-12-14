@@ -1,7 +1,7 @@
 """
 Pipedrive CRM OAuth 2.0 service.
 - Build auth URL, exchange code for tokens, refresh tokens.
-- Fetch Persons and Deals, sync to Lead/Person with source='crm', event_channel='pipedrive'.
+- Fetch Persons and Deals, sync to Lead/Person with source='crm', matched_crm_provider='pipedrive'.
 - Two-way sync: push lead changes back to Pipedrive + webhook receiver.
 """
 from __future__ import annotations
@@ -231,7 +231,7 @@ def _person_company(person_data: dict) -> str:
 def sync_persons(workspace, user) -> dict:
     """
     Fetch all Pipedrive Persons and upsert into Lead/Person with
-    source='pipedrive', event_channel='pipedrive'.
+    source='pipedrive', matched_crm_provider='pipedrive'.
     Returns summary dict.
     """
     from apps.integrations.services.credential_resolver import resolve_pipedrive_auth
@@ -305,7 +305,7 @@ def sync_persons(workspace, user) -> dict:
                         changed = True
                     if crm_id and not lead.matched_crm_id:
                         lead.matched_crm_id = crm_id
-                        lead.event_channel = lead.event_channel or "pipedrive"
+                        lead.matched_crm_provider = lead.matched_crm_provider or "pipedrive"
                         changed = True
                     if changed:
                         lead.save()
@@ -364,7 +364,7 @@ def sync_persons(workspace, user) -> dict:
                         company=company,
                         linkedin_url=linkedin_url,
                         source="pipedrive",
-                        event_channel="pipedrive",
+                        matched_crm_provider="pipedrive",
                         matched_crm_id=crm_id,
                         captured_by=user,
                         person=person_obj,

@@ -1,5 +1,5 @@
 """
-The event fields a lead carries into Pipedrive, Salesforce, Zoho CRM and
+The custom fields a lead carries into Pipedrive, Salesforce, Zoho CRM and
 Microsoft Dynamics 365.
 
 HubSpot (hubspot_properties) and Attio (attio_attributes) provision the same
@@ -7,8 +7,6 @@ set, and every value here comes from the helpers they already use, so a lead
 reads the same in every CRM:
 
     Lead Source                text          always "Pana Outbound"
-    Event Name                 text          event the lead is mapped to
-    Event Lead Interest Level  single select Cold / Warm / Hot
     Event Lead Tags            multi select  Exhibitor / Sponsor / Investor /
                                              Partner / High Priority /
                                              Decision Maker / Urgent / VIP
@@ -36,10 +34,7 @@ from django.utils.dateparse import parse_datetime
 from apps.integrations.services import attio_attributes
 from apps.integrations.services.attio_attributes import (
     EVENT_CONVERSATION_NOTES,
-    EVENT_LEAD_INTEREST_LEVEL,
     EVENT_LEAD_TAGS,
-    EVENT_NAME,
-    INTEREST_LEVEL_OPTIONS,
     LEAD_SOURCE,
     LEAD_SOURCE_VALUE,
     LEAD_TAG_OPTIONS,
@@ -53,7 +48,7 @@ utc = dt_timezone.utc
 
 # Same logical key as hubspot_properties.LINKEDIN_PROFILE.
 LINKEDIN_PROFILE = "linkedin_profile"
-# Standard fields some CRMs only hand back alongside the event fields (a
+# Standard fields some CRMs only hand back alongside the custom fields (a
 # Pipedrive job title in a custom field, a Salesforce Contact's account).
 INBOUND_JOB_TITLE = "job_title"
 INBOUND_COMPANY = "company"
@@ -73,22 +68,6 @@ FIELD_SPECS: list[dict] = [
         "description": "System the lead originated from.",
         "kind": TEXT,
         "options": [LEAD_SOURCE_VALUE],
-        "aliases": [],
-    },
-    {
-        "key": EVENT_NAME,
-        "label": "Event Name",
-        "description": "Event the lead was captured at.",
-        "kind": TEXT,
-        "options": [],
-        "aliases": [],
-    },
-    {
-        "key": EVENT_LEAD_INTEREST_LEVEL,
-        "label": "Event Lead Interest Level",
-        "description": "Interest level captured at the event.",
-        "kind": SELECT,
-        "options": INTEREST_LEVEL_OPTIONS,
         "aliases": [],
     },
     {
@@ -161,8 +140,6 @@ def lead_field_values(lead) -> dict:
     """
     values = {
         LEAD_SOURCE: LEAD_SOURCE_VALUE,
-        EVENT_NAME: attio_attributes.event_name_for(lead),
-        EVENT_LEAD_INTEREST_LEVEL: attio_attributes.interest_level_for(lead) or "",
         EVENT_LEAD_TAGS: attio_attributes.lead_tags_for(lead),
         EVENT_CONVERSATION_NOTES: attio_attributes.conversation_notes_for(lead),
         NEXT_FOLLOW_UP_DATE: attio_attributes.next_follow_up_for(lead),
@@ -294,7 +271,6 @@ def provision_response(result: dict) -> dict:
 
 def inbound_values(
     *,
-    interest: str = "",
     tags: list[str] | None = None,
     notes: str = "",
     follow_up: str = "",
@@ -308,7 +284,6 @@ def inbound_values(
     means "the CRM said nothing", which never clears the lead.
     """
     return {
-        EVENT_LEAD_INTEREST_LEVEL: interest or "",
         EVENT_LEAD_TAGS: list(tags or []),
         EVENT_CONVERSATION_NOTES: (notes or "").strip(),
         NEXT_FOLLOW_UP_DATE: (follow_up or "").strip(),
@@ -370,9 +345,7 @@ def extract_inbound(
         # A text field that already existed holds "Sponsor, VIP".
         return [part.strip() for part in text(key).split(",") if part.strip()]
 
-    interest = titles(EVENT_LEAD_INTEREST_LEVEL)
     return inbound_values(
-        interest=interest[0] if interest else "",
         tags=titles(EVENT_LEAD_TAGS),
         notes=text(EVENT_CONVERSATION_NOTES),
         follow_up=text(NEXT_FOLLOW_UP_DATE),
@@ -382,11 +355,11 @@ def extract_inbound(
 
 def apply_inbound_values(lead, custom: dict) -> list[str]:
     """
-    Write event-field values read from a CRM onto a lead, with the rules
-    HubSpot and Attio use (interest level, tags and the decision-maker flag,
-    the notes thread, the follow-up), plus the LinkedIn URL, job title and
-    company. Lead Source, Event Name and Pana Lead URL are outbound only, as
-    in HubSpot and Attio. Returns changed fields.
+    Write custom-field values read from a CRM onto a lead, with the rules
+    HubSpot and Attio use (tags and the decision-maker flag, the notes thread,
+    the follow-up), plus the LinkedIn URL, job title and company. Lead Source
+    and Pana Lead URL are outbound only, as in HubSpot and Attio. Returns
+    changed fields.
     """
     changed = attio_attributes.apply_custom_values_to_lead(lead, custom)
     linkedin = (custom.get(LINKEDIN_PROFILE) or "").strip()[:500]
