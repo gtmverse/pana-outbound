@@ -1,5 +1,5 @@
 """
-Microsoft Dynamics 365 contact attribute provisioning for the event fields in
+Microsoft Dynamics 365 contact attribute provisioning for the custom fields in
 crm_fields.
 
 Provisioning reads the contact entity's attributes (and the options of its
@@ -7,10 +7,9 @@ choice columns), reuses one that already has our display name (or an alias),
 creates the rest, and stores the resolved logical name per logical field on
 Connection.config:
 
-    Event Name / Lead Source                  String
+    Lead Source                               String
     LinkedIn Profile / Pana Lead URL          String (Url format)
     Event Notes                               Memo
-    Event Lead Interest Level                 Choice
     Event Lead Tags                           Choices (multi-select)
     Next Follow-up Date                       Date and time
 
@@ -33,9 +32,7 @@ import requests
 from apps.integrations.services import crm_fields
 from apps.integrations.services.attio_attributes import (
     EVENT_CONVERSATION_NOTES,
-    EVENT_LEAD_INTEREST_LEVEL,
     EVENT_LEAD_TAGS,
-    EVENT_NAME,
     LEAD_SOURCE,
     NEXT_FOLLOW_UP_DATE,
     PANA_LEAD_URL,
@@ -52,8 +49,6 @@ DEFAULT_PREFIX = "new"
 # Schema name of each column we create, after the publisher prefix.
 SCHEMA_SUFFIX = {
     LEAD_SOURCE: "PanaLeadSource",
-    EVENT_NAME: "PanaEventName",
-    EVENT_LEAD_INTEREST_LEVEL: "PanaInterestLevel",
     EVENT_LEAD_TAGS: "PanaLeadTags",
     EVENT_CONVERSATION_NOTES: "PanaEventNotes",
     NEXT_FOLLOW_UP_DATE: "PanaNextFollowUp",

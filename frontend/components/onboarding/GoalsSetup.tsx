@@ -9,7 +9,6 @@ import { BrandLogo } from "@/components/brand-logo";
 export interface GoalsFormData {
   primaryGoals: string[];
   averageDealSize: string;
-  eventBudget: string;
   targetRegion?: string;
 }
 
@@ -35,7 +34,6 @@ export default function GoalsSetup({
   const [formData, setFormData] = useState<GoalsFormData>({
     primaryGoals: initialData.primaryGoals || [],
     averageDealSize: initialData.averageDealSize || "",
-    eventBudget: initialData.eventBudget || "",
     targetRegion: initialData.targetRegion || "",
   });
 
@@ -258,26 +256,6 @@ export default function GoalsSetup({
                     {errors.averageDealSize}
                   </p>
                 )}
-              </div>
-
-              <div className="flex flex-col gap-1.5 w-full">
-                <label className="font-medium text-[#1a1a1a] text-sm leading-[1.45]">
-                  Event Budget (Optional)
-                </label>
-
-                <div className="border border-[#e5e7eb] flex items-center p-4 rounded-lg w-full">
-                  <input
-                    type="number"
-                    name="eventBudget"
-                    placeholder="e.g. $5,000"
-                    min={0}
-                    onKeyDown={preventNegative}
-                    value={formData.eventBudget}
-                    onChange={handleChange}
-                    disabled={loading || isSubmitting}
-                    className="border-0 p-0 h-auto w-full text-sm font-medium text-[#1a1a1a] placeholder:text-[#6f6f6f] focus:outline-none bg-transparent"
-                  />
-                </div>
               </div>
             </div>
           </div>

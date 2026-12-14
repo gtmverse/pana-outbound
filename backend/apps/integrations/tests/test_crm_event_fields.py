@@ -72,14 +72,12 @@ class CrmEventFieldsBase(TestCase):
         defaults = dict(
             workspace=self.workspace,
             person=self.person,
-            event_name='Pana Summit 2026',
             source="manual",
             email="asha@example.com",
             first_name="Asha",
             last_name="K",
             display_name="Asha K",
             job_title="CTO",
-            event_interest_level="hot",
             tags=["VIP", "Sponsor", "Not A Pana Tag"],
             linkedin_url="https://linkedin.com/in/asha",
             next_follow_up_date=datetime(2026, 7, 1, 9, 30, tzinfo=dt_timezone.utc),
@@ -99,8 +97,6 @@ class CrmFieldsSharedTests(CrmEventFieldsBase):
         values = crm_fields.lead_field_values(lead)
 
         self.assertEqual(values["lead_source"], "Pana Outbound")
-        self.assertEqual(values["event_name"], "Pana Summit 2026")
-        self.assertEqual(values["event_lead_interest_level"], "Hot")
         self.assertEqual(values["event_lead_tags"], ["Sponsor", "VIP"])
         self.assertEqual(values["next_follow_up_date"], "2026-07-01T09:30:00Z")
         self.assertEqual(values["linkedin_profile"], "https://linkedin.com/in/asha")
@@ -109,16 +105,16 @@ class CrmFieldsSharedTests(CrmEventFieldsBase):
         self.assertEqual(crm_fields.follow_up_date_only(lead), "2026-07-01")
 
     def test_empty_values_are_left_out(self):
-        lead = self._lead(event_interest_level="", tags=[], linkedin_url="", next_follow_up_date=None)
+        lead = self._lead(tags=[], linkedin_url="", next_follow_up_date=None)
         values = crm_fields.lead_field_values(lead)
 
-        for key in ("event_lead_interest_level", "event_lead_tags", "linkedin_profile", "next_follow_up_date"):
+        for key in ("event_lead_tags", "linkedin_profile", "next_follow_up_date"):
             self.assertNotIn(key, values)
 
     def test_incomplete_map_is_not_reprovisioned_within_the_interval(self):
         connection = self._connection(
             config={
-                "some_map": {"event_name": {"name": "x"}},
+                "some_map": {"lead_source": {"name": "x"}},
                 "some_map_provisioned_at": timezone.now().isoformat(),
             }
         )
@@ -127,13 +123,12 @@ class CrmFieldsSharedTests(CrmEventFieldsBase):
         field_map = crm_fields.resolve_field_map(connection, "some_map", crm_fields.FIELD_KEYS, provision, "Test")
 
         provision.assert_not_called()
-        self.assertEqual(field_map, {"event_name": {"name": "x"}})
 
     def test_incomplete_map_is_healed_after_the_interval(self):
         stale = timezone.now() - crm_fields.REPROVISION_INTERVAL - timedelta(minutes=1)
         connection = self._connection(
             config={
-                "some_map": {"event_name": {"name": "x"}},
+                "some_map": {"lead_source": {"name": "x"}},
                 "some_map_provisioned_at": stale.isoformat(),
             }
         )
@@ -142,7 +137,6 @@ class CrmFieldsSharedTests(CrmEventFieldsBase):
         field_map = crm_fields.resolve_field_map(connection, "some_map", crm_fields.FIELD_KEYS, provision, "Test")
 
         provision.assert_called_once()
-        self.assertEqual(field_map, {"event_name": {"name": "x"}, "lead_source": {"name": "y"}})
         connection.refresh_from_db()
         self.assertEqual(connection.config["some_map"], field_map)
 
@@ -156,8 +150,6 @@ class CrmFieldsSharedTests(CrmEventFieldsBase):
 
 PIPEDRIVE_MAP = {
     "lead_source": {"key": "k_source", "type": "varchar", "options": {}},
-    "event_name": {"key": "k_event", "type": "varchar", "options": {}},
-    "event_lead_interest_level": {"key": "k_interest", "type": "enum", "options": {"Cold": 1, "Warm": 2, "Hot": 3}},
     "event_lead_tags": {"key": "k_tags", "type": "set", "options": {"Sponsor": 11, "VIP": 18}},
     "event_conversation_notes": {"key": "k_notes", "type": "text", "options": {}},
     "next_follow_up_date": {"key": "k_follow", "type": "date", "options": {}},
@@ -182,10 +174,10 @@ class PipedriveEventFieldTests(CrmEventFieldsBase):
             {"id": 2, "key": "job_title", "name": "Job title", "field_type": "varchar"},
             {
                 "id": 50,
-                "key": "k_interest",
-                "name": "Event Lead Interest Level",
-                "field_type": "enum",
-                "options": [{"id": 1, "label": "Cold"}, {"id": 2, "label": "Warm"}],
+                "key": "k_tags",
+                "name": "Event Lead Tags",
+                "field_type": "set",
+                "options": [{"id": 1, "label": "Exhibitor"}, {"id": 2, "label": "Sponsor"}],
             },
         ]
         next_id = iter(range(100, 200))
@@ -212,19 +204,17 @@ class PipedriveEventFieldTests(CrmEventFieldsBase):
             result = pipedrive_fields.ensure_person_fields(adapter, "token")
 
         self.assertEqual(result["errors"], [])
-        self.assertEqual(result["reused"], ["Event Lead Interest Level", "Job Title"])
+        self.assertEqual(result["reused"], ["Event Lead Tags", "Job Title"])
         self.assertEqual(
-            result["created"], [label for label in ALL_LABELS if label != "Event Lead Interest Level"]
+            result["created"], [label for label in ALL_LABELS if label != "Event Lead Tags"]
         )
         types = {call.kwargs["json"]["name"]: call.kwargs["json"]["field_type"] for call in mock_post.call_args_list}
-        self.assertEqual(types["Event Lead Tags"], "set")
         self.assertEqual(types["Event Notes"], "text")
         self.assertEqual(types["Next Follow-up Date"], "date")
-        # The missing "Hot" option is added, the existing ones keep their ids.
+        # The missing "Investor" option is added, the existing ones keep their ids.
         sent_options = mock_put.call_args.kwargs["json"]["options"]
-        self.assertIn({"id": 1, "label": "Cold"}, sent_options)
-        self.assertIn({"label": "Hot"}, sent_options)
-        self.assertEqual(result["field_map"]["event_lead_interest_level"]["options"]["Hot"], 3)
+        self.assertIn({"id": 1, "label": "Exhibitor"}, sent_options)
+        self.assertIn({"label": "Investor"}, sent_options)
         self.assertEqual(result["field_map"]["job_title"]["key"], "job_title")
 
     def test_listing_failure_creates_nothing(self):
@@ -255,8 +245,6 @@ class PipedriveEventFieldTests(CrmEventFieldsBase):
         body = mock_post.call_args.kwargs["json"]
         self.assertEqual(body["name"], "Asha K")
         self.assertEqual(body["k_source"], "Pana Outbound")
-        self.assertEqual(body["k_event"], "Pana Summit 2026")
-        self.assertEqual(body["k_interest"], 3)
         self.assertEqual(body["k_tags"], "11,18")
         self.assertEqual(body["k_follow"], "2026-07-01")
         self.assertEqual(body["k_linkedin"], "https://linkedin.com/in/asha")
@@ -275,7 +263,7 @@ class PipedriveEventFieldTests(CrmEventFieldsBase):
         self.assertTrue(ok, err)
         retried = mock_post.call_args_list[-1].kwargs["json"]
         self.assertEqual(retried["name"], "Asha K")
-        self.assertNotIn("k_interest", retried)
+        self.assertNotIn("k_tags", retried)
 
 
 # ---------------------------------------------------------------------------
@@ -284,10 +272,6 @@ class PipedriveEventFieldTests(CrmEventFieldsBase):
 
 ZOHO_MAP = {
     "lead_source": {"name": "Lead_Source", "type": "picklist", "options": {"Pana Outbound": "Pana Outbound"}},
-    "event_name": {"name": "Event_Name", "type": "text", "length": 255, "options": {}},
-    "event_lead_interest_level": {
-        "name": "Event_Lead_Interest_Level", "type": "picklist", "options": {"Hot": "Hot", "Warm": "Warm"},
-    },
     "event_lead_tags": {
         "name": "Event_Lead_Tags", "type": "multiselectpicklist", "options": {"Sponsor": "Sponsor", "VIP": "VIP"},
     },
@@ -342,7 +326,6 @@ class ZohoEventFieldTests(CrmEventFieldsBase):
         self.assertIn({"display_value": "Pana Outbound", "actual_value": "Pana Outbound"}, values)
         self.assertEqual(result["field_map"]["lead_source"]["name"], "Lead_Source")
         self.assertEqual(result["field_map"]["lead_source"]["options"]["Pana Outbound"], "Pana Outbound")
-        self.assertEqual(result["field_map"]["event_name"]["name"], "Event_Name")
 
     def test_push_drops_only_the_field_zoho_rejects(self):
         lead = self._lead()
@@ -365,12 +348,11 @@ class ZohoEventFieldTests(CrmEventFieldsBase):
         self.assertTrue(ok, err)
         first, retried = create_calls
         self.assertEqual(first["Event_Lead_Tags"], ["Sponsor", "VIP"])
-        self.assertEqual(first["Event_Lead_Interest_Level"], "Hot")
         self.assertEqual(first["Next_Follow_up_Date"], "2026-07-01T09:30:00+00:00")
         self.assertEqual(first["Lead_Source"], "Pana Outbound")
         self.assertEqual(first["Pana_Lead_URL"], self._lead_url(lead))
         self.assertNotIn("Event_Lead_Tags", retried)
-        self.assertEqual(retried["Event_Name"], "Pana Summit 2026")
+        self.assertEqual(retried["Pana_Lead_URL"], self._lead_url(lead))
         self.assertEqual(retried["Email"], "asha@example.com")
         self.assertEqual(get_crm_id_for_provider(lead, "zoho-crm"), "z-1")
 
@@ -381,10 +363,6 @@ class ZohoEventFieldTests(CrmEventFieldsBase):
 
 DYNAMICS_MAP = {
     "lead_source": {"name": "leadsourcecode", "type": "PicklistType", "options": {"Pana Outbound": 9}},
-    "event_name": {"name": "cr8_panaeventname", "type": "StringType", "max_length": 255, "options": {}},
-    "event_lead_interest_level": {
-        "name": "cr8_panainterestlevel", "type": "PicklistType", "options": {"Hot": 100000002},
-    },
     "event_lead_tags": {
         "name": "cr8_panaleadtags", "type": "MultiSelectPicklistType",
         "options": {"Sponsor": 100000001, "VIP": 100000007},
@@ -444,8 +422,6 @@ class DynamicsEventFieldTests(CrmEventFieldsBase):
                 if state["published"]:
                     rows = [
                         {"LogicalName": "leadsourcecode", "OptionSet": options(("Web", 1), ("Pana Outbound", 9))},
-                        {"LogicalName": "cr8_panainterestlevel",
-                         "OptionSet": options(("Cold", 100000000), ("Warm", 100000001), ("Hot", 100000002))},
                     ]
                 return _resp(200, {"value": rows})
             if url.endswith("MultiSelectPicklistAttributeMetadata"):
@@ -484,7 +460,6 @@ class DynamicsEventFieldTests(CrmEventFieldsBase):
         self.assertEqual(insert[0]["AttributeLogicalName"], "leadsourcecode")
         self.assertEqual(insert[0]["Label"]["LocalizedLabels"][0]["Label"], "Pana Outbound")
         self.assertEqual(result["field_map"]["lead_source"]["options"]["Pana Outbound"], 9)
-        self.assertEqual(result["field_map"]["event_lead_interest_level"]["options"]["Hot"], 100000002)
 
     def test_push_links_the_account_and_sends_every_event_field(self):
         lead = self._lead(company="Acme Corp")
@@ -512,7 +487,6 @@ class DynamicsEventFieldTests(CrmEventFieldsBase):
         self.assertEqual(contact["parentcustomerid_account@odata.bind"], "/accounts(acc-1)")
         self.assertEqual(contact["jobtitle"], "CTO")
         self.assertEqual(contact["leadsourcecode"], 9)
-        self.assertEqual(contact["cr8_panainterestlevel"], 100000002)
         self.assertEqual(contact["cr8_panaleadtags"], "100000001,100000007")
         self.assertEqual(contact["cr8_pananextfollowup"], "2026-07-01T09:30:00Z")
         self.assertEqual(contact["cr8_panaleadurl"], self._lead_url(lead))
@@ -557,10 +531,6 @@ class DynamicsEventFieldTests(CrmEventFieldsBase):
 def _salesforce_map():
     per_object = {
         "lead_source": {"name": "LeadSource", "type": "picklist", "restricted": False, "options": {"Web": "Web"}},
-        "event_name": {"name": "Event_Name__c", "type": "string", "length": 255, "options": {}},
-        "event_lead_interest_level": {
-            "name": "Event_Lead_Interest_Level__c", "type": "picklist", "restricted": False, "options": {"Hot": "Hot"},
-        },
         "event_lead_tags": {
             "name": "Event_Lead_Tags__c", "type": "multipicklist", "restricted": False,
             "options": {"Sponsor": "Sponsor", "VIP": "VIP"},
@@ -624,7 +594,7 @@ class SalesforceEventFieldTests(CrmEventFieldsBase):
 
         self.assertEqual(result["errors"], [])
         self.assertEqual(result["reused"], ["Lead Lead Source", "Contact Lead Source"])
-        self.assertEqual(len(result["created"]), 14)
+        self.assertEqual(len(result["created"]), 10)
         creates = [c.kwargs["json"] for c in mock_post.call_args_list if c.args[0].endswith("/tooling/sobjects/CustomField")]
         self.assertIn("Lead.Event_Lead_Tags__c", [c["FullName"] for c in creates])
         self.assertIn("Contact.Event_Lead_Tags__c", [c["FullName"] for c in creates])
@@ -632,14 +602,13 @@ class SalesforceEventFieldTests(CrmEventFieldsBase):
         self.assertEqual(tags["type"], "MultiselectPicklist")
         # Every created field is granted to the connected user.
         grants = [c.kwargs["json"] for c in mock_post.call_args_list if c.args[0].endswith("/sobjects/FieldPermissions")]
-        self.assertEqual(len(grants), 14)
+        self.assertEqual(len(grants), 10)
         self.assertTrue(all(g["ParentId"] == "0PS1" and g["PermissionsEdit"] for g in grants))
         assignment = next(
             c.kwargs["json"] for c in mock_post.call_args_list if c.args[0].endswith("/PermissionSetAssignment")
         )
         self.assertEqual(assignment, {"PermissionSetId": "0PS1", "AssigneeId": "005user"})
         self.assertEqual(result["field_map"]["Lead.lead_source"]["name"], "LeadSource")
-        self.assertEqual(result["field_map"]["Contact.event_name"]["name"], "Event_Name__c")
 
     def test_push_creates_a_salesforce_lead_when_none_exists(self):
         lead = self._lead(company="Acme Corp", last_name="")
@@ -657,7 +626,6 @@ class SalesforceEventFieldTests(CrmEventFieldsBase):
         # Unrestricted standard picklist takes "Pana Outbound" though it does not list it.
         self.assertEqual(body["LeadSource"], "Pana Outbound")
         self.assertEqual(body["Event_Lead_Tags__c"], "Sponsor;VIP")
-        self.assertEqual(body["Event_Lead_Interest_Level__c"], "Hot")
         self.assertEqual(body["Next_Follow_up_Date__c"], "2026-07-01T09:30:00Z")
         self.assertEqual(body["LinkedIn_Profile__c"], "https://linkedin.com/in/asha")
         self.assertEqual(get_crm_id_for_provider(lead, "salesforce"), "00Qnew")
@@ -682,7 +650,7 @@ class SalesforceEventFieldTests(CrmEventFieldsBase):
         url, retried = bodies[-1]
         self.assertTrue(url.endswith("/sobjects/Contact/003abc"))
         self.assertNotIn("Event_Lead_Tags__c", retried)
-        self.assertEqual(retried["Event_Name__c"], "Pana Summit 2026")
+        self.assertEqual(retried["Pana_Lead_URL__c"], self._lead_url(lead))
         # A Contact's company is its Account, not a text field.
         self.assertNotIn("Company", retried)
         self.assertEqual(get_crm_id_for_provider(lead, "salesforce"), "003abc")

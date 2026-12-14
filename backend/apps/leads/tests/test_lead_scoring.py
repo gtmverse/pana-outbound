@@ -54,7 +54,6 @@ class LeadScoringTests(TestCase):
             employee_count=120,
             annual_revenue="10m_50m",
             country="United States",
-            event_interest_level="hot",
             interested_in=["product_demo"],
             purchase_timeline="0_30_days",
             deal_budget_range="50k_100k",
@@ -111,12 +110,12 @@ class LeadScoringTests(TestCase):
         self.assertEqual(breakdown["job_title"]["score"], 15)
 
     def test_maybe_recompute_skips_manual_lead_score(self):
-        self.lead.event_interest_level = "cold"
+        self.lead.purchase_timeline = "future"
         self.lead.lead_score = 42
-        self.lead.save(update_fields=["event_interest_level", "lead_score"])
+        self.lead.save(update_fields=["purchase_timeline", "lead_score"])
         maybe_recompute_lead_scores_after_update(
             self.lead,
-            {"event_interest_level"},
+            {"purchase_timeline"},
             workspace=self.workspace,
             lead_score_manually_set=False,
         )
@@ -129,7 +128,7 @@ class LeadScoringTests(TestCase):
         url = f"/api/v1/{self.workspace.id}/leads/{self.lead.id}/"
         response = client.patch(
             url,
-            {"event_interest_level": "cold"},
+            {"purchase_timeline": "future"},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -145,7 +144,7 @@ class LeadScoringTests(TestCase):
         url = f"/api/v1/{self.workspace.id}/leads/{self.lead.id}/"
         response = client.patch(
             url,
-            {"lead_score": 42, "event_interest_level": "cold"},
+            {"lead_score": 42, "purchase_timeline": "future"},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)

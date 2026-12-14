@@ -137,18 +137,6 @@ export const LEAD_CONDITION_FIELDS: FilterFieldDef[] = [
     options: [], // filled at runtime
   },
   {
-    key: "event_interest_level",
-    label: "Lead type",
-    type: "select",
-    icon: "tag",
-    operators: SELECT_OPERATORS, // "is empty" = Not rated
-    options: [
-      { value: "hot", label: "Hot" },
-      { value: "warm", label: "Warm" },
-      { value: "cold", label: "Cold" },
-    ],
-  },
-  {
     key: "pana_lifecycle_stage",
     label: "Lifecycle",
     type: "select",

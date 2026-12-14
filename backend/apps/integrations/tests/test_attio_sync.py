@@ -480,20 +480,20 @@ class AttioSyncTests(TestCase):
         lead = Lead.objects.create(
             workspace=self.workspace, person=self.person, email='pat.lee@example.com',
             first_name='Pat', last_name='Lee',
-            event_channel='hubspot', matched_crm_id='556377884370',
+            matched_crm_provider='hubspot', matched_crm_id='556377884370',
             raw_payload={'crm_links': {'attio': {'id': 'attio-gone'}}},
         )
         lead = self._stale_link_push(lead)
         self.assertEqual(lead.raw_payload['crm_links']['attio']['id'], 'attio-new-1')
         # The HubSpot link is left alone.
         self.assertEqual(lead.matched_crm_id, '556377884370')
-        self.assertEqual(lead.event_channel, 'hubspot')
+        self.assertEqual(lead.matched_crm_provider, 'hubspot')
 
     def test_push_recreates_a_deleted_record_for_an_attio_lead(self):
         lead = Lead.objects.create(
             workspace=self.workspace, person=self.person, email='pat.lee@example.com',
             first_name='Pat', last_name='Lee',
-            event_channel='attio', matched_crm_id='attio-gone',
+            matched_crm_provider='attio', matched_crm_id='attio-gone',
         )
         lead = self._stale_link_push(lead)
         self.assertEqual(lead.raw_payload['crm_links']['attio']['id'], 'attio-new-1')
@@ -505,7 +505,7 @@ class AttioSyncTests(TestCase):
         return Lead.objects.create(
             workspace=self.workspace, person=self.person, source='manual', email='pat.lee@example.com',
             first_name='Pat', last_name='Lee', company='Old Co',
-            event_channel='hubspot', matched_crm_id='556377884370',
+            matched_crm_provider='hubspot', matched_crm_id='556377884370',
             raw_payload={'crm_links': {
                 'hubspot': {'id': '556377884370'},
                 'attio': {'id': 'attio-contact-123'},
@@ -516,7 +516,7 @@ class AttioSyncTests(TestCase):
         self.assertEqual(Lead.objects.filter(workspace=self.workspace).count(), 1)
         lead.refresh_from_db()
         self.assertEqual(lead.company, 'Acme Text')
-        self.assertEqual(lead.event_channel, 'hubspot')
+        self.assertEqual(lead.matched_crm_provider, 'hubspot')
         self.assertEqual(lead.matched_crm_id, '556377884370')
         self.assertEqual(lead.raw_payload['crm_links']['hubspot']['id'], '556377884370')
         self.assertEqual(lead.raw_payload['crm_links']['attio']['id'], 'attio-contact-123')

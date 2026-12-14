@@ -12,7 +12,6 @@ from apps.workspaces.api import (
     icp_profiles,
     icp_options,
     workspace_currencies,
-    public_hosts,
 )
 from apps.workspaces.api.member_ui_preferences import (
     workspace_member_ui_preferences_view,
@@ -25,26 +24,6 @@ urlpatterns = [
         name='workspace_member_ui_preferences',
     ),
     path('<uuid:workspace_id>/settings/', settings.workspace_settings_view, name='workspace_settings'),
-    path(
-        '<uuid:workspace_id>/public-hosts/',
-        public_hosts.workspace_public_hosts_view,
-        name='workspace_public_hosts',
-    ),
-    path(
-        '<uuid:workspace_id>/public-hosts/<uuid:host_id>/',
-        public_hosts.workspace_public_host_detail_view,
-        name='workspace_public_host_detail',
-    ),
-    path(
-        '<uuid:workspace_id>/public-hosts/<uuid:host_id>/verify/',
-        public_hosts.workspace_public_host_verify_view,
-        name='workspace_public_host_verify',
-    ),
-    path(
-        '<uuid:workspace_id>/public-hosts/<uuid:host_id>/regenerate-token/',
-        public_hosts.workspace_public_host_regenerate_token_view,
-        name='workspace_public_host_regenerate_token',
-    ),
     path(
         '<uuid:workspace_id>/icp-config/',
         icp_config.workspace_icp_config_view,

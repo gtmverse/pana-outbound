@@ -9,20 +9,18 @@ interface LeadCreatedInternalEmailProps {
   lead_phone?:       string;
   lead_company?:     string;
   lead_source?:      string;
-  event_name?:       string;
   team_member_name?: string;
   assigned_to_name?: string;
   lead_url?:         string;
 }
 
 export default function LeadCreatedInternalEmail({
-  workspace_name   = 'Acme Events',
+  workspace_name   = 'Acme Inc.',
   lead_name        = 'Taylor Johnson',
   lead_email       = 'taylor@example.com',
   lead_phone       = '+44 7700 900123',
   lead_company     = 'Horizon Labs',
-  lead_source      = 'Business Card',
-  event_name       = 'SaaStr Annual 2026',
+  lead_source      = 'Apollo',
   team_member_name = 'Alex Kim',
   assigned_to_name = 'Jordan Lee',
   lead_url         = 'https://app.pana.space/leads/123',
@@ -33,7 +31,6 @@ export default function LeadCreatedInternalEmail({
     { label: 'Phone',       value: lead_phone,        chip: false },
     { label: 'Company',     value: lead_company,      chip: false },
     { label: 'Source',      value: lead_source,       chip: true  },
-    { label: 'Event',       value: event_name,        chip: false },
     { label: 'Captured by', value: team_member_name,  chip: false },
     { label: 'Assigned to', value: assigned_to_name,  chip: false },
   ];

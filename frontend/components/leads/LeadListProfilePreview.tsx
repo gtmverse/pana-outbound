@@ -115,7 +115,7 @@ function LeadProfileCard({
           <p className="text-xs text-gray-500">
             Source:{" "}
             <span className="font-medium text-gray-700">
-              {leadSourceLabel(lead.source, lead.raw_payload, lead.event_channel)}
+              {leadSourceLabel(lead.source, lead.raw_payload, lead.matched_crm_provider)}
             </span>
           </p>
         ) : null}

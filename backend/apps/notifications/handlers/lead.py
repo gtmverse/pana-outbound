@@ -61,7 +61,6 @@ def handle_lead_created(event):
         'Email': lead.email or (lead.person.primary_email if lead.person else ''),
         'LinkedIn': lead.linkedin_url or (lead.person.linkedin_url if lead.person else ''),
         'Company Name': lead.company or (lead.person.current_company if lead.person else ''),
-        'Interest Level': lead.get_event_interest_level_display() if lead.event_interest_level else '',
         'Source': lead.get_source_display() if lead.source else '',
         'Captured by': captured_by_name,
         'Notes': lead.notes or '',

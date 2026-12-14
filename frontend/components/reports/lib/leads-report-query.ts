@@ -8,7 +8,6 @@ export type LeadsReportFilters = {
   source?: string;
   event_id?: string;
   team_id?: string;
-  attendee_type?: string;
 };
 
 /** Map report filters → leads list URL query for drill-down. */
@@ -31,7 +30,6 @@ export function leadsListQueryFromReportFilters(
   mapAll("source", filters.source);
   mapAll("event_id", filters.event_id);
   mapAll("team_id", filters.team_id);
-  mapAll("attendee_type", filters.attendee_type);
 
   if (extra) {
     for (const [k, v] of Object.entries(extra)) {
@@ -53,9 +51,9 @@ export function leadsListHref(
   return `${workspacePath(workspaceId, "/leads")}${qs ? `?${qs}` : ""}`;
 }
 
-/** Status/source/audience keys from breakdown charts → list filter values. */
+/** Status/source keys from breakdown charts → list filter values. */
 export function breakdownKeyToListFilter(
-  breakdown: "status" | "source" | "audience",
+  breakdown: "status" | "source",
   key: string,
 ): Record<string, string> {
   if (!key || key === "unknown") return {};
@@ -65,23 +63,5 @@ export function breakdownKeyToListFilter(
   if (breakdown === "source") {
     return { source: key.toLowerCase().replace(/\s+/g, "_") };
   }
-  if (breakdown === "audience") {
-    if (key === "new" || key === "returning") {
-      return { attendee_type: key };
-    }
-  }
   return {};
-}
-
-export function audienceLeadsHref(
-  workspaceId: string,
-  eventId: string,
-  attendeeType: "new" | "returning",
-  filters?: LeadsReportFilters,
-): string {
-  return leadsListHref(
-    workspaceId,
-    filters || { start: "", end: "" },
-    { event_id: eventId, attendee_type: attendeeType },
-  );
 }

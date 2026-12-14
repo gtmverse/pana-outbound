@@ -113,7 +113,8 @@ class StripeWebhookSyncTests(TestCase):
         self.workspace.refresh_from_db()
         self.assertEqual(self.workspace.subscription_status, 'trialing')
         self.assertFalse(self.workspace.subscription_auto_renew)
-        self.assertEqual(self.workspace.plan_tier, 'team_professional')
+        # Legacy subscription tiers resolve to pay as you go.
+        self.assertEqual(self.workspace.plan_tier, 'free')
 
         handle_stripe_event(
             {
@@ -131,7 +132,7 @@ class StripeWebhookSyncTests(TestCase):
         self.workspace.refresh_from_db()
         self.assertEqual(self.workspace.subscription_status, 'trialing')
         self.assertTrue(self.workspace.subscription_auto_renew)
-        self.assertEqual(self.workspace.plan_tier, 'team_professional')
+        self.assertEqual(self.workspace.plan_tier, 'free')
 
     def test_subscription_deleted_resets_to_free(self):
         from django.utils import timezone

@@ -37,13 +37,13 @@ class AudienceFilterParamsTests(TestCase):
         params = audience_filter_to_params({
             'assigned_to': 'mine',
             'pana_lifecycle_stage': 'lead',
-            'attendee_type': 'speaker',
+            'has_linkedin': 'true',
             'flt': ['company|contains|Acme', 'email|contains|a'],
             'status': 'all',
         })
         self.assertEqual(params['assigned_to'], 'mine')
         self.assertEqual(params['pana_lifecycle_stage'], 'lead')
-        self.assertEqual(params['attendee_type'], 'speaker')
+        self.assertEqual(params['has_linkedin'], 'true')
         self.assertEqual(len(params['flt']), 2)
         self.assertNotIn('status', params)
 

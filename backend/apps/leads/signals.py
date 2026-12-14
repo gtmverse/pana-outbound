@@ -15,11 +15,10 @@ from apps.leads.services.lead_status_service import invalidate_lead_counts_cache
 
 logger = logging.getLogger(__name__)
 
-CRM_PUSH_FIELDS = {"first_name", "last_name", "display_name", "email", "phone", "company", "job_title", "assigned_to", "assigned_to_id", "event_name"}
-# CRMs also carry the provisioned event fields (hubspot_properties, crm_fields),
+CRM_PUSH_FIELDS = {"first_name", "last_name", "display_name", "email", "phone", "company", "job_title", "assigned_to", "assigned_to_id"}
+# CRMs also carry the provisioned custom fields (hubspot_properties, crm_fields),
 # so a change to any of them pushes the lead again.
-CRM_EVENT_PUSH_FIELDS = CRM_PUSH_FIELDS | {
-    "event_interest_level",
+CRM_SYNC_PUSH_FIELDS = CRM_PUSH_FIELDS | {
     "tags",
     "decision_maker",
     "decision_role",
@@ -50,7 +49,7 @@ def _lead_change_needs_crm_push(created, kwargs) -> bool:
     if kwargs.get("raw"):
         return False
     if update_fields is not None and not created:
-        return bool(CRM_EVENT_PUSH_FIELDS.intersection(update_fields))
+        return bool(CRM_SYNC_PUSH_FIELDS.intersection(update_fields))
     return True
 
 

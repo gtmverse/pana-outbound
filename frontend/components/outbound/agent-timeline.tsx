@@ -17,6 +17,7 @@ import {
   PenLine,
   Play,
   Search,
+  Lock,
   Send,
   Target,
   TrendingUp,
@@ -28,6 +29,7 @@ import { AGENTS, AgentAvatar, activityAgent } from "@/components/outbound/agents
 
 const KIND: Record<string, { label: string; icon: LucideIcon }> = {
   found_prospect: { label: "Found", icon: Search },
+  locked_prospect: { label: "Locked", icon: Lock },
   wrote_email: { label: "Wrote", icon: PenLine },
   wrote_sequence: { label: "Sequence", icon: PenLine },
   queued_email: { label: "Queued", icon: Mail },

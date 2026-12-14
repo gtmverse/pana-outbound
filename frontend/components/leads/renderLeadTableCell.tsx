@@ -47,7 +47,6 @@ import { LeadCopyableContactCell } from "@/components/leads/LeadCopyableContactC
 import AssigneeRecordSelect from "@/components/leads/assignee-record-select";
 import TagsRecordSelect from "@/components/leads/tags-record-select";
 import {
-  INTEREST_LEVEL_OPTIONS,
   formatFollowUpDate,
   isFollowUpOverdue,
 } from "@/lib/leadFieldOptions";
@@ -59,12 +58,6 @@ import {
   linkedinProfileLabel,
 } from "@/lib/leadContactEnrich";
 
-const LEAD_TYPE_PILL_CLASS: Record<string, string> = {
-  hot: "bg-red-100 text-red-700",
-  warm: "bg-amber-100 text-amber-700",
-  cold: "bg-sky-100 text-sky-700",
-};
-
 export type LeadTableCellContext = {
   statusMap?: Map<string, LeadStatusRecord>;
   statuses?: LeadStatusRecord[];
@@ -74,8 +67,6 @@ export type LeadTableCellContext = {
   updatingLifecycleLeadId?: string | null;
   onConsentChange?: (lead: any, given: boolean) => void | Promise<void>;
   updatingConsentLeadId?: string | null;
-  onLeadTypeChange?: (lead: any, newLevel: string) => void | Promise<void>;
-  updatingLeadTypeLeadId?: string | null;
   onSourceChange?: (lead: any, newSource: string) => void | Promise<void>;
   updatingSourceLeadId?: string | null;
   leadSources?: LeadSourceOption[];
@@ -262,128 +253,6 @@ function LeadStatusTableCell({
                   style={itemPill.style}
                 >
                   {status.name}
-                </span>
-                {isSelected ? (
-                  <Check className="ml-auto h-4 w-4 shrink-0 text-primary" />
-                ) : null}
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </TableCell>
-  );
-}
-
-function leadTypeOption(value: string | null | undefined) {
-  const raw = String(value || "").trim().toLowerCase();
-  return INTEREST_LEVEL_OPTIONS.find((item) => item.value === raw) ?? null;
-}
-
-function leadTypePillClass(value: string) {
-  return cn(
-    "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium",
-    LEAD_TYPE_PILL_CLASS[value] || "bg-gray-100 text-gray-600",
-  );
-}
-
-function LeadTypeTableCell({
-  lead,
-  colId,
-  onLeadTypeChange,
-  updatingLeadTypeLeadId,
-}: {
-  lead: any;
-  colId: string;
-  onLeadTypeChange?: (lead: any, newLevel: string) => void | Promise<void>;
-  updatingLeadTypeLeadId?: string | null;
-}) {
-  const leadId = String(lead.id);
-  const isUpdating = updatingLeadTypeLeadId === leadId;
-  const option = leadTypeOption(lead.event_interest_level);
-  const current = option?.value || "";
-  const canEdit = Boolean(onLeadTypeChange);
-
-  const badge = option ? (
-    <span className={leadTypePillClass(option.value)}>
-      <span aria-hidden>{option.emoji}</span>
-      {option.label}
-    </span>
-  ) : (
-    <span className="text-gray-400">—</span>
-  );
-
-  if (!canEdit) {
-    return (
-      <TableCell key={colId} className="whitespace-nowrap px-2 text-gray-700">
-        {badge}
-      </TableCell>
-    );
-  }
-
-  return (
-    <TableCell
-      key={colId}
-      className="min-w-[8.5rem] whitespace-nowrap px-2 py-3"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild disabled={isUpdating}>
-          <button
-            type="button"
-            className={cn(
-              "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium cursor-pointer hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-              option
-                ? LEAD_TYPE_PILL_CLASS[option.value] || "bg-gray-100 text-gray-700"
-                : "bg-gray-50 text-gray-500",
-              isUpdating && "opacity-60 cursor-wait",
-            )}
-            aria-label={`Change lead type for ${lead.display_name || lead.email || "lead"}`}
-          >
-            {isUpdating ? (
-              <Loader2 className="h-3 w-3 animate-spin shrink-0" />
-            ) : option ? (
-              <span aria-hidden>{option.emoji}</span>
-            ) : null}
-            {option ? option.label : "Not rated"}
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-44">
-          <DropdownMenuItem
-            className={cn(
-              "flex cursor-pointer items-center gap-2",
-              !current && "bg-gray-50",
-            )}
-            onClick={() => {
-              if (current && onLeadTypeChange) {
-                void onLeadTypeChange(lead, "");
-              }
-            }}
-          >
-            <span className="text-xs text-gray-400">Not rated</span>
-            {!current ? (
-              <Check className="ml-auto h-4 w-4 shrink-0 text-primary" />
-            ) : null}
-          </DropdownMenuItem>
-          {INTEREST_LEVEL_OPTIONS.map((item) => {
-            const isSelected = current === item.value;
-            return (
-              <DropdownMenuItem
-                key={item.value}
-                className={cn(
-                  "flex cursor-pointer items-center gap-2",
-                  isSelected && "bg-gray-50",
-                )}
-                onClick={() => {
-                  if (!isSelected && onLeadTypeChange) {
-                    void onLeadTypeChange(lead, item.value);
-                  }
-                }}
-              >
-                <span className={cn(leadTypePillClass(item.value), "px-2 py-0.5")}>
-                  <span aria-hidden>{item.emoji}</span>
-                  {item.label}
                 </span>
                 {isSelected ? (
                   <Check className="ml-auto h-4 w-4 shrink-0 text-primary" />
@@ -588,7 +457,7 @@ function LeadSourceTableCell({
   const currentSource = (lead.source || "").trim();
   const currentLabel =
     sourceMap.get(currentSource) ||
-    leadSourceLabel(lead.source, lead.raw_payload, lead.event_channel, sourceMap);
+    leadSourceLabel(lead.source, lead.raw_payload, lead.matched_crm_provider, sourceMap);
 
   const pillClass = leadSourcePillClass(lead.source, crmSyncProvider);
 
@@ -758,8 +627,6 @@ export function renderLeadTableCell(
     updatingLifecycleLeadId,
     onConsentChange,
     updatingConsentLeadId,
-    onLeadTypeChange,
-    updatingLeadTypeLeadId,
     onSourceChange,
     updatingSourceLeadId,
     leadSources,
@@ -956,16 +823,6 @@ export function renderLeadTableCell(
           showRowActions={showRowActions}
           statusStickyRightClass={statusStickyRightClass}
           rowSelected={rowSelected}
-        />
-      );
-    case "event_interest_level":
-      return (
-        <LeadTypeTableCell
-          key={col.id}
-          lead={lead}
-          colId={col.id}
-          onLeadTypeChange={onLeadTypeChange}
-          updatingLeadTypeLeadId={updatingLeadTypeLeadId}
         />
       );
     case "source":

@@ -56,7 +56,6 @@ export default function EditLead() {
     company: "",
     job_title: "",
     website: "",
-    event: "",
     linkedin_url: "",
     twitter_url: "",
     instagram_url: "",
@@ -65,7 +64,6 @@ export default function EditLead() {
     industry: "",
     annual_revenue: "",
     employee_count: "",
-    event_interest_level: "",
     decision_maker: false,
     decision_role: "",
     department: "",
@@ -143,12 +141,6 @@ export default function EditLead() {
         company: leadData.company || "",
         job_title: leadData.job_title || "",
         website: leadData.website || "",
-        event:
-          leadData.event_id ||
-          (typeof leadData.event === "object"
-            ? leadData.event?.id
-            : leadData.event) ||
-          "",
         linkedin_url: leadData.linkedin_url || "",
         twitter_url: leadData.twitter_url || "",
         instagram_url: leadData.instagram_url || "",
@@ -157,7 +149,6 @@ export default function EditLead() {
         industry: leadData.industry || "",
         annual_revenue: leadData.annual_revenue || "",
         employee_count: leadData.employee_count || "",
-        event_interest_level: leadData.event_interest_level || "",
         decision_maker: leadData.decision_maker || false,
         decision_role:
           leadData.decision_role ||
@@ -284,7 +275,6 @@ export default function EditLead() {
         company: formData.company,
         job_title: formData.job_title,
         website: formData.website,
-        event_id: formData.event,
         linkedin_url: formData.linkedin_url,
         twitter_url: formData.twitter_url,
         instagram_url: formData.instagram_url,
@@ -295,7 +285,6 @@ export default function EditLead() {
         employee_count: formData.employee_count
           ? parseInt(formData.employee_count)
           : null,
-        event_interest_level: formData.event_interest_level,
         decision_maker: formData.decision_maker,
         decision_role: formData.decision_role || "",
         department: formData.department || "",

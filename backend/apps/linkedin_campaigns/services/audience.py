@@ -48,7 +48,6 @@ _AUDIENCE_SCALAR_KEYS = (
     'status',
     'source',
     'industry',
-    'interest_level',
     'company_size',
     'annual_revenue',
     'score_range',
@@ -59,7 +58,6 @@ _AUDIENCE_SCALAR_KEYS = (
     'ordering',
     'pana_lifecycle_stage',
     'lifecycle',
-    'attendee_type',
     'has_linkedin',
 )
 

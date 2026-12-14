@@ -88,7 +88,7 @@ class DashboardKpisTests(TestCase):
         lead.refresh_from_db()
         self.assertEqual(lead.source, "manual")
         self.assertEqual(lead.demo_booking_id, str(booking.id))
-        self.assertEqual(lead.latest_event_source, "meeting")
+        self.assertEqual(lead.latest_activity_source, "meeting")
         contact = WorkspaceContact.objects.get(
             workspace=self.workspace, person=self.person
         )

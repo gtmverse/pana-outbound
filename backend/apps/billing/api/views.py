@@ -110,6 +110,7 @@ def _billing_summary_dict(workspace, *, can_manage_billing: bool):
     billing_source = (workspace.billing_source or '').strip()
     return {
         'stripe_configured': configured,
+        'test_payments': fake_payments_enabled(),
         'plans': plans,
         'default_lookup_key': stripe_service.default_lookup_key(),
         'default_price_id': stripe_service.default_lookup_key(),
@@ -149,6 +150,47 @@ def _credit_packs_payload(workspace) -> list[dict]:
         packs = credit_packs_for_api(currency='USD')
     return packs
 
+
+
+def fake_payments_enabled() -> bool:
+    """Local testing only: packs are granted without Stripe (needs DEBUG)."""
+    return bool(getattr(settings, 'DEBUG', False)) and bool(
+        getattr(settings, 'BILLING_FAKE_PAYMENTS', False)
+    )
+
+
+def _grant_test_credit_pack(request, workspace, price_key):
+    """Add a pack's credits at once, with no checkout or payment (test mode)."""
+    import uuid
+
+    from apps.billing.catalog import credits_for_pack_lookup_key
+    from apps.billing.services.credits.credit_packs import grant_stripe_credit_pack
+
+    credits = int(credits_for_pack_lookup_key(price_key) or 0)
+    if credits <= 0:
+        return Response({'error': 'Unknown credit pack.'}, status=status.HTTP_400_BAD_REQUEST)
+    grant_stripe_credit_pack(
+        workspace=workspace,
+        credits=credits,
+        checkout_session_id=f'test_{uuid.uuid4().hex}',
+        lookup_key=price_key,
+        user_id=request.user.pk,
+        metadata={'test_mode': True},
+    )
+    logger.warning(
+        'Test-mode credit pack granted without payment workspace=%s pack=%s credits=%s',
+        workspace.pk,
+        price_key,
+        credits,
+    )
+    return Response(
+        {
+            'granted': True,
+            'test_mode': True,
+            'credits': credits,
+            'balance': get_workspace_credit_balance(workspace.pk),
+        }
+    )
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -357,12 +399,6 @@ def workspace_billing_credit_pack_checkout_view(request, workspace_id):
     if not workspace:
         return Response({'error': 'Workspace not found'}, status=status.HTTP_404_NOT_FOUND)
 
-    if not stripe_service.is_stripe_configured():
-        return Response(
-            {'error': 'Billing is not configured on this environment.'},
-            status=status.HTTP_503_SERVICE_UNAVAILABLE,
-        )
-
     price_key = (
         (request.data.get('lookup_key') or '').strip()
         or (request.data.get('price_id') or '').strip()
@@ -372,6 +408,15 @@ def workspace_billing_credit_pack_checkout_view(request, workspace_id):
         return Response(
             {'error': 'lookup_key is required.'},
             status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if fake_payments_enabled():
+        return _grant_test_credit_pack(request, workspace, price_key)
+
+    if not stripe_service.is_stripe_configured():
+        return Response(
+            {'error': 'Billing is not configured on this environment.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
     billing_email = (request.user.email or '').strip()

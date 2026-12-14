@@ -6,7 +6,7 @@ from .workspace import Workspace
 
 class WorkspaceICPConfig(models.Model):
     """
-    Ideal customer profile and event-planning inputs used for AI event discovery.
+    Ideal customer profile and targets used for lead scoring and prospecting.
     One row per workspace (optional until populated).
     """
 
@@ -26,14 +26,6 @@ class WorkspaceICPConfig(models.Model):
     )
     target_industry_verticals = models.JSONField(default=list, blank=True)
 
-    annual_event_budget = models.DecimalField(
-        max_digits=15, decimal_places=2, null=True, blank=True
-    )
-    per_event_budget_ceiling = models.DecimalField(
-        max_digits=15, decimal_places=2, null=True, blank=True
-    )
-    acceptable_booth_tiers = models.JSONField(default=list, blank=True)
-
     lead_volume_target_year = models.PositiveIntegerField(null=True, blank=True)
     demo_booking_target_year = models.PositiveIntegerField(null=True, blank=True)
     expected_revenue_per_lead = models.DecimalField(
@@ -41,14 +33,6 @@ class WorkspaceICPConfig(models.Model):
     )
 
     preferred_regions = models.JSONField(default=list, blank=True)
-    attend_global_flagships = models.BooleanField(default=False)
-    preferred_event_categories = models.JSONField(default=list, blank=True)
-
-    past_performance = models.JSONField(
-        default=dict,
-        blank=True,
-        help_text="Optional: avg lead quality, best event categories from internal ROI data",
-    )
     signal_weight_overrides = models.JSONField(
         default=dict,
         blank=True,

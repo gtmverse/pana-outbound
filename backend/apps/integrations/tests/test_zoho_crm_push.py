@@ -61,7 +61,7 @@ class ZohoCrmPushTests(TestCase):
     @patch('apps.integrations.services.zohocrmservice.get_valid_access_token', return_value=('token', None))
     @patch('requests.put')
     def test_push_updates_existing_contact(self, mock_put, _mock_token):
-        lead = self._lead(matched_crm_id='zoho-99', event_channel='zoho-crm')
+        lead = self._lead(matched_crm_id='zoho-99', matched_crm_provider='zoho-crm')
 
         # Mock successful PUT response
         mock_resp = MagicMock()
@@ -81,7 +81,7 @@ class ZohoCrmPushTests(TestCase):
     @patch('requests.get')
     @patch('requests.post')
     def test_push_creates_contact_when_no_crm_id(self, mock_post, mock_get, _mock_token):
-        lead = self._lead(matched_crm_id='', event_channel='')
+        lead = self._lead(matched_crm_id='', matched_crm_provider='')
 
         # Mock search response (204 No Content -> not found)
         mock_search_resp = MagicMock()
@@ -102,13 +102,13 @@ class ZohoCrmPushTests(TestCase):
         self.assertIsNone(err)
         lead.refresh_from_db()
         self.assertEqual(lead.matched_crm_id, 'zoho-new-123')
-        self.assertEqual(lead.event_channel, 'zoho-crm')
+        self.assertEqual(lead.matched_crm_provider, 'zoho-crm')
 
     @patch('apps.integrations.services.zohocrmservice.get_valid_access_token', return_value=('token', None))
     @patch('requests.get')
     @patch('requests.put')
     def test_push_links_existing_contact_by_email(self, mock_put, mock_get, _mock_token):
-        lead = self._lead(matched_crm_id='', event_channel='')
+        lead = self._lead(matched_crm_id='', matched_crm_provider='')
 
         # Mock search response (200 OK -> found)
         mock_search_resp = MagicMock()
@@ -132,7 +132,7 @@ class ZohoCrmPushTests(TestCase):
         self.assertIsNone(err)
         lead.refresh_from_db()
         self.assertEqual(lead.matched_crm_id, 'zoho-existing-999')
-        self.assertEqual(lead.event_channel, 'zoho-crm')
+        self.assertEqual(lead.matched_crm_provider, 'zoho-crm')
 
     @patch('apps.integrations.services.zohocrmservice.push_lead_to_zoho')
     def test_bulk_push_api_endpoint(self, mock_push_lead):
@@ -170,7 +170,7 @@ class ZohoCrmPushTests(TestCase):
         lead = self._lead(
             email="hub@test.com",
             first_name="Hub",
-            event_channel="hubspot",
+            matched_crm_provider="hubspot",
             matched_crm_id="999",
         )
 

@@ -73,7 +73,6 @@ export default function CreateLead() {
     industry: "",
     annual_revenue: "",
     employee_count: "",
-    event_interest_level: "",
     decision_maker: false,
     decision_role: "",
     department: "",
@@ -280,7 +279,6 @@ export default function CreateLead() {
         employee_count: formData.employee_count
           ? parseInt(formData.employee_count)
           : null,
-        event_interest_level: formData.event_interest_level,
         decision_maker: formData.decision_maker,
         decision_role: formData.decision_role || "",
         department: formData.department || "",

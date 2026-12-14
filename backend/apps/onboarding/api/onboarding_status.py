@@ -47,7 +47,6 @@ def get_onboarding_data(request):
                 goals_data = {
                     'primary_goals': data['goals'].get('primary_goals', []),
                     'average_deal_size': data['goals'].get('average_deal_size', ''),
-                    'event_budget': data['goals'].get('event_budget', ''),
                     'target_region': data['goals'].get('target_region', ''),
                 }
                 OnboardingService.update_goals(user, goals_data)

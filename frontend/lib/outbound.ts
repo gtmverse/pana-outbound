@@ -534,6 +534,19 @@ export function normalizeIcpDraft<T extends Partial<IcpDraft>>(icp: T): T & IcpD
   } as T & IcpDraft;
 }
 
+export type LockedProspect = {
+  id: string;
+  name: string;
+  title: string;
+  company: string;
+  segment_id: string;
+  segment: string;
+  reason: string;
+  found_at: string;
+};
+
+export type LockedProspects = { count: number; results: LockedProspect[] };
+
 export const outbound = {
   getCompanyProfile: (ws: string): Promise<CompanyProfile> =>
     apiClient.get(`${base(ws)}/company-profile/`),
@@ -640,6 +653,9 @@ export const outbound = {
         ...(filters.campaign ? { campaign: filters.campaign } : {}),
       },
     }),
+  /** People Scout found but couldn't unlock yet (Apollo blocked the unlock). */
+  listLockedProspects: (ws: string): Promise<LockedProspects> =>
+    apiClient.get(`${base(ws)}/prospects/locked/`),
   /** Every email between the team and one prospect (Emails tab). */
   getProspectEmails: (ws: string, leadId: string): Promise<ProspectEmails> =>
     apiClient.get(`${base(ws)}/prospects/${leadId}/emails/`),

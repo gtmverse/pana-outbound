@@ -42,8 +42,8 @@ User = get_user_model()
 class SpamCheckTests(TestCase):
     def test_clean_copy_is_low_risk(self):
         result = score_email_spam_risk(
-            subject='Quick note about your event booth',
-            body_html='<p>Hi {first_name}, thanks for stopping by our booth.</p>',
+            subject='Quick note about your webinar',
+            body_html='<p>Hi {first_name}, thanks for stopping by our webinar.</p>',
         )
         self.assertEqual(result['level'], 'low')
         self.assertLess(result['score'], 30)

@@ -122,14 +122,6 @@ Connect Google or Microsoft calendar via OAuth.
 
 OTP login flow (if backend supports).
 
-## AI Notetaker
-
-`/events/{workspaceId}/ai-notetaker` records a booth conversation from the browser microphone and
-shows live text while people talk. After **Stop and summarise**, the backend writes the final transcript,
-a summary and a short title (usually under a minute). No event is needed to start: link a lead
-afterwards, and the note takes that lead's event and saves the summary to the lead's notes. Nothing
-is sent to a CRM automatically. API: `docs/ai-notetaker.md`.
-
 ### Environment
 
 ```bash

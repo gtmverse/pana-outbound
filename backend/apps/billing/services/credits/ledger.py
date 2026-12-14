@@ -37,6 +37,7 @@ PURCHASED_CREDIT_SOURCES = frozenset(
     {
         'stripe_credit_pack',
         'manual_grant',
+        'welcome_grant',
     }
 )
 

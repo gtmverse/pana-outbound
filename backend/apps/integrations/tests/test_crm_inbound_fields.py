@@ -36,9 +36,8 @@ from apps.integrations.tests.test_crm_event_fields import (
 from apps.leads.models import Lead
 
 
-def _assert_event_fields(test, lead, *, interest="hot", tags=("Sponsor", "VIP")):
+def _assert_event_fields(test, lead, *, tags=("Sponsor", "VIP")):
     lead.refresh_from_db()
-    test.assertEqual(lead.event_interest_level, interest)
     titles = [t["title"] if isinstance(t, dict) else t for t in lead.tags]
     test.assertEqual(sorted(titles), sorted(tags))
 
@@ -57,7 +56,6 @@ class ExtractionTests(CrmEventFieldsBase):
             },
             PIPEDRIVE_MAP,
         )
-        self.assertEqual(custom["event_lead_interest_level"], "Hot")
         self.assertEqual(custom["event_lead_tags"], ["Sponsor", "VIP"])
         self.assertEqual(custom["event_conversation_notes"], "Call back after lunch")
         self.assertEqual(custom["next_follow_up_date"], "2026-08-01")
@@ -74,7 +72,6 @@ class ExtractionTests(CrmEventFieldsBase):
             },
             PIPEDRIVE_MAP,
         )
-        self.assertEqual(custom["event_lead_interest_level"], "Warm")
         self.assertEqual(custom["event_lead_tags"], ["VIP"])
         self.assertEqual(custom["event_conversation_notes"], "From v2")
 
@@ -88,7 +85,6 @@ class ExtractionTests(CrmEventFieldsBase):
             },
             _salesforce_map(),
         )
-        self.assertEqual(custom["event_lead_interest_level"], "Hot")
         self.assertEqual(custom["event_lead_tags"], ["Sponsor", "VIP"])
         self.assertEqual(custom["next_follow_up_date"], "2026-08-01T10:00:00.000+0000")
 
@@ -96,19 +92,16 @@ class ExtractionTests(CrmEventFieldsBase):
         custom = zoho_crm_fields.extract_custom_values(
             {"Event_Lead_Interest_Level": "Warm", "Event_Lead_Tags": ["VIP"]}, ZOHO_MAP
         )
-        self.assertEqual(custom["event_lead_interest_level"], "Warm")
         self.assertEqual(custom["event_lead_tags"], ["VIP"])
 
     def test_dynamics_record(self):
         custom = dynamics_fields.extract_custom_values(
             {"cr8_panainterestlevel": 100000002, "cr8_panaleadtags": "100000001,100000007"}, DYNAMICS_MAP
         )
-        self.assertEqual(custom["event_lead_interest_level"], "Hot")
         self.assertEqual(custom["event_lead_tags"], ["Sponsor", "VIP"])
 
     def test_missing_fields_say_nothing(self):
         custom = pipedrive_fields.extract_custom_values({"name": "Asha"}, PIPEDRIVE_MAP)
-        self.assertEqual(custom["event_lead_interest_level"], "")
         self.assertEqual(custom["event_lead_tags"], [])
         self.assertEqual(custom["next_follow_up_date"], "")
 
@@ -123,10 +116,10 @@ class PipedriveInboundTests(CrmEventFieldsBase):
         )
 
     def test_sync_hook_reads_event_fields_back(self):
-        lead = self._lead(event_interest_level="cold", tags=[], linkedin_url="", next_follow_up_date=None)
+        lead = self._lead(tags=[], linkedin_url="", next_follow_up_date=None)
         hook = PipedriveCrmSyncAdapter().build_upsert_hook(self.connection)
         record = {
-            "k_interest": "3", "k_tags": "11,18", "k_notes": "Met at booth", "k_follow": "2026-08-01",
+            "k_interest": "3", "k_tags": "11,18", "k_notes": "Met at webinar", "k_follow": "2026-08-01",
             "k_linkedin": "https://linkedin.com/in/asha-k",
         }
 
@@ -136,7 +129,7 @@ class PipedriveInboundTests(CrmEventFieldsBase):
         _assert_event_fields(self, lead)
         self.assertEqual(lead.linkedin_url, "https://linkedin.com/in/asha-k")
         self.assertEqual(lead.next_follow_up_date.date().isoformat(), "2026-08-01")
-        self.assertIn("Met at booth", list(lead.lead_notes.values_list("body", flat=True)))
+        self.assertIn("Met at webinar", list(lead.lead_notes.values_list("body", flat=True)))
 
     def test_sync_reads_the_job_title_even_before_fields_are_provisioned(self):
         self.connection.config = {"pipedrive_api_domain": "acme.pipedrive.com"}
@@ -162,7 +155,7 @@ class PipedriveInboundTests(CrmEventFieldsBase):
     def test_webhook_updates_a_lead_pushed_to_pipedrive(self):
         # Captured in Pana and owned by HubSpot, pushed to Pipedrive too.
         lead = self._lead(
-            event_interest_level="cold", tags=[], event_channel="hubspot", matched_crm_id="hs-1",
+            tags=[], matched_crm_provider="hubspot", matched_crm_id="hs-1",
             raw_payload={"crm_links": {"pipedrive": {"id": "77"}}},
         )
         result = pipedrive_service.handle_person_webhook(
@@ -173,7 +166,7 @@ class PipedriveInboundTests(CrmEventFieldsBase):
         _assert_event_fields(self, lead)
 
     def test_webhook_updates_the_job_title(self):
-        lead = self._lead(job_title="CTO", matched_crm_id="77", event_channel="pipedrive")
+        lead = self._lead(job_title="CTO", matched_crm_id="77", matched_crm_provider="pipedrive")
         pipedrive_service.handle_person_webhook(
             self.workspace,
             {"meta": {"action": "updated"}, "current": {"id": 77, "name": "Asha K", "job_title": "CEO"}},
@@ -198,7 +191,7 @@ class SalesforceInboundTests(CrmEventFieldsBase):
         def fake_get(url, **kw):
             queries.append(kw["params"]["q"])
             if len(queries) == 1:
-                return _resp(400, [{"errorCode": "INVALID_FIELD"}], text="No such column 'Event_Name__c'")
+                return _resp(400, [{"errorCode": "INVALID_FIELD"}], text="No such column 'Event_Lead_Tags__c'")
             return _resp(200, {"records": [{"Id": "003a", "Email": "a@x.com", "LastName": "A"}], "done": True})
 
         with patch.object(salesforce_service, "get_valid_access_token", return_value=("token", None)), patch(
@@ -208,12 +201,11 @@ class SalesforceInboundTests(CrmEventFieldsBase):
 
         self.assertIsNone(page.error)
         self.assertEqual(len(page.records), 1)
-        self.assertIn("Event_Name__c", queries[0])
         self.assertIn("Event_Lead_Tags__c", queries[0])
-        self.assertNotIn("Event_Name__c", queries[1])
+        self.assertNotIn("Event_Lead_Tags__c", queries[1])
 
     def test_sync_hook_reads_lead_and_contact_fields(self):
-        lead = self._lead(event_interest_level="cold", tags=[])
+        lead = self._lead(tags=[])
         hook = SalesforceCrmSyncAdapter().build_upsert_hook(self.connection)
         record = {"attributes": {"type": "Lead"}, "Id": "00Qa", "Event_Lead_Interest_Level__c": "Hot",
                   "Event_Lead_Tags__c": "Sponsor;VIP"}
@@ -222,7 +214,7 @@ class SalesforceInboundTests(CrmEventFieldsBase):
 
     def test_outbound_message_reads_the_event_fields_from_the_record(self):
         lead = self._lead(
-            event_interest_level="cold", tags=[], event_channel="hubspot", matched_crm_id="hs-1",
+            tags=[], matched_crm_provider="hubspot", matched_crm_id="hs-1",
             raw_payload={"crm_links": {"salesforce": {"id": "003abc"}}},
         )
         xml = """<?xml version="1.0" encoding="UTF-8"?>
@@ -257,7 +249,7 @@ class SalesforceInboundTests(CrmEventFieldsBase):
         self.assertEqual(lead.company, "Acme Global")
 
     def test_outbound_message_still_reads_the_company_when_an_event_field_is_gone(self):
-        lead = self._lead(company="", matched_crm_id="00Qlead", event_channel="salesforce")
+        lead = self._lead(company="", matched_crm_id="00Qlead", matched_crm_provider="salesforce")
         xml = """<?xml version="1.0" encoding="UTF-8"?>
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
   xmlns:out="http://soap.sforce.com/2005/09/outbound" xmlns:sf="urn:sobject.enterprise.soap.sforce.com">
@@ -307,7 +299,7 @@ class ZohoInboundTests(CrmEventFieldsBase):
 
     def test_webhook_updates_a_lead_pushed_to_zoho(self):
         lead = self._lead(
-            event_interest_level="cold", tags=[], event_channel="hubspot", matched_crm_id="hs-1",
+            tags=[], matched_crm_provider="hubspot", matched_crm_id="hs-1",
             raw_payload={"crm_links": {"zoho-crm": {"id": "z9"}}},
         )
         record = {
@@ -322,19 +314,18 @@ class ZohoInboundTests(CrmEventFieldsBase):
         self.assertEqual(result["updated"], 1)
         _assert_event_fields(self, lead)
 
-    def test_lead_source_event_name_and_lead_url_are_never_read_back(self):
+    def test_lead_source_and_lead_url_are_never_read_back(self):
         field_map = dict(
             ZOHO_MAP,
             lead_source={"name": "Lead_Source", "type": "text", "options": {}},
-            event_name={"name": "Event_Name", "type": "text", "options": {}},
         )
         self.connection.config = {"api_domain": "https://www.zohoapis.com", zoho_crm_fields.CONFIG_KEY: field_map}
         self.connection.save(update_fields=["config"])
-        lead = self._lead(event_channel="zoho-crm", matched_crm_id="z3")
-        source, event_name = lead.source, lead.event_name
+        lead = self._lead(matched_crm_provider="zoho-crm", matched_crm_id="z3")
+        source = lead.source
         record = {
             "id": "z3", "Email": "asha@example.com", "First_Name": "Asha", "Last_Name": "K", "Title": "CTO",
-            "Phone": "", "Account_Name": "", "Lead_Source": "Trade Show", "Event_Name": "Some Other Event",
+            "Phone": "", "Account_Name": "", "Lead_Source": "Trade Show",
             "Pana_Lead_URL": "https://elsewhere.test/x",
         }
         with patch.object(zohocrmservice, "get_valid_access_token", return_value=("token", None)), patch.object(
@@ -343,7 +334,7 @@ class ZohoInboundTests(CrmEventFieldsBase):
             zohocrmservice.handle_contact_webhook(self.workspace, {"ids": ["z3"]})
 
         lead.refresh_from_db()
-        self.assertEqual((lead.source, lead.event_name), (source, event_name))
+        self.assertEqual(lead.source, source)
 
 
 class DynamicsInboundTests(CrmEventFieldsBase):
@@ -360,7 +351,7 @@ class DynamicsInboundTests(CrmEventFieldsBase):
         return {"MessageName": message, "PrimaryEntityName": "contact", "PrimaryEntityId": contact_id}
 
     def test_webhook_with_a_wrong_key_is_rejected(self):
-        lead = self._lead(event_interest_level="cold", raw_payload={"crm_links": {"microsoft-dynamics-365": {"id": "con-1"}}})
+        lead = self._lead(raw_payload={"crm_links": {"microsoft-dynamics-365": {"id": "con-1"}}})
         with patch.object(microsoft_dynamics_365_service.requests, "get") as mock_get:
             response = microsoft_dynamics_365_service.handle_contact_event(
                 self.connection, {"code": "wrong", "context": self._context()}
@@ -368,11 +359,10 @@ class DynamicsInboundTests(CrmEventFieldsBase):
         self.assertEqual(response.status_code, 401)
         mock_get.assert_not_called()
         lead.refresh_from_db()
-        self.assertEqual(lead.event_interest_level, "cold")
 
     def test_webhook_applies_the_contact(self):
         lead = self._lead(
-            event_interest_level="cold", tags=[], job_title="CTO",
+            tags=[], job_title="CTO",
             raw_payload={"crm_links": {"microsoft-dynamics-365": {"id": "con-1"}}},
         )
         contact = {
@@ -490,12 +480,12 @@ class ProvisionFieldsEndpointTests(CrmEventFieldsBase):
             response = self._post(
                 zoho_api.zoho_provision_fields,
                 "apps.integrations.services.zoho_crm_fields.provision",
-                {"created": ["Event Name"], "reused": ["Lead Source"], "errors": [],
-                 "field_map": {"event_name": {"name": "Event_Name"}}},
+                {"created": ["Event Notes"], "reused": ["Lead Source"], "errors": [],
+                 "field_map": {"event_conversation_notes": {"name": "Event_Notes"}}},
             )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["created"], ["Event Name"])
-        self.assertEqual(response.data["fields"], {"event_name": "Event_Name"})
+        self.assertEqual(response.data["created"], ["Event Notes"])
+        self.assertEqual(response.data["fields"], {"event_conversation_notes": "Event_Notes"})
 
     def test_dynamics_endpoint_explains_a_permission_failure(self):
         self.provider_key = "microsoft-dynamics-365"

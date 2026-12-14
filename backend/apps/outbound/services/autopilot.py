@@ -45,6 +45,7 @@ PAUSE_NO_MAILBOX = "No healthy mailbox to send from."
 PAUSE_BOUNCES = "Bounce rate too high — check your list and mailbox health."
 PAUSE_APOLLO = "Prospect search is temporarily unavailable."
 PAUSE_APOLLO_KEY = "Prospect search is not enabled for the platform Apollo API key."
+PAUSE_APOLLO_BILLING = "Apollo has paused prospecting until a payment issue on the Apollo account is resolved."
 WAITING_MAILBOX = "Connect a mailbox to start sending."
 
 # Without a mailbox, a campaign drafts this many sample prospects so the user
@@ -281,6 +282,16 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
         cl.stage, cl.error = Stage.SKIPPED, "Already a prospect in this workspace."
         cl.save(update_fields=["stage", "error", "updated_at"])
         return cl
+    return unlock_and_draft(campaign, cl, profile, new=True)
+
+
+def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dict, *, new: bool = False) -> CampaignLead:
+    """Unlock a found person (paid), verify the email and write the opener.
+
+    When Apollo blocks the unlock (billing hold), the person stays LOCKED and
+    is retried on a later run. Raises InsufficientCredits / ApolloUnavailable.
+    """
+    apollo_id = cl.apollo_person_id
 
     # Unlock (paid).
     try:
@@ -288,13 +299,23 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
             campaign.workspace_id, credits.ACTION_PROSPECT_UNLOCK, campaign=campaign, reference=apollo_id
         )
     except credits.InsufficientCredits:
-        cl.delete()  # not processed; may be picked up after a top-up
+        if new:
+            cl.delete()  # not processed; may be picked up after a top-up
         raise
     try:
         full = apollo_sourcing.unlock_person(apollo_id, workspace_id=campaign.workspace_id)
+    except apollo_sourcing.ApolloUnavailable as exc:
+        credits.release(reservation)
+        if exc.billing:
+            cl.stage, cl.error = Stage.LOCKED, PAUSE_APOLLO_BILLING
+            cl.save(update_fields=["stage", "error", "updated_at"])
+        elif new:
+            cl.delete()
+        raise
     except Exception:
         credits.release(reservation)
-        cl.delete()
+        if new:
+            cl.delete()
         raise
     if not full:
         credits.release(reservation)
@@ -314,7 +335,8 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
     )
     cl.lead = lead
     cl.stage = Stage.VERIFIED
-    cl.save(update_fields=["lead", "stage", "credits_spent", "updated_at"])
+    cl.error = ""
+    cl.save(update_fields=["lead", "stage", "error", "credits_spent", "updated_at"])
 
     # Personalized opener (paid). A failure here still sends the sequence,
     # just without the custom first line.
@@ -471,14 +493,22 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
 
 
 def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> None:
-    """Search Apollo page by page and process each person (Scout's pass)."""
+    """Search Apollo page by page and process each person (Scout's pass).
+
+    People left LOCKED by an earlier Apollo billing hold are retried first.
+    """
+    if not _retry_locked(campaign, profile, quota, hold, result, scout):
+        return
     pages = 0
     while result.processed < quota and pages < MAX_PAGES_PER_TICK and not icp.is_exhausted:
         pages += 1
         try:
             people = apollo_sourcing.fetch_next_page(icp, per_page=SEARCH_PAGE_SIZE)
         except apollo_sourcing.ApolloUnavailable as exc:
-            if exc.forbidden:
+            if exc.billing:
+                logger.warning("Apollo billing hold; prospecting paused for campaign %s", campaign.id)
+                result.stopped = PAUSE_APOLLO_BILLING
+            elif exc.forbidden:
                 logger.error("Apollo key not authorized for people search (status %s)", exc.status)
                 result.stopped = PAUSE_APOLLO_KEY
             else:
@@ -500,20 +530,45 @@ def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> N
                     pause(campaign, PAUSE_OUT_OF_CREDITS)
                 result.stopped = "out_of_credits"
                 return
-            except apollo_sourcing.ApolloUnavailable:
-                result.stopped = PAUSE_APOLLO
+            except apollo_sourcing.ApolloUnavailable as exc:
+                result.stopped = PAUSE_APOLLO_BILLING if exc.billing else PAUSE_APOLLO
                 break
             if cl is None:
                 continue
-            if cl.stage == Stage.SKIPPED or cl.stage == Stage.FAILED:
-                result.skipped += 1
-                continue
-            result.processed += 1
-            if cl.stage == Stage.DRAFTED and not hold:
-                if enroll(campaign, cl, queue_index=result.enrolled):
-                    result.enrolled += 1
+            _after_unlock(campaign, cl, hold, result)
         if result.stopped:
             break
+
+
+def _after_unlock(campaign, cl, hold, result: TickResult) -> None:
+    """Count one processed person and enroll it when sending is open."""
+    if cl.stage in (Stage.SKIPPED, Stage.FAILED, Stage.LOCKED):
+        result.skipped += 1
+        return
+    result.processed += 1
+    if cl.stage == Stage.DRAFTED and not hold:
+        if enroll(campaign, cl, queue_index=result.enrolled):
+            result.enrolled += 1
+
+
+def _retry_locked(campaign, profile, quota, hold, result: TickResult, scout) -> bool:
+    """Unlock people an Apollo billing hold left LOCKED. False = stop this run."""
+    for cl in campaign.campaign_leads.filter(stage=Stage.LOCKED).order_by("created_at"):
+        if result.processed >= quota:
+            return False
+        scout.step(f"Unlocking {(cl.preview or {}).get('first_name') or 'a prospect'}", done=result.processed)
+        try:
+            unlock_and_draft(campaign, cl, profile)
+        except credits.InsufficientCredits:
+            if campaign.status == AutopilotCampaign.Status.ACTIVE:
+                pause(campaign, PAUSE_OUT_OF_CREDITS)
+            result.stopped = "out_of_credits"
+            return False
+        except apollo_sourcing.ApolloUnavailable as exc:
+            result.stopped = PAUSE_APOLLO_BILLING if exc.billing else PAUSE_APOLLO
+            return False
+        _after_unlock(campaign, cl, hold, result)
+    return True
 
 
 def handle_exhausted(campaign: AutopilotCampaign) -> None:

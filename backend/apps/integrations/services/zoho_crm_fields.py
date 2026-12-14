@@ -1,13 +1,11 @@
 """
-Zoho CRM Contacts field provisioning for the event fields in crm_fields.
+Zoho CRM Contacts field provisioning for the custom fields in crm_fields.
 
 Provisioning lists the Contacts module's fields, reuses one that already has
 our label (or an alias), creates the rest, and stores the resolved api_name per
 logical field on Connection.config:
 
-    Event Name                  text
     Event Notes                 textarea (large)
-    Event Lead Interest Level   picklist
     Event Lead Tags             multiselectpicklist
     Next Follow-up Date         datetime
     LinkedIn Profile            website

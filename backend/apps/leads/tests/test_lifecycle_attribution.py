@@ -62,7 +62,6 @@ class LifecycleAndAttributionTests(TestCase):
         contact = promote_from_lead(lead)
 
         lead.refresh_from_db()
-        self.assertEqual(lead.event_lead_source, "manual_entry")
         self.assertEqual(lead.first_capture_method, "manual_entry")
         self.assertIsNotNone(lead.first_touch_at)
         self.assertEqual(contact.pana_lifecycle_stage, PANA_LIFECYCLE_LEAD)
@@ -74,30 +73,29 @@ class LifecycleAndAttributionTests(TestCase):
         contact = promote_from_lead(lead, source="outbound")
         lead.refresh_from_db()
         self.assertEqual(contact.pana_lifecycle_stage, PANA_LIFECYCLE_CONTACT)
-        self.assertEqual(lead.event_lead_source, "prospecting")
         self.assertEqual(lead.first_capture_method, "apollo")
         self.assertEqual(lead.first_source_channel, "outbound")
 
-    def test_event_lead_source_immutable_on_later_touches(self):
+    def test_first_touch_immutable_on_later_touches(self):
         lead = self._make_lead(source="manual")
         apply_first_touch_on_create(lead)
         lead.save()
-        original = lead.event_lead_source
+        original = (lead.first_capture_method, lead.first_activity_source)
 
         # Simulate later CSV touch attempting to rewrite first-touch
         lead.source = "csv"
         apply_first_touch_on_create(lead)
         lead.save()
         lead.refresh_from_db()
-        self.assertEqual(lead.event_lead_source, original)
+        self.assertEqual((lead.first_capture_method, lead.first_activity_source), original)
+        self.assertEqual(original[1], "manual_entry")
 
     def test_crm_sync_stays_contact(self):
-        lead = self._make_lead(source="hubspot", event_name="")
+        lead = self._make_lead(source="hubspot")
         apply_attribution_and_save(lead, created=True)
         contact = promote_from_lead(lead)
         self.assertEqual(contact.pana_lifecycle_stage, PANA_LIFECYCLE_CONTACT)
         self.assertEqual(contact.contact_origin, "hubspot")
-        self.assertEqual(lead.event_lead_source, "existing_crm_contact")
 
     def test_automation_forward_only_manual_can_downgrade(self):
         lead = self._make_lead()
@@ -185,19 +183,15 @@ class LifecycleAndAttributionTests(TestCase):
     def test_latest_touch_updates_without_changing_first(self):
         lead = self._make_lead(source="form")
         apply_attribution_and_save(lead, created=True)
-        first_source = lead.event_lead_source
         first_method = lead.first_capture_method
 
         apply_latest_touch(
             lead,
-            event_source="qr",
             capture_method="qr",
             activity_source="Website QR",
             source_channel="event",
         )
         lead.save()
         lead.refresh_from_db()
-        self.assertEqual(lead.event_lead_source, first_source)
         self.assertEqual(lead.first_capture_method, first_method)
-        self.assertEqual(lead.latest_event_source, "qr")
         self.assertEqual(lead.latest_activity_source, "Website QR")

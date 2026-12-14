@@ -284,7 +284,7 @@ def apply_zoho_contact_to_lead(lead, raw, user, zoho_id):
     from apps.leads.services.lead_activity_log import log_contact_sync, snapshot_lead_fields
 
     before = snapshot_lead_fields(lead)
-    channel_before = (lead.event_channel or '').strip()
+    channel_before = (lead.matched_crm_provider or '').strip()
     crm_before = (lead.matched_crm_id or '').strip()
     if not lead.workspace_assignment_source:
         lead.workspace_assignment_source = 'explicit'
@@ -315,7 +315,7 @@ def apply_zoho_contact_to_lead(lead, raw, user, zoho_id):
     payload = dict(lead.raw_payload or {})
     payload.update({'zoho_sync': True, 'zoho_id': zoho_id})
     lead.raw_payload = payload
-    channel_after = (lead.event_channel or '').strip()
+    channel_after = (lead.matched_crm_provider or '').strip()
     crm_after = (lead.matched_crm_id or '').strip()
     newly_linked = (not channel_before and bool(channel_after)) or (
         not crm_before and bool(crm_after)
@@ -336,7 +336,7 @@ def build_zoho_lead_create_kwargs(raw, workspace_id, user, person, zoho_id, emai
         'workspace_id': workspace_id,
         'workspace_assignment_source': 'explicit',
         'person': person,
-        'event_channel': 'zoho-crm',
+        'matched_crm_provider': 'zoho-crm',
         'source': 'crm',
         'captured_by': user,
         'first_name': raw.get('first_name') or 'Unknown',

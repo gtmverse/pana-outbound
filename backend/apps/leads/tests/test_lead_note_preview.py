@@ -85,23 +85,23 @@ class LeadNotePreviewTests(TestCase):
     def test_patch_lead_notes_seeds_thread(self):
         url = f"/api/v1/{self.workspace.id}/leads/{self.lead.id}/"
         response = self.client.patch(
-            url, {"notes": "Met at the booth"}, format="json"
+            url, {"notes": "Met at the webinar"}, format="json"
         )
         self.assertEqual(response.status_code, 200)
         self.lead.refresh_from_db()
-        self.assertEqual(self.lead.notes, "Met at the booth")
+        self.assertEqual(self.lead.notes, "Met at the webinar")
         note = LeadNote.objects.get(lead=self.lead)
-        self.assertEqual(note.body, "Met at the booth")
+        self.assertEqual(note.body, "Met at the webinar")
 
     def test_patch_lead_notes_updates_single_thread_note(self):
         note = LeadNote.objects.create(
-            lead=self.lead, body="Old booth note", created_by=self.user
+            lead=self.lead, body="Old webinar note", created_by=self.user
         )
         url = f"/api/v1/{self.workspace.id}/leads/{self.lead.id}/"
         response = self.client.patch(
-            url, {"notes": "Updated booth note"}, format="json"
+            url, {"notes": "Updated webinar note"}, format="json"
         )
         self.assertEqual(response.status_code, 200)
         note.refresh_from_db()
-        self.assertEqual(note.body, "Updated booth note")
+        self.assertEqual(note.body, "Updated webinar note")
         self.assertEqual(LeadNote.objects.filter(lead=self.lead).count(), 1)

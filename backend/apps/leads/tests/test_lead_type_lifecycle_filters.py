@@ -1,4 +1,4 @@
-"""Filters panel conditions for Lead type and Lifecycle (flt=field|op|value)."""
+"""Filters panel conditions for Lifecycle (flt=field|op|value)."""
 
 from django.test import TestCase
 from rest_framework.request import Request
@@ -17,12 +17,12 @@ class LeadTypeLifecycleConditionTests(TestCase):
     def setUp(self):
         self.ws = Workspace.objects.create(name="Flt WS")
 
-        def lead(i, level=None, stage=None):
+        def lead(i, stage=None):
             person = Person.objects.create(primary_email=f"f{i}@x.com", full_name=f"F {i}")
             obj = Lead.objects.create(
                 workspace=self.ws, person=person, email=f"f{i}@x.com",
                 first_name=f"F{i}", display_name=f"F{i}", company=f"Co{i}",
-                source="manual", event_interest_level=level,
+                source="manual",
             )
             if stage:
                 WorkspaceContact.objects.create(
@@ -30,8 +30,8 @@ class LeadTypeLifecycleConditionTests(TestCase):
                 )
             return obj
 
-        self.hot_lead = lead(1, "hot", "lead")
-        self.cold_customer = lead(2, "cold", "customer")
+        self.hot_lead = lead(1, "lead")
+        self.cold_customer = lead(2, "customer")
         self.unrated_no_contact = lead(3)  # no contact row → shown as "Contact"
 
     def _ids(self, *flt):
@@ -41,15 +41,12 @@ class LeadTypeLifecycleConditionTests(TestCase):
         )
         return set(qs.values_list("id", flat=True))
 
-    def test_lead_type(self):
-        self.assertEqual(self._ids("event_interest_level|is|hot"), {self.hot_lead.id})
-        # "is not Hot" includes Not rated leads.
+    def test_removed_lead_type_condition_is_ignored(self):
+        # Lead type (event_interest_level) was removed; an old saved view that
+        # still sends it must not filter anything out or crash.
         self.assertEqual(
-            self._ids("event_interest_level|is_not|hot"),
-            {self.cold_customer.id, self.unrated_no_contact.id},
-        )
-        self.assertEqual(
-            self._ids("event_interest_level|empty|"), {self.unrated_no_contact.id}
+            self._ids("event_interest_level|is|hot"),
+            {self.hot_lead.id, self.cold_customer.id, self.unrated_no_contact.id},
         )
 
     def test_lifecycle(self):

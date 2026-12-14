@@ -110,7 +110,6 @@ class OnboardingService:
 
         session.primary_goals = goals_data.get("primary_goals", [])
         session.average_deal_size = goals_data.get("average_deal_size", "")
-        session.event_budget = goals_data.get("event_budget", "")
         session.target_region = goals_data.get("target_region", "")
 
         session.save()

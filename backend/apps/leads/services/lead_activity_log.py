@@ -23,7 +23,6 @@ TRACKED_FIELDS = (
     "linkedin_url",
     "notes",
     "status",
-    "event_name",
 )
 
 
@@ -84,8 +83,6 @@ def log_lead_activity(*, lead, action: str, details: str, user=None, changes=Non
 
 def log_lead_created(lead, *, user=None, via: str) -> None:
     label = (via or "capture").strip() or "capture"
-    if label.lower() == "ocr":
-        label = "scanning event badge"
     log_lead_activity(
         lead=lead,
         action="lead_created",

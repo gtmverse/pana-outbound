@@ -8,6 +8,7 @@ from apps.billing.entitlements import (
     count_emails_month,
     usage_snapshot,
 )
+from apps.billing.models import WorkspacePlanOverride
 from apps.email_campaigns.models.send_log import EmailSendLog, SendLogStatus
 from apps.email_campaigns.services.send_orchestrator import _emails_month_quota_block
 from apps.workspaces.models import Workspace
@@ -24,7 +25,7 @@ class EmailsMonthUsageTests(TestCase):
         self.workspace = Workspace.objects.create(
             name='Emails Quota WS',
             owner=self.user,
-            plan_tier='team_professional',
+            plan_tier='free',
             plan_segment='team',
             subscription_status='active',
         )
@@ -45,17 +46,27 @@ class EmailsMonthUsageTests(TestCase):
         self.assertEqual(count_emails_month(self.workspace), 1)
 
     @override_settings(PLAN_ENFORCEMENT_MODE='hard')
+    def test_no_email_cap_on_pay_as_you_go(self):
+        self.assertIsNone(_emails_month_quota_block(self.workspace))
+
+    @override_settings(PLAN_ENFORCEMENT_MODE='hard')
     def test_emails_quota_block_when_at_zero_limit(self):
-        self.workspace.plan_tier = 'free'
-        self.workspace.save(update_fields=['plan_tier'])
+        WorkspacePlanOverride.objects.create(
+            workspace=self.workspace,
+            enabled=True,
+            limit_overrides={'emails_month': 0},
+        )
         blocked = _emails_month_quota_block(self.workspace)
         self.assertIsNotNone(blocked)
         self.assertEqual(blocked['reason'], 'plan_quota_emails_month')
 
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
     def test_emails_quota_allows_when_off(self):
-        self.workspace.plan_tier = 'free'
-        self.workspace.save(update_fields=['plan_tier'])
+        WorkspacePlanOverride.objects.create(
+            workspace=self.workspace,
+            enabled=True,
+            limit_overrides={'emails_month': 0},
+        )
         self.assertIsNone(_emails_month_quota_block(self.workspace))
 
 

@@ -3,7 +3,6 @@ import re
 from rest_framework import serializers
 from apps.workspaces.models import Workspace, WorkspaceMembership
 from apps.workspaces.iso4217 import is_valid_iso4217, normalize_currency_code
-from apps.workspaces.services.slug import validate_workspace_slug, slug_is_taken
 
 _ACCENT_HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -17,7 +16,7 @@ class WorkspaceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Workspace
         fields = [
-            'id', 'name', 'domain', 'slug', 'subdomain_enabled', 'currency', 'accent_color',
+            'id', 'name', 'domain', 'slug', 'currency', 'accent_color',
             'logo', 'logo_url', 'owner', 'created_by_email', 'metadata',
             'auto_approve_domain_access_requests', 'domain_access_notify_scope',
             'apollo_reveal_personal_emails', 'apollo_reveal_phone_number',
@@ -33,7 +32,6 @@ class WorkspaceSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'slug',
-            'subdomain_enabled',
             'created_at',
             'updated_at',
             'deletion_scheduled_at',
@@ -51,32 +49,6 @@ class WorkspaceSerializer(serializers.ModelSerializer):
         from apps.billing.services.subscription_access import has_active_subscription
 
         return has_active_subscription(obj)
-
-    def validate_slug(self, value):
-        if value in (None, ''):
-            return value
-        try:
-            return validate_workspace_slug(value)
-        except ValueError as exc:
-            raise serializers.ValidationError(str(exc)) from exc
-
-    def validate(self, attrs):
-        slug = attrs.get('slug')
-        if slug is None and self.partial:
-            return attrs
-        if slug:
-            ws_id = self.instance.pk if self.instance else None
-            if slug_is_taken(slug, exclude_workspace_id=ws_id):
-                raise serializers.ValidationError(
-                    {'slug': 'This subdomain is already in use.'}
-                )
-        return attrs
-
-    def update(self, instance, validated_data):
-        # Workspace subdomains are not configurable yet — keep disabled.
-        validated_data.pop('slug', None)
-        validated_data.pop('subdomain_enabled', None)
-        return super().update(instance, validated_data)
 
     def validate_currency(self, value):
         c = normalize_currency_code(value)

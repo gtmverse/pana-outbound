@@ -501,7 +501,7 @@ def sync_contacts(workspace, user) -> dict:
                     job_title=title,
                     linkedin_url=linkedin_url,
                     source="salesforce",
-                    event_channel="salesforce",
+                    matched_crm_provider="salesforce",
                     matched_crm_id=crm_id,
                     captured_by=user,
                     status=get_default_status_slug(workspace.id),

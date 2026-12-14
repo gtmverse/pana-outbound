@@ -29,8 +29,6 @@ export const LEAD_SORT_OPTIONS: readonly SortOption[] = [
   { value: "-status", label: "Status Z–A" },
   { value: "source", label: "Source A–Z" },
   { value: "-source", label: "Source Z–A" },
-  { value: "event_interest_level", label: "Lead type A–Z" },
-  { value: "-event_interest_level", label: "Lead type Z–A" },
   { value: "next_follow_up_date", label: "Follow-up (soonest)" },
   { value: "-next_follow_up_date", label: "Follow-up (latest)" },
 ];

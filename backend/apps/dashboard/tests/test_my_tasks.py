@@ -201,7 +201,7 @@ class DashboardMyTasksTests(TestCase):
         self.assertEqual(self._titles_for(self.owner), {"Mine"})
 
     def test_captured_lead_synced_back_from_crm_keeps_capturer(self):
-        # A booth lead pushed to the CRM, then matched by a later sync, picks up
+        # A webinar lead pushed to the CRM, then matched by a later sync, picks up
         # CRM sync flags — but it was still captured in person.
         lead = self._lead("Booth Lead", self.teammate, captured_by=self.owner)
         lead.matched_crm_id = "hs-123"

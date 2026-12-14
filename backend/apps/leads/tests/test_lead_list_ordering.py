@@ -39,13 +39,13 @@ class LeadListOrderingTests(TestCase):
 
         # a: "low" values, b: "high" values, c: blanks (should always be last).
         self.a = lead(
-            1, consent_given=False, tags=["alpha"], event_name="Apex", city="Austin",
+            1, consent_given=False, tags=["alpha"], city="Austin",
             assigned_to=self.alice, captured_by=self.alice,
             raw_payload={"attribution": {"utm_source": "alpha"}},
             custom_fields_data={"tier": "gold"},
         )
         self.b = lead(
-            2, consent_given=True, tags=["zulu"], event_name="zenith", city="zurich",
+            2, consent_given=True, tags=["zulu"], city="zurich",
             assigned_to=self.zed, captured_by=self.zed,
             raw_payload={"attribution": {"utm_source": "Zeta"}},
             custom_fields_data={"tier": "silver"},

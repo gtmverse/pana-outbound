@@ -12,7 +12,6 @@ import {
   CUSTOMER_TYPE_OPTIONS,
   DEAL_BUDGET_OPTIONS,
   DECISION_ROLE_OPTIONS,
-  INTEREST_LEVEL_OPTIONS,
   INTERESTED_IN_OPTIONS,
   MEETING_INTENT_OPTIONS,
   PURCHASE_TIMELINE_OPTIONS,
@@ -74,38 +73,6 @@ function LeadFormSelect({
   );
 }
 
-function LeadTypeTiles({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="grid grid-cols-3 gap-2">
-      {INTEREST_LEVEL_OPTIONS.map((option) => {
-        const selected = value === option.value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-lg border px-2 py-3 text-sm font-medium transition-colors",
-              selected
-                ? "border-primary bg-primary/5 text-primary"
-                : "border-gray-200 bg-white text-gray-700 hover:border-gray-300",
-            )}
-          >
-            <span className="text-lg leading-none">{option.emoji}</span>
-            <span>{option.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function InterestedInTiles({
   value,
   onChange,
@@ -159,14 +126,6 @@ export function LeadQualificationForm({ formData, updateFormData }) {
       title="Qualification"
       description="Qualify the lead to understand buying potential"
     >
-      <div>
-        <label className={LEAD_FORM_LABEL_CLASS}>Lead Type</label>
-        <LeadTypeTiles
-          value={formData.event_interest_level || ""}
-          onChange={(value) => updateFormData({ event_interest_level: value })}
-        />
-      </div>
-
       <div>
         <label className={LEAD_FORM_LABEL_CLASS}>Interested In</label>
         <InterestedInTiles

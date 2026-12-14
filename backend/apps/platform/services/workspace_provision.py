@@ -23,9 +23,9 @@ from apps.workspaces.services.workspace_invite import invite_email_to_workspace
 PROVISIONED_OWNER_EMAIL_KEY = "provisioned_owner_email"
 PROVISIONED_BY_USER_ID_KEY = "provisioned_by_user_id"
 
-# Events (team) customer workspaces start on a Professional trial so the invited
-# customer has a seat; the free tier only allows one member.
-PROVISIONED_TRIAL_PLAN_TIER = "team_professional"
+# Provisioned customer workspaces start on pay as you go (every feature, no seat
+# cap); the override only records how the workspace was set up.
+PROVISIONED_TRIAL_PLAN_TIER = "free"
 PROVISIONED_TRIAL_DAYS = 14
 
 
@@ -94,7 +94,7 @@ def _start_team_trial(workspace: Workspace, platform_admin_user: User) -> None:
             "enabled": True,
             "effective_plan_tier": PROVISIONED_TRIAL_PLAN_TIER,
             "expires_at": timezone.now() + timedelta(days=PROVISIONED_TRIAL_DAYS),
-            "notes": f"{PROVISIONED_TRIAL_DAYS}-day Professional trial (platform provisioned)",
+            "notes": "Platform provisioned (pay as you go)",
             "updated_by": platform_admin_user,
         },
     )

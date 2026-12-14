@@ -1,6 +1,5 @@
 import LeadOverviewHighlights from "@/components/leads/lead-overview-highlights";
 import LeadOverviewMoreDetails from "@/components/leads/lead-overview-more-details";
-import LeadOverviewHistory from "@/components/leads/lead-overview-history";
 import LeadOverviewActivityPreview from "@/components/leads/lead-overview-activity-preview";
 import LeadOverviewNotesPreview from "@/components/leads/lead-overview-notes-preview";
 import LeadOverviewTasksPreview from "@/components/leads/lead-overview-tasks-preview";
@@ -38,12 +37,6 @@ export default function LeadOverview({
         leadId={leadId}
         canEdit={canEdit}
         onLeadUpdate={onLeadUpdate}
-      />
-
-      <LeadOverviewHistory
-        lead={lead}
-        workspaceId={workspaceId}
-        leadId={leadId}
       />
 
       <LeadOverviewMoreDetails

@@ -56,16 +56,10 @@ export type LeadsReportResponse = {
     qualified: number;
     won: number;
     win_rate_percent: number;
-    total_attendees?: number;
-    new_attendees?: number;
-    returning_attendees?: number;
-    new_pct?: number;
-    returning_pct?: number;
   };
   breakdowns: {
     by_status: ModuleReportBreakdownItem[];
     by_source: ModuleReportBreakdownItem[];
-    by_audience?: ModuleReportBreakdownItem[];
   };
   series: ModuleReportSeriesPoint[];
   meta: {

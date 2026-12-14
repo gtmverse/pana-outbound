@@ -11,7 +11,7 @@ export const CRM_PROVIDER_LABELS: Record<string, string> = {
 
 type LeadCrmFields = {
   source?: string | null;
-  event_channel?: string | null;
+  matched_crm_provider?: string | null;
   matched_crm_id?: string | null;
   raw_payload?: Record<string, unknown> | null;
 };
@@ -28,7 +28,7 @@ export function getLeadCrmLinks(
 
 /**
  * Providers this lead was explicitly pushed to (via crm_links).
- * Does not infer from event_channel alone — that can be set by auto-sync on create
+ * Does not infer from matched_crm_provider alone — that can be set by auto-sync on create
  * and must not rewrite Manual Entry / QR / etc. as "pushed to CRM" on hover.
  */
 export function getLeadCrmDestinations(lead: LeadCrmFields | null | undefined): string[] {
@@ -66,7 +66,7 @@ export function resolveCrmSyncProvider(
   if (lead.source === "zoho-crm") return "zoho-crm";
   if (lead.source === "microsoft-dynamics-365") return "microsoft-dynamics-365";
   if (lead.source !== "crm") return null;
-  const channel = (lead.event_channel || "").trim().toLowerCase();
+  const channel = (lead.matched_crm_provider || "").trim().toLowerCase();
   if (channel && CRM_PROVIDER_LABELS[channel]) return channel;
   const raw = lead.raw_payload;
   if (raw && typeof raw === "object") {

@@ -114,7 +114,7 @@ def lead_origin_crm(lead) -> str | None:
     if source in AUTO_PUSH_PROVIDERS:
         return source
     if source == "crm":
-        channel = (getattr(lead, "event_channel", "") or "").strip().lower()
+        channel = (getattr(lead, "matched_crm_provider", "") or "").strip().lower()
         return channel if channel in AUTO_PUSH_PROVIDERS else None
     return None
 

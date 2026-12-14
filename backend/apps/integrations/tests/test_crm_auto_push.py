@@ -121,21 +121,21 @@ class CrmAutoPushSignalTests(_AutoPushBase):
         self.connect("hubspot", auto_push=True)
         self.connect("zoho-crm", auto_push=True)
 
-        self.make_lead(source="hubspot", event_channel="hubspot", matched_crm_id="hs-1")
+        self.make_lead(source="hubspot", matched_crm_provider="hubspot", matched_crm_id="hs-1")
 
         self.assertEqual(self._called(*mocks), {"hubspot"})
 
     def test_crm_lead_keeps_two_way_sync_with_its_own_crm_when_unchecked(self, *mocks):
         self.connect("zoho-crm", auto_push=False)
 
-        self.make_lead(source="zoho-crm", event_channel="zoho-crm", matched_crm_id="z-1")
+        self.make_lead(source="zoho-crm", matched_crm_provider="zoho-crm", matched_crm_id="z-1")
 
         self.assertEqual(self._called(*mocks), {"zoho-crm"})
 
     def test_attio_import_is_not_pushed_back_to_attio(self, *mocks):
         self.connect("attio", auto_push=True)
 
-        self.make_lead(source="attio", event_channel="attio", matched_crm_id="a-1")
+        self.make_lead(source="attio", matched_crm_provider="attio", matched_crm_id="a-1")
 
         self.assertEqual(self._called(*mocks), set())
 

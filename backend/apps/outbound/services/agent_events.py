@@ -71,6 +71,14 @@ def found_text(cl) -> str:
     return f"Found {lead_name(cl.lead, cl.preview)}" + (f" ({detail})" if detail else "") + f' for "{cl.campaign.name}"'
 
 
+def locked_text(cl) -> str:
+    detail = ", ".join(x for x in (lead_title(cl.lead, cl.preview), lead_company(cl.lead, cl.preview)) if x)
+    return (
+        f"{lead_name(cl.lead, cl.preview)}" + (f" ({detail})" if detail else "")
+        + f' is locked for "{cl.campaign.name}": waiting for Apollo to unlock'
+    )
+
+
 def at_company(cl) -> str:
     company = lead_company(cl.lead, cl.preview)
     return f" at {company}" if company else ""

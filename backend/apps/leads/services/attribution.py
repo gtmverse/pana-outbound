@@ -1,4 +1,4 @@
-"""Event Lead first-touch / latest-touch attribution helpers."""
+"""Lead first-touch / latest-touch attribution helpers."""
 
 from __future__ import annotations
 
@@ -6,15 +6,15 @@ from django.utils import timezone
 
 from apps.leads.attribution_choices import (
     LEAD_SOURCE_TO_CAPTURE_METHOD,
-    LEAD_SOURCE_TO_EVENT_LEAD_SOURCE,
+    LEAD_SOURCE_TO_ACTIVITY_SOURCE,
     SYSTEM_LEAD_SOURCES,
 )
 from apps.leads.models.lead import Lead
 
 
-def map_event_lead_source(lead_source: str | None) -> str:
+def map_activity_source(lead_source: str | None) -> str:
     key = (lead_source or "").strip().lower()
-    return LEAD_SOURCE_TO_EVENT_LEAD_SOURCE.get(key, "other")
+    return LEAD_SOURCE_TO_ACTIVITY_SOURCE.get(key, "other")
 
 
 def map_capture_method(lead_source: str | None) -> str:
@@ -44,13 +44,13 @@ def apply_first_touch_on_create(
     touched_at=None,
 ) -> list[str]:
     """
-    Set Event Lead Source + first-touch fields once.
+    Set first-touch fields once.
     Returns list of fields changed (for save update_fields).
     """
     now = touched_at or timezone.now()
     changed: list[str] = []
 
-    event_source = map_event_lead_source(lead.source)
+    default_activity = map_activity_source(lead.source)
     capture_method = map_capture_method(lead.source)
     if not source_channel and (lead.source or "") in {"apollo", "autopilot"}:
         source_channel = "outbound"
@@ -63,13 +63,12 @@ def apply_first_touch_on_create(
         source_channel = "crm"
 
     for field, value in (
-        ("event_lead_source", event_source),
         ("first_capture_method", capture_method),
-        ("first_activity_source", activity_source or event_source),
+        ("first_activity_source", activity_source or default_activity),
         ("first_source_channel", source_channel),
         ("first_source_medium", source_medium or capture_method),
         ("first_source_platform", source_platform),
-        ("first_campaign", campaign or (lead.event_name or "")),
+        ("first_campaign", campaign),
         ("first_touch_at", now),
     ):
         if _set_if_empty(lead, field, value):
@@ -92,13 +91,12 @@ def apply_first_touch_on_create(
     if is_engagement_source(lead.source):
         latest_changed = apply_latest_touch(
             lead,
-            event_source=event_source,
             capture_method=capture_method,
-            activity_source=activity_source or event_source,
+            activity_source=activity_source or default_activity,
             source_channel=source_channel,
             source_medium=source_medium or capture_method,
             source_platform=source_platform,
-            campaign=campaign or (lead.event_name or ""),
+            campaign=campaign,
             touched_at=now,
         )
         changed.extend(latest_changed)
@@ -116,27 +114,23 @@ def is_engagement_source(lead_source: str | None) -> bool:
 def apply_latest_touch(
     lead: Lead,
     *,
-    event_source: str = "",
     capture_method: str = "",
     activity_source: str = "",
     source_channel: str = "",
     source_medium: str = "",
     source_platform: str = "",
     campaign: str = "",
-    event_phase: str = "",
     touched_at=None,
 ) -> list[str]:
     """Overwrite latest-touch fields (caller must ensure engagement activity)."""
     now = touched_at or timezone.now()
     mapping = {
-        "latest_event_source": event_source or map_event_lead_source(lead.source),
         "latest_capture_method": capture_method or map_capture_method(lead.source),
         "latest_activity_source": activity_source,
         "latest_source_channel": source_channel,
         "latest_source_medium": source_medium,
         "latest_source_platform": source_platform,
         "latest_campaign": campaign,
-        "latest_event_phase": event_phase,
         "latest_touch_at": now,
     }
     changed: list[str] = []

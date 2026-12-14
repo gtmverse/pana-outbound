@@ -41,19 +41,11 @@ def sync_decision_maker_from_role(decision_role: str) -> bool:
 NULLABLE_CHOICE_FIELDS = (
     "company_size",
     "annual_revenue",
-    "event_interest_level",
     "purchase_timeline",
     "deal_budget_range",
     "meeting_intent",
     "customer_type",
 )
-
-LEGACY_EVENT_INTEREST_LEVEL = {
-    "low": "cold",
-    "medium": "warm",
-    "high": "hot",
-    "very_high": "hot",
-}
 
 LEGACY_PURCHASE_TIMELINE = {
     "6_plus_months": "future",
@@ -79,9 +71,7 @@ def coerce_incoming_choice_fields(data: Any) -> Any:
         if not slug:
             mutable[field] = None
             continue
-        if field == "event_interest_level":
-            slug = LEGACY_EVENT_INTEREST_LEVEL.get(slug, slug)
-        elif field == "purchase_timeline":
+        if field == "purchase_timeline":
             slug = LEGACY_PURCHASE_TIMELINE.get(slug, slug)
         mutable[field] = slug
     if mutable.get("preferred_contact_method") == "":

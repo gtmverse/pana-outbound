@@ -8,8 +8,6 @@ create them by hand. New ones are created in a "Pana Outbound" property group:
     Lead Source                (single-line text) always "Pana Outbound", so a
                                                   lead from this product is
                                                   identifiable
-    Event Name                 (single-line text) event the lead is mapped to
-    Event Lead Interest Level  (dropdown)         Cold / Warm / Hot
     Event Lead Tags            (checkboxes)       Exhibitor / Sponsor / Investor /
                                                   Partner / High Priority /
                                                   Decision Maker / Urgent / VIP
@@ -48,10 +46,7 @@ from django.utils.dateparse import parse_datetime
 from apps.integrations.services import attio_attributes
 from apps.integrations.services.attio_attributes import (
     EVENT_CONVERSATION_NOTES,
-    EVENT_LEAD_INTEREST_LEVEL,
     EVENT_LEAD_TAGS,
-    EVENT_NAME,
-    INTEREST_LEVEL_OPTIONS,
     LEAD_SOURCE,
     LEAD_SOURCE_VALUE,
     LEAD_TAG_OPTIONS,
@@ -95,26 +90,6 @@ PROPERTY_SPECS: list[dict] = [
         "type": "string",
         "field_type": "text",
         "options": [LEAD_SOURCE_VALUE],
-        "aliases": [],
-    },
-    {
-        "key": EVENT_NAME,
-        "name": "event_name",
-        "label": "Event Name",
-        "description": "Event the lead was captured at.",
-        "type": "string",
-        "field_type": "text",
-        "options": [],
-        "aliases": [],
-    },
-    {
-        "key": EVENT_LEAD_INTEREST_LEVEL,
-        "name": "event_lead_interest_level",
-        "label": "Event Lead Interest Level",
-        "description": "Interest level captured at the event.",
-        "type": "enumeration",
-        "field_type": "select",
-        "options": INTEREST_LEVEL_OPTIONS,
         "aliases": [],
     },
     {
@@ -178,10 +153,9 @@ DEFAULT_PROPERTY_NAMES = frozenset(
     for name in [spec["name"], *spec.get("name_aliases", [])]
 )
 
-# Written by this product only; never read back onto a lead. The event a lead
-# belongs to is decided by the sync target, not by HubSpot, and the lead URL is
+# Written by this product only; never read back onto a lead. The lead URL is
 # derived from the lead itself.
-OUTBOUND_ONLY_KEYS = frozenset({LEAD_SOURCE, EVENT_NAME, PANA_LEAD_URL})
+OUTBOUND_ONLY_KEYS = frozenset({LEAD_SOURCE, PANA_LEAD_URL})
 
 # HubSpot-owned properties whose option labels are cached at connect time, so
 # a sync or webhook can store "Marketing Qualified Lead" rather than
@@ -688,11 +662,6 @@ def resolve_property_map(integration, access_token: str | None) -> dict:
 # Value mapping: lead -> HubSpot
 # ---------------------------------------------------------------------------
 
-def event_name_for(lead) -> str:
-    """The event name stored on the lead."""
-    return (getattr(lead, "event_name", None) or "").strip()
-
-
 def _follow_up_date_only(lead) -> str:
     """The follow-up's calendar day, for a portal whose property is date-only."""
     value = getattr(lead, "next_follow_up_date", None)
@@ -741,8 +710,6 @@ def custom_properties_for_lead(lead, property_map: dict) -> dict:
             props[entry["name"]] = formatted
 
     put(LEAD_SOURCE, LEAD_SOURCE_VALUE)
-    put(EVENT_NAME, event_name_for(lead))
-    put(EVENT_LEAD_INTEREST_LEVEL, attio_attributes.interest_level_for(lead))
     put(EVENT_LEAD_TAGS, attio_attributes.lead_tags_for(lead))
     put(EVENT_CONVERSATION_NOTES, attio_attributes.conversation_notes_for(lead))
     put(LINKEDIN_PROFILE, (getattr(lead, "linkedin_url", None) or "").strip())
@@ -817,11 +784,6 @@ def extract_custom_values(properties: dict, property_map: dict) -> dict:
 
     custom: dict = {}
 
-    interest_entry = property_map.get(EVENT_LEAD_INTEREST_LEVEL) or {}
-    interest = raw(EVENT_LEAD_INTEREST_LEVEL)
-    titles = _read_titles(interest_entry, interest or "")
-    custom[EVENT_LEAD_INTEREST_LEVEL] = titles[0] if titles else ""
-
     tags_entry = property_map.get(EVENT_LEAD_TAGS) or {}
     custom[EVENT_LEAD_TAGS] = _read_titles(tags_entry, raw(EVENT_LEAD_TAGS) or "")
 
@@ -835,9 +797,9 @@ def apply_custom_values_to_lead(lead, custom: dict) -> list[str]:
     """
     Write inbound HubSpot values onto a lead. Returns the changed field names.
 
-    Interest level, tags (and the decision maker flag they carry), notes and
-    the follow-up date use the same rules as Attio. Lead Source, Event Name and
-    Pana Lead URL are outbound only.
+    Tags (and the decision maker flag they carry), notes and the follow-up
+    date use the same rules as Attio. Lead Source and Pana Lead URL are
+    outbound only.
     """
     changed = attio_attributes.apply_custom_values_to_lead(lead, custom)
 

@@ -215,7 +215,7 @@ class IcpProfileValidationAndSyncTests(TestCase):
         self.assertEqual(res.status_code, 400)
         self.assertIn("revenue_min_musd", res.data)
 
-    def test_event_preferences_save_does_not_touch_profile(self):
+    def test_targets_save_does_not_touch_profile(self):
         self.client.patch(
             f"{self.base}/icp-profiles/{self.default_id}/",
             {"industries": ["SaaS"], "job_titles": ["CMO"]},
@@ -224,7 +224,7 @@ class IcpProfileValidationAndSyncTests(TestCase):
         before = WorkspaceICPProfile.objects.get(id=self.default_id).updated_at
         res = self.client.patch(
             f"{self.base}/icp-config/",
-            {"annual_event_budget": "50000", "preferred_regions": ["Europe"]},
+            {"lead_volume_target_year": 500, "preferred_regions": ["Europe"]},
             format="json",
         )
         self.assertEqual(res.status_code, 200, res.data)

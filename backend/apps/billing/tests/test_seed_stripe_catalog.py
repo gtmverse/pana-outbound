@@ -30,13 +30,13 @@ def _stripe_price(row, *, price_id='price_old', inr=None, amount=None):
 
 class PriceDifferencesTests(TestCase):
     def test_matching_price_has_no_differences(self):
-        row = _row('team_business_usd_monthly')
+        row = _row('addon_credits_5000_usd')
         self.assertEqual(_price_differences(_stripe_price(row), row), [])
 
     def test_amount_change_is_detected(self):
-        row = _row('team_business_usd_monthly')
-        diff = _price_differences(_stripe_price(row, amount=59900), row)
-        self.assertEqual(diff, ['USD 59900 -> 69900'])
+        row = _row('addon_credits_5000_usd')
+        diff = _price_differences(_stripe_price(row, amount=9900), row)
+        self.assertEqual(diff, ['USD 9900 -> 12900'])
 
 
 @override_settings(STRIPE_SECRET_KEY='sk_test_x')
@@ -50,12 +50,12 @@ class SeedReplacesChangedPriceTests(TestCase):
         )
         mock_stripe.Price.create.return_value = SimpleNamespace(id='price_new')
 
-        business = _row('team_business_usd_monthly')
+        pack = _row('addon_credits_5000_usd')
 
         def _list(lookup_keys, **_kw):
             key = lookup_keys[0]
-            if key == 'team_business_usd_monthly':
-                data = [_stripe_price(business, amount=59900)]
+            if key == 'addon_credits_5000_usd':
+                data = [_stripe_price(pack, amount=9900)]
             else:
                 row = _row(key)
                 data = [_stripe_price(row, price_id=f'price_{key}')]
@@ -67,7 +67,8 @@ class SeedReplacesChangedPriceTests(TestCase):
 
         self.assertEqual(mock_stripe.Price.create.call_count, 1)
         params = mock_stripe.Price.create.call_args.kwargs
-        self.assertEqual(params['lookup_key'], 'team_business_usd_monthly')
+        self.assertEqual(params['lookup_key'], 'addon_credits_5000_usd')
         self.assertTrue(params['transfer_lookup_key'])
-        self.assertEqual(params['unit_amount'], 69900)
+        self.assertEqual(params['unit_amount'], 12900)
+        self.assertNotIn('recurring', params)
         mock_stripe.Price.modify.assert_called_once_with('price_old', active=False)

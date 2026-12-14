@@ -46,7 +46,6 @@ TABLE_EXTRA_COLUMNS = [
     ('notes', 'Notes'),
     ('tags', 'Tags'),
     ('pana_lifecycle_stage', 'Lifecycle'),
-    ('event_interest_level', 'Lead Type'),
     ('next_follow_up_date', 'Next Follow Up'),
     ('assigned_to', 'Assigned to'),
     ('captured_by', 'Created by'),
@@ -77,15 +76,12 @@ ATTRIBUTION_KEYS = [
 ]
 
 SOURCE_LABELS = {
-    'qr': 'QR Scan',
-    'ocr': 'Badge',
     'manual': 'Manual Entry',
     'crm': 'CRM Sync',
     'demo_booking': 'Demo Booking',
     'calendly': 'Calendly',
     'google_meet': 'Google Meet',
     'csv': 'CSV Import',
-    'business_card': 'Business Card',
     'apollo': 'Apollo',
     'autopilot': 'Autopilot Campaign',
     'hubspot': 'HubSpot',
@@ -96,15 +92,9 @@ SOURCE_LABELS = {
 
 LIFECYCLE_LABELS = dict(PANA_LIFECYCLE_STAGE_CHOICES)
 
-INTEREST_LEVEL_LABELS = {
-    'hot': 'Hot',
-    'warm': 'Warm',
-    'cold': 'Cold',
-}
-
 
 def _lead_source_label(lead: Lead) -> str:
-    channel = (lead.event_channel or '').strip().lower()
+    channel = (lead.matched_crm_provider or '').strip().lower()
     if lead.source == 'crm' and channel == 'zoho-crm':
         return 'Zoho CRM'
     if lead.source == 'crm' and channel in SOURCE_LABELS:
@@ -174,13 +164,6 @@ def _user_label(user) -> str:
 def _lifecycle_label(stage: str | None) -> str:
     key = (stage or PANA_LIFECYCLE_CONTACT).strip().lower() or PANA_LIFECYCLE_CONTACT
     return LIFECYCLE_LABELS.get(key, key.replace('_', ' ').title())
-
-
-def _interest_level_label(level: str | None) -> str:
-    key = (level or '').strip().lower()
-    if not key:
-        return ''
-    return INTEREST_LEVEL_LABELS.get(key, key.replace('_', ' ').title())
 
 
 def _notes_text(lead: Lead, notes_by_lead: dict) -> str:
@@ -289,8 +272,6 @@ def build_leads_csv_rows(
             elif attr == 'pana_lifecycle_stage':
                 stage = lifecycle_by_person.get(lead.person_id)
                 row.append(_lifecycle_label(stage))
-            elif attr == 'event_interest_level':
-                row.append(_interest_level_label(lead.event_interest_level))
             elif attr == 'next_follow_up_date':
                 row.append(_format_datetime(getattr(lead, 'next_follow_up_date', None)))
             elif attr == 'assigned_to':

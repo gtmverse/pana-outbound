@@ -8,7 +8,6 @@ import {
   HiOutlineBuildingOffice2,
   HiOutlineCalendarDays,
   HiOutlineChartBar,
-  HiOutlineFire,
   HiOutlineMapPin,
   HiOutlinePhone,
   HiOutlineTag,
@@ -44,7 +43,6 @@ export type LeadQuickSummary = {
   source?: string | null;
   status?: string | null;
   lead_score?: number | string | null;
-  interest_level?: string | null;
   captured_at?: string | null;
   created_at?: string | null;
   city?: string | null;
@@ -55,10 +53,9 @@ export type LeadQuickSummary = {
   additional_emails?: unknown;
   additional_phones?: unknown;
   raw_payload?: Record<string, unknown> | null;
-  event_channel?: string | null;
+  matched_crm_provider?: string | null;
   captured_by_name?: string | null;
   captured_by?: { name?: string | null; email?: string | null } | null;
-  is_returning_attendee?: boolean | null;
   avatar_url?: string | null;
 };
 
@@ -164,12 +161,6 @@ function formatLocation(lead: LeadQuickSummary): string {
     .join(", ");
 }
 
-function interestLabel(level?: string | null): string {
-  const text = asText(level);
-  if (!text) return "—";
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 function capturedByLabel(lead: LeadQuickSummary): string {
   const named = asText(lead.captured_by_name);
   if (named) return named;
@@ -253,7 +244,7 @@ export default function LeadQuickSummarySheet({
     merged.raw_payload && typeof merged.raw_payload === "object"
       ? merged.raw_payload
       : null,
-    asText(merged.event_channel) || null,
+    asText(merged.matched_crm_provider) || null,
   );
 
   return (
@@ -288,15 +279,6 @@ export default function LeadQuickSummarySheet({
                     style={statusStyles.style}
                   >
                     {statusLabel(statusSlug, statusMap)}
-                  </span>
-                ) : null}
-                {merged.is_returning_attendee ? (
-                  <span className="inline-flex items-center rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-violet-200">
-                    Returning
-                  </span>
-                ) : merged.is_returning_attendee === false ? (
-                  <span className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-sky-200">
-                    New attendee
                   </span>
                 ) : null}
                 {score !== null ? (
@@ -397,11 +379,6 @@ export default function LeadQuickSummarySheet({
               <SummaryRow icon={HiOutlineTag} label="Source">
                 {sourceLabel}
               </SummaryRow>
-              {asText(merged.interest_level) ? (
-                <SummaryRow icon={HiOutlineFire} label="Interest">
-                  {interestLabel(merged.interest_level)}
-                </SummaryRow>
-              ) : null}
               {score !== null ? (
                 <SummaryRow icon={HiOutlineChartBar} label="Lead score">
                   {score}

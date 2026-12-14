@@ -6,6 +6,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.billing.entitlements import count_pending_invites, count_seats
+from apps.billing.models import WorkspacePlanOverride
 from apps.users.models import User
 from apps.users.services.invite_errors import InviteErrorCode
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -31,6 +32,12 @@ class InviteAcceptSeatLimitTests(TestCase):
             user=self.owner,
             role="admin",
             is_active=True,
+        )
+        # Pay as you go has no seat cap; a contract cap of one seat is set here.
+        self.seat_cap = WorkspacePlanOverride.objects.create(
+            workspace=self.workspace,
+            enabled=True,
+            limit_overrides={"seats": 1},
         )
         self.invite_token = uuid.uuid4()
         self.invitee = User.objects.create_user(
@@ -89,3 +96,11 @@ class InviteAcceptSeatLimitTests(TestCase):
         self.assertIsNone(membership.invite_token)
         self.assertEqual(count_seats(self.workspace), 1)
         self.assertEqual(count_pending_invites(self.workspace), 0)
+
+    def test_accept_succeeds_without_a_seat_cap(self):
+        self.seat_cap.delete()
+
+        response = self._accept()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(count_seats(self.workspace), 2)

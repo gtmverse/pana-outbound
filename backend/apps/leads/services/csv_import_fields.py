@@ -123,10 +123,6 @@ IMPORT_FIELDS: tuple[ImportField, ...] = (
         aliases=("tech_stack", "technologies", "technology"),
     ),
     # Lead
-    ImportField(
-        "event_name", "Event", "Lead",
-        aliases=("event", "event_name", "eventname", "event_title"),
-    ),
     ImportField("status", "Status", "Lead", aliases=("status", "lead_status")),
     ImportField(
         "pana_lifecycle_stage", "Lifecycle", "Lead",
@@ -148,11 +144,6 @@ IMPORT_FIELDS: tuple[ImportField, ...] = (
         aliases=("notes", "note", "comments", "comment", "remarks"),
     ),
     # Qualification
-    ImportField(
-        "event_interest_level", "Lead Type", "Qualification",
-        aliases=("lead_type", "interest_level", "event_interest_level",
-                 "lead_temperature", "temperature"),
-    ),
     ImportField(
         "interested_in", "Interested In", "Qualification",
         aliases=("interested_in", "interests", "interested"),
@@ -240,7 +231,6 @@ BASE_FIELD_KEYS = (
     "display_name",
     "company",
     "job_title",
-    "event_name",
 )
 
 # Stored under raw_payload["attribution"], which is what the table columns read.
@@ -355,10 +345,6 @@ def _build_choice_tables() -> dict[str, dict[str, str]]:
     return {
         "company_size": _choice_table(model_choices("company_size")),
         "annual_revenue": _choice_table(model_choices("annual_revenue")),
-        "event_interest_level": _choice_table(
-            model_choices("event_interest_level"),
-            {"cold": ("low",), "warm": ("medium", "med"), "hot": ("high", "very high")},
-        ),
         "interested_in": _choice_table(
             INTERESTED_IN_CHOICES,
             {
@@ -642,14 +628,14 @@ _RANGE_KEYS = frozenset({
     "company_size", "annual_revenue", "deal_budget_range", "purchase_timeline",
 })
 _PLAIN_CHOICE_KEYS = frozenset({
-    "event_interest_level", "decision_role", "meeting_intent", "customer_type",
+    "decision_role", "meeting_intent", "customer_type",
     "preferred_contact_method", "next_action", "follow_up_reminder",
 })
 # Where a best-guess "option named inside the value" match is safe. Not for
 # options that differ only by a number ("1 day before" sits inside "11 days
 # before"), nor yes/no.
 _CONTAINS_MATCH_KEYS = frozenset({
-    "event_interest_level", "decision_role", "customer_type",
+    "decision_role", "customer_type",
     "preferred_contact_method", "next_action", "interested_in",
 })
 _TEXT_KEYS = frozenset({

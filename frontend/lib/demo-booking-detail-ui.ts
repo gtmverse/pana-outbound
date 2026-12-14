@@ -17,5 +17,3 @@ export function demoBookingDetailTabLabel(tab: DemoBookingDetailTabId): string {
   if (tab === "activity") return "Activity";
   return "Overview";
 }
-
-/** Linked workspace Event name. Never fall back to session title (`event_name`). */

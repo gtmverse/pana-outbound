@@ -24,15 +24,15 @@ class HubSpotMissingPropertyParserTests(SimpleTestCase):
             "status": "error",
             "message": "Property values were not valid: " + json.dumps([{
                 "isValid": False,
-                "message": 'Property "event_name" does not exist',
+                "message": 'Property "lead_source" does not exist',
                 "error": "PROPERTY_DOESNT_EXIST",
-                "name": "event_name",
-                "localizedErrorMessage": 'Property "event_name" does not exist',
+                "name": "lead_source",
+                "localizedErrorMessage": 'Property "lead_source" does not exist',
                 "portalId": 246716992,
             }]),
         })
         names = parse_missing_hubspot_property_names(err_text)
-        self.assertIn("event_name", names)
+        self.assertIn("lead_source", names)
         self.assertNotIn("event", names)
 
     def test_drop_rejected_keeps_standard_contact_fields(self):
@@ -43,9 +43,9 @@ class HubSpotMissingPropertyParserTests(SimpleTestCase):
             "message": "Property values were not valid: " + json.dumps([
                 {
                     "isValid": False,
-                    "message": 'Property "event_name" does not exist',
+                    "message": 'Property "lead_source" does not exist',
                     "error": "PROPERTY_DOESNT_EXIST",
-                    "name": "event_name",
+                    "name": "lead_source",
                     "portalId": 246716992,
                 },
                 {
@@ -61,7 +61,7 @@ class HubSpotMissingPropertyParserTests(SimpleTestCase):
             {
                 "email": "a@b.com",
                 "firstname": "A",
-                "event_name": "Summit",
+                "lead_source": "Pana Outbound",
                 "event": "Summit",
             },
             err_text,
@@ -81,7 +81,6 @@ class HubSpotNameMappingTests(SimpleTestCase):
         lead.phone = None
         lead.company = "Summit"
         lead.job_title = None
-        lead.event_name = ""
         lead.event = None
         lead.assigned_to = None
         lead.assigned_to_id = None
@@ -148,7 +147,7 @@ class HubSpotPushTests(TestCase):
     @patch('apps.integrations.services.hubspot_service.get_valid_access_token', return_value=('token', None))
     @patch('apps.integrations.services.hubspot_service._patch_hubspot_contact', return_value=(True, None))
     def test_push_updates_existing_contact(self, mock_patch, _mock_token):
-        lead = self._lead(matched_crm_id='hs-99', event_channel='hubspot')
+        lead = self._lead(matched_crm_id='hs-99', matched_crm_provider='hubspot')
 
         ok, err = push_lead_to_hubspot(self.integration, lead)
 
@@ -163,7 +162,7 @@ class HubSpotPushTests(TestCase):
         return_value=(None, None),
     )
     def test_push_creates_contact_when_no_crm_id(self, _mock_search, mock_create, _mock_token):
-        lead = self._lead(matched_crm_id='', event_channel='')
+        lead = self._lead(matched_crm_id='', matched_crm_provider='')
 
         ok, err = push_lead_to_hubspot(self.integration, lead)
 
@@ -172,7 +171,7 @@ class HubSpotPushTests(TestCase):
         mock_create.assert_called_once()
         lead.refresh_from_db()
         self.assertEqual(lead.matched_crm_id, 'hs-new-1')
-        self.assertEqual(lead.event_channel, 'hubspot')
+        self.assertEqual(lead.matched_crm_provider, 'hubspot')
 
     @patch('apps.integrations.services.hubspot_service.get_valid_access_token', return_value=('token', None))
     @patch('apps.integrations.services.hubspot_service._patch_hubspot_contact', return_value=(True, None))
@@ -182,7 +181,7 @@ class HubSpotPushTests(TestCase):
     )
     @patch('apps.integrations.services.hubspot_service._create_hubspot_contact')
     def test_push_links_existing_contact_by_email(self, mock_create, _mock_search, mock_patch, _mock_token):
-        lead = self._lead(matched_crm_id='', event_channel='')
+        lead = self._lead(matched_crm_id='', matched_crm_provider='')
 
         ok, err = push_lead_to_hubspot(self.integration, lead)
 
@@ -206,7 +205,7 @@ class HubSpotPushTests(TestCase):
     def test_push_recreates_contact_when_crm_id_is_stale(
         self, mock_patch, _mock_search, mock_create, _mock_token
     ):
-        lead = self._lead(matched_crm_id='536590560974', event_channel='hubspot')
+        lead = self._lead(matched_crm_id='536590560974', matched_crm_provider='hubspot')
 
         ok, err = push_lead_to_hubspot(self.integration, lead)
 
@@ -227,34 +226,32 @@ class HubSpotPushTests(TestCase):
     @patch('apps.integrations.services.hubspot_service.get_valid_access_token', return_value=('token', None))
     @patch('apps.integrations.services.hubspot_service._patch_hubspot_contact', return_value=(True, None))
     def test_push_includes_event_field(self, mock_patch, _mock_token):
-        lead = self._lead(matched_crm_id='hs-100', event_channel='hubspot', event_name='Tech Summit 2026')
+        lead = self._lead(matched_crm_id='hs-100', matched_crm_provider='hubspot')
 
         ok, err = push_lead_to_hubspot(self.integration, lead)
 
         self.assertTrue(ok)
         mock_patch.assert_called_once()
         _token, _lead, _crm_id, props = mock_patch.call_args[0]
-        self.assertEqual(props['event_name'], 'Tech Summit 2026')
         # The legacy duplicate "event" property is no longer written.
         self.assertNotIn('event', props)
 
     @patch("apps.integrations.services.hubspot_service.get_valid_access_token", return_value=("token", None))
     @patch("apps.integrations.services.hubspot_service.requests.patch")
-    def test_push_retries_without_missing_event_name_property(self, mock_patch, _mock_token):
+    def test_push_retries_without_missing_lead_source_property(self, mock_patch, _mock_token):
         lead = self._lead(
             matched_crm_id="hs-100",
-            event_channel="hubspot",
-            event_name="Tech Summit 2026",
+            matched_crm_provider="hubspot",
         )
-        missing_event_name = json.dumps({
+        missing_lead_source = json.dumps({
             "status": "error",
             "message": "Property values were not valid: " + json.dumps([
                 {
                     "isValid": False,
-                    "message": 'Property "event_name" does not exist',
+                    "message": 'Property "lead_source" does not exist',
                     "error": "PROPERTY_DOESNT_EXIST",
-                    "name": "event_name",
-                    "localizedErrorMessage": 'Property "event_name" does not exist',
+                    "name": "lead_source",
+                    "localizedErrorMessage": 'Property "lead_source" does not exist',
                     "portalId": 246716992,
                 },
                 {
@@ -266,7 +263,7 @@ class HubSpotPushTests(TestCase):
                 },
             ]),
         })
-        fail = MagicMock(status_code=400, text=missing_event_name)
+        fail = MagicMock(status_code=400, text=missing_lead_source)
         success = MagicMock(status_code=200, text="{}")
         mock_patch.side_effect = [fail, success]
 
@@ -276,8 +273,8 @@ class HubSpotPushTests(TestCase):
         self.assertEqual(mock_patch.call_count, 2)
         first_props = mock_patch.call_args_list[0].kwargs["json"]["properties"]
         retry_props = mock_patch.call_args_list[1].kwargs["json"]["properties"]
-        self.assertIn("event_name", first_props)
-        self.assertNotIn("event_name", retry_props)
+        self.assertIn("lead_source", first_props)
+        self.assertNotIn("lead_source", retry_props)
         self.assertNotIn("event", retry_props)
         self.assertEqual(retry_props.get("email"), "new.lead@example.com")
 
@@ -286,7 +283,7 @@ class HubSpotPushTests(TestCase):
     @patch('apps.integrations.services.hubspot_service.get_valid_access_token', return_value=('token', None))
     def test_push_includes_owner_field(self, mock_token, mock_owner, mock_patch):
         rep_user = User.objects.create_user(email='rep@example.com', password='secret123')
-        lead = self._lead(matched_crm_id='hs-100', event_channel='hubspot', assigned_to=rep_user)
+        lead = self._lead(matched_crm_id='hs-100', matched_crm_provider='hubspot', assigned_to=rep_user)
 
         ok, err = push_lead_to_hubspot(self.integration, lead)
 

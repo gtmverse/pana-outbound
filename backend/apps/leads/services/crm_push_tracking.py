@@ -33,13 +33,13 @@ def get_crm_links(lead) -> dict[str, dict]:
 
 
 def get_crm_id_for_provider(lead, provider: str) -> str:
-    """CRM record id for a provider (crm_links first, then legacy event_channel)."""
+    """CRM record id for a provider (crm_links first, then legacy matched_crm_provider)."""
     key = (provider or "").strip().lower()
     link = get_crm_links(lead).get(key) or {}
     crm_id = str(link.get("id") or "").strip()
     if crm_id:
         return crm_id
-    channel = (lead.event_channel or "").strip().lower()
+    channel = (lead.matched_crm_provider or "").strip().lower()
     if channel == key:
         return (lead.matched_crm_id or "").strip()
     return ""
@@ -48,7 +48,7 @@ def get_crm_id_for_provider(lead, provider: str) -> str:
 def lead_pushed_to_providers(lead) -> list[str]:
     """Providers this lead has been pushed/linked to, sorted for display."""
     providers = set(get_crm_links(lead).keys())
-    channel = (lead.event_channel or "").strip().lower()
+    channel = (lead.matched_crm_provider or "").strip().lower()
     if channel in CRM_PROVIDER_LABELS and (lead.matched_crm_id or "").strip():
         providers.add(channel)
     return sorted(providers, key=lambda p: CRM_PROVIDER_LABELS.get(p, p))
@@ -74,19 +74,19 @@ def record_crm_link(lead, provider: str, crm_id: str) -> None:
     payload["crm_links"] = links
 
     update_fields: dict = {"raw_payload": payload}
-    channel = (lead.event_channel or "").strip().lower()
+    channel = (lead.matched_crm_provider or "").strip().lower()
     # The lead's own provider also refreshes matched_crm_id: its record can be
     # re-created (deleted in the CRM, or a different CRM workspace), and inbound
     # sync matches on this id.
     if not channel or (channel == key and (lead.matched_crm_id or "").strip() != crm_id):
         update_fields["matched_crm_id"] = crm_id
-        update_fields["event_channel"] = key
+        update_fields["matched_crm_provider"] = key
 
     Lead.objects.filter(pk=lead.pk).update(**update_fields)
     lead.raw_payload = payload
     if "matched_crm_id" in update_fields:
         lead.matched_crm_id = crm_id
-        lead.event_channel = key
+        lead.matched_crm_provider = key
 
 
 def log_crm_push_activity(lead, provider: str, *, user=None, crm_id: str = "") -> None:

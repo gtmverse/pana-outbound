@@ -137,7 +137,6 @@ LEAD_CONDITION_FIELD_MAP = {
     "industry": ("industry", "text"),
     "status": ("status", "select"),
     "source": ("source", "select"),
-    "event_interest_level": ("event_interest_level", "select"),
     "lead_score": ("lead_score", "number"),
     "created_at": ("created_at", "date"),
     "consent_given": ("consent_given", "boolean"),

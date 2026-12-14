@@ -4,7 +4,6 @@ from pathlib import Path
 from datetime import timedelta
 import environ
 
-from project.domain_utils import normalize_public_base_domain
 
 try:
     from jwt.warnings import InsecureKeyLengthWarning
@@ -194,6 +193,9 @@ OUTBOUND_LOW_BALANCE_ALERT = env.int("OUTBOUND_LOW_BALANCE_ALERT", default=100)
 # runs without paid APIs. See apps/outbound/services/sandbox.py.
 OUTBOUND_FAKE_AI = env.bool("OUTBOUND_FAKE_AI", default=False)
 OUTBOUND_FAKE_APOLLO = env.bool("OUTBOUND_FAKE_APOLLO", default=False)
+# Local testing (honoured only when DEBUG): "Buy" on a credit pack adds the
+# credits straight away, with no Stripe checkout or payment.
+BILLING_FAKE_PAYMENTS = env.bool("BILLING_FAKE_PAYMENTS", default=False)
 # Local dev mail server (scripts/dev_mail_server.py): allow SMTP mailboxes on
 # localhost. Honoured only when DEBUG; production keeps the SSRF guard.
 SMTP_ALLOW_LOCAL_HOSTS = env.bool("SMTP_ALLOW_LOCAL_HOSTS", default=False)
@@ -567,6 +569,8 @@ EMAIL_CAMPAIGNS_OPEN_TO_ALL = env.bool('EMAIL_CAMPAIGNS_OPEN_TO_ALL', default=Fa
 
 # Plan entitlements enforcement: off | soft (log + allow) | hard (block)
 PLAN_ENFORCEMENT_MODE = env('PLAN_ENFORCEMENT_MODE', default='off').strip().lower()
+# One-time credits every new workspace starts with (about 50 prospects).
+WELCOME_CREDITS = env.int('WELCOME_CREDITS', default=150)
 RESEND_API_KEY = env('RESEND_API_KEY', default='')
 # Note: If using Resend test API key, use 'onboarding@resend.dev' as from email
 # For production, use a verified domain email like 'noreply@yourdomain.com'
@@ -624,7 +628,8 @@ STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET', default='').strip()
 # Comma-separated Price lookup_keys offered at checkout (first = default)
 STRIPE_PRICE_LOOKUP_KEYS = env.list(
     'STRIPE_PRICE_LOOKUP_KEYS',
-    default=['team_business_usd_monthly'],
+    # Pay as you go: no subscription plans are offered by default.
+    default=[],
 )
 STRIPE_TRIAL_DAYS = env.int('STRIPE_TRIAL_DAYS', default=0)
 
@@ -646,18 +651,6 @@ GEOIP_DB_PATH = env('GEOIP_DB_PATH', default='')
 FRONTEND_DIR = env('FRONTEND_DIR', default='')
 EMAIL_RENDER_TIMEOUT_SECONDS = env.int('EMAIL_RENDER_TIMEOUT_SECONDS', default=30)
 ACCOUNT_DELETION_GRACE_PERIOD_DAYS = env.int('ACCOUNT_DELETION_GRACE_PERIOD_DAYS', default=7)
-PUBLIC_BASE_DOMAIN = normalize_public_base_domain(
-    env('PUBLIC_BASE_DOMAIN', default='').strip()
-)
-SHARE_DOMAIN = normalize_public_base_domain(
-    env('SHARE_DOMAIN', default='').strip()
-    or env('NEXT_PUBLIC_SHARE_DOMAIN', default='').strip()
-)
-SHARE_CNAME_TARGET = normalize_public_base_domain(
-    env('SHARE_CNAME_TARGET', default='').strip()
-)
-VERCEL_API_TOKEN = env('VERCEL_API_TOKEN', default='').strip()
-VERCEL_SHARE_PROJECT_ID = env('VERCEL_SHARE_PROJECT_ID', default='').strip()
 # Optional: Override callback URL (useful for ngrok or production)
 CALENDLY_CALLBACK_URL = env('CALENDLY_CALLBACK_URL', default='')
 # Optional: API public base URL (e.g. https://api.example.com) for OAuth callbacks
@@ -723,21 +716,7 @@ CORS_ALLOWED_ORIGINS = env.list(
     ]
 )
 
-if PUBLIC_BASE_DOMAIN:
-    import re as _re
-
-    _share_base = SHARE_DOMAIN or PUBLIC_BASE_DOMAIN
-    CORS_ALLOWED_ORIGIN_REGEXES = [
-        _re.compile(rf'^https://[\w-]+\.{_re.escape(PUBLIC_BASE_DOMAIN)}$'),
-        _re.compile(rf'^http://[\w-]+\.{_re.escape(PUBLIC_BASE_DOMAIN)}(?::\d+)?$'),
-    ]
-    if _share_base and _share_base != PUBLIC_BASE_DOMAIN:
-        CORS_ALLOWED_ORIGIN_REGEXES.extend([
-            _re.compile(rf'^https://[\w-]+\.{_re.escape(_share_base)}$'),
-            _re.compile(rf'^http://[\w-]+\.{_re.escape(_share_base)}(?::\d+)?$'),
-        ])
-else:
-    CORS_ALLOWED_ORIGIN_REGEXES = []
+CORS_ALLOWED_ORIGIN_REGEXES = []
 
 # Allow credentials (cookies, authorization headers)
 CORS_ALLOW_CREDENTIALS = True

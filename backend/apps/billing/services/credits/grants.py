@@ -18,15 +18,45 @@ PLAN_GRANT_SOURCE = 'plan_grant'
 PLAN_EXPIRE_SOURCE = 'plan_expire'
 
 
+WELCOME_GRANT_SOURCE = 'welcome_grant'
+
+
+def welcome_credits() -> int:
+    from django.conf import settings
+
+    return max(0, int(getattr(settings, 'WELCOME_CREDITS', 150) or 0))
+
+
+def grant_welcome_credits(workspace) -> CreditLedgerEntry | None:
+    """One-time starting credits for a new workspace (purchased pool, no expiry)."""
+    amount = welcome_credits()
+    if workspace is None or amount <= 0:
+        return None
+    return record_usage(
+        workspace_id=workspace.pk,
+        source=WELCOME_GRANT_SOURCE,
+        direction=CreditLedgerEntry.Direction.CREDIT,
+        raw_quantity=Decimal(amount),
+        raw_unit='credit',
+        multiplier=Decimal('1'),
+        credits=Decimal(amount),
+        feature='welcome_grant',
+        idempotency_key=f'welcome_grant:{workspace.pk}',
+        reference_type='workspace',
+        reference_id=str(workspace.pk),
+        metadata={'reason': 'welcome'},
+    )
+
+
 def grant_signup_credits(workspace) -> None:
     """
-    Grant a new workspace's plan credits for the current period at signup, so
-    every client sees them at once instead of waiting for the first
-    /credits/balance/ read or the daily sweep. Never fails the signup.
+    Give a new workspace its starting credits at signup, so every client sees
+    them at once. Idempotent; never fails the signup.
     """
     if workspace is None:
         return
     try:
+        grant_welcome_credits(workspace)
         ensure_period_credit_grant(workspace)
     except Exception:
         logger.exception('Signup credit grant failed workspace=%s', workspace.pk)

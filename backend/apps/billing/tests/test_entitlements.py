@@ -23,15 +23,17 @@ User = get_user_model()
 
 
 class CatalogNormalizeTests(TestCase):
-    def test_normalize_lookup_keys(self):
-        self.assertEqual(
-            normalize_plan_tier('team_business_usd_monthly'), 'team_business'
-        )
-        self.assertEqual(
-            normalize_plan_tier('team_professional_usd_monthly'), 'team_professional'
-        )
-        self.assertEqual(normalize_plan_tier('business'), 'team_business')
+    def test_old_tiers_normalise_to_pay_as_you_go(self):
+        self.assertEqual(normalize_plan_tier('team_business_usd_monthly'), 'free')
+        self.assertEqual(normalize_plan_tier('team_professional'), 'free')
+        self.assertEqual(normalize_plan_tier('business'), 'free')
         self.assertEqual(normalize_plan_tier(''), 'free')
+
+    def test_enterprise_is_kept(self):
+        self.assertEqual(normalize_plan_tier('enterprise'), 'team_enterprise')
+        self.assertEqual(
+            normalize_plan_tier('team_enterprise_usd_yearly'), 'team_enterprise'
+        )
 
 
 class EntitlementsResolverTests(TestCase):
@@ -47,50 +49,49 @@ class EntitlementsResolverTests(TestCase):
             plan_segment='team',
         )
 
-    def test_free_defaults(self):
+    def test_pay_as_you_go_defaults(self):
         ent = get_workspace_entitlements(self.workspace)
         self.assertEqual(ent.plan_tier, 'free')
-        self.assertEqual(ent.limits['contacts'], 10)
+        self.assertIsNone(ent.limits['contacts'])
+        self.assertIsNone(ent.limits['seats'])
         self.assertEqual(ent.limits['ai_credits_month'], 0)
         self.assertEqual(ent.segment, 'team')
+        self.assertTrue(ent.has_feature('email_campaigns'))
+        self.assertTrue(ent.has_feature('crm'))
+        self.assertFalse(ent.has_feature('sso'))
 
-    def test_team_business_features(self):
+    def test_legacy_tier_resolves_to_pay_as_you_go(self):
         self.workspace.plan_tier = 'team_business'
-        self.workspace.plan_segment = 'team'
         self.workspace.subscription_status = 'active'
         self.workspace.save()
         ent = get_workspace_entitlements(self.workspace)
-        self.assertEqual(ent.plan_tier, 'team_business')
-        self.assertTrue(ent.has_feature('email_campaigns'))
+        self.assertEqual(ent.plan_tier, 'free')
         self.assertTrue(ent.has_feature('api_access'))
-        self.assertEqual(ent.limits['seats'], 10)
-        self.assertEqual(ent.limits['ai_credits_month'], 10000)
 
     def test_override_effective_tier(self):
         WorkspacePlanOverride.objects.create(
             workspace=self.workspace,
             enabled=True,
-            effective_plan_tier='team_growth',
+            effective_plan_tier='team_enterprise',
             notes='pilot',
         )
         ent = get_workspace_entitlements(self.workspace)
-        self.assertEqual(ent.plan_tier, 'team_growth')
+        self.assertEqual(ent.plan_tier, 'team_enterprise')
         self.assertEqual(ent.source_plan_tier, 'free')
         self.assertTrue(ent.override_active)
-        self.assertEqual(ent.limits['seats'], 20)
+        self.assertTrue(ent.has_feature('sso'))
 
     def test_override_limit_and_feature_merge(self):
-        self.workspace.plan_tier = 'team_professional'
-        self.workspace.save(update_fields=['plan_tier'])
         WorkspacePlanOverride.objects.create(
             workspace=self.workspace,
             enabled=True,
-            feature_overrides={'export': True, 'crm': True},
+            feature_overrides={'sso': True, 'crm': False},
             limit_overrides={'contacts': 5000, 'ai_credits_month': 'unlimited'},
         )
         ent = get_workspace_entitlements(self.workspace)
-        self.assertEqual(ent.plan_tier, 'team_professional')
-        self.assertTrue(ent.has_feature('crm'))
+        self.assertEqual(ent.plan_tier, 'free')
+        self.assertTrue(ent.has_feature('sso'))
+        self.assertFalse(ent.has_feature('crm'))
         self.assertEqual(ent.limits['contacts'], 5000)
         self.assertIsNone(ent.limits['ai_credits_month'])
 
@@ -98,7 +99,7 @@ class EntitlementsResolverTests(TestCase):
         WorkspacePlanOverride.objects.create(
             workspace=self.workspace,
             enabled=True,
-            effective_plan_tier='team_business',
+            effective_plan_tier='team_enterprise',
             expires_at=timezone.now() - timedelta(days=1),
         )
         ent = get_workspace_entitlements(self.workspace)
@@ -107,6 +108,8 @@ class EntitlementsResolverTests(TestCase):
 
 
 class GateTests(TestCase):
+    """Gate mechanics. Pay as you go has no caps, so limits come from overrides."""
+
     def setUp(self):
         self.user = User.objects.create_user(
             email='gates@test.com',
@@ -118,26 +121,43 @@ class GateTests(TestCase):
             plan_tier='free',
         )
 
+    def _limit(self, **limits):
+        WorkspacePlanOverride.objects.update_or_create(
+            workspace=self.workspace,
+            defaults={'enabled': True, 'limit_overrides': limits},
+        )
+
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
     def test_off_allows_locked_feature(self):
-        result = check_feature(self.workspace, 'crm')
+        result = check_feature(self.workspace, 'sso')
         self.assertTrue(result.allowed)
 
     @override_settings(PLAN_ENFORCEMENT_MODE='soft')
     def test_soft_allows_but_marks(self):
-        result = check_feature(self.workspace, 'crm')
+        result = check_feature(self.workspace, 'sso')
         self.assertTrue(result.allowed)
         self.assertTrue(result.soft)
 
     @override_settings(PLAN_ENFORCEMENT_MODE='hard')
     def test_hard_blocks_feature(self):
-        result = check_feature(self.workspace, 'crm')
+        result = check_feature(self.workspace, 'sso')
         self.assertFalse(result.allowed)
         with self.assertRaises(PlanGateError):
-            assert_feature(self.workspace, 'crm')
+            assert_feature(self.workspace, 'sso')
+
+    @override_settings(PLAN_ENFORCEMENT_MODE='hard')
+    def test_hard_allows_included_feature(self):
+        self.assertTrue(check_feature(self.workspace, 'crm').allowed)
+
+    @override_settings(PLAN_ENFORCEMENT_MODE='hard')
+    def test_no_contact_cap_by_default(self):
+        self.assertTrue(
+            check_quota(self.workspace, 'contacts', used=100_000, delta=1).allowed
+        )
 
     @override_settings(PLAN_ENFORCEMENT_MODE='hard')
     def test_hard_quota(self):
+        self._limit(contacts=10)
         result = check_quota(self.workspace, 'contacts', used=10, delta=1)
         self.assertFalse(result.allowed)
         ok = check_quota(self.workspace, 'contacts', used=9, delta=1)
@@ -148,6 +168,7 @@ class GateTests(TestCase):
     def test_contacts_always_enforced(self):
         from apps.billing.entitlements import assert_contacts, check_contacts
 
+        self._limit(contacts=10)
         ok = check_contacts(self.workspace, used=9, delta=1)
         self.assertTrue(ok.allowed)
         blocked = check_contacts(self.workspace, used=10, delta=1)
@@ -156,7 +177,12 @@ class GateTests(TestCase):
             assert_contacts(self.workspace, used=10, delta=1)
 
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
-    def test_email_templates_always_enforced_on_free(self):
+    def test_always_enforce_blocks_locked_feature(self):
+        WorkspacePlanOverride.objects.create(
+            workspace=self.workspace,
+            enabled=True,
+            feature_overrides={'email_templates': False},
+        )
         result = check_feature(
             self.workspace, 'email_templates', always_enforce=True
         )
@@ -167,9 +193,7 @@ class GateTests(TestCase):
             )
 
     @override_settings(PLAN_ENFORCEMENT_MODE='off')
-    def test_email_templates_allowed_on_team_plan(self):
-        self.workspace.plan_tier = 'team_professional'
-        self.workspace.save(update_fields=['plan_tier'])
+    def test_email_templates_included(self):
         result = check_feature(
             self.workspace, 'email_templates', always_enforce=True
         )
@@ -188,7 +212,7 @@ class StripeWebhookPlanTierTests(TestCase):
             owner=self.user,
         )
 
-    def test_subscription_sets_plan_tier_from_lookup_key(self):
+    def test_legacy_subscription_lookup_key_maps_to_pay_as_you_go(self):
         handle_stripe_event(
             {
                 'id': 'evt_plan_tier_1',
@@ -220,6 +244,6 @@ class StripeWebhookPlanTierTests(TestCase):
             }
         )
         self.workspace.refresh_from_db()
-        self.assertEqual(self.workspace.plan_tier, 'team_business')
+        self.assertEqual(self.workspace.plan_tier, 'free')
         self.assertEqual(self.workspace.plan_segment, 'team')
         self.assertEqual(self.workspace.subscription_status, 'active')

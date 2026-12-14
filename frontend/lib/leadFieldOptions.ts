@@ -12,12 +12,6 @@ export const REVENUE_OPTIONS = [
   { value: "50m_plus", label: "$50M+" },
 ] as const;
 
-export const INTEREST_LEVEL_OPTIONS = [
-  { value: "hot", label: "Hot", emoji: "🔥" },
-  { value: "warm", label: "Warm", emoji: "🌤️" },
-  { value: "cold", label: "Cold", emoji: "🧊" },
-] as const;
-
 export const INTERESTED_IN_OPTIONS = [
   { value: "product_demo", label: "Product Demo" },
   { value: "pricing", label: "Pricing" },

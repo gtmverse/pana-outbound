@@ -105,7 +105,7 @@ class HubSpotSyncDedupTests(TestCase):
             display_name='Jane Doe',
             email='pat.lee@example.com',
             phone='+15550001111',
-            notes='Met at the booth',
+            notes='Met at the webinar',
             company='Form Co',
             custom_fields_data={'budget': 'Enterprise'},
             captured_by=self.user,
@@ -118,7 +118,7 @@ class HubSpotSyncDedupTests(TestCase):
         self.assertEqual(Lead.objects.filter(workspace=self.workspace_a).count(), 1)
         lead.refresh_from_db()
         self.assertEqual(lead.phone, '+15550001111')
-        self.assertEqual(lead.notes, 'Met at the booth')
+        self.assertEqual(lead.notes, 'Met at the webinar')
         self.assertEqual(lead.custom_fields_data.get('budget'), 'Enterprise')
         self.assertEqual(lead.source, 'manual')
         self.assertEqual(lead.first_name, 'Pat')

@@ -23,21 +23,27 @@ User = get_user_model()
 
 class CreditPackCatalogTests(TestCase):
     def test_ladder_keys_and_amounts(self):
-        self.assertTrue(is_credit_pack_lookup_key('addon_credits_100_usd'))
-        self.assertEqual(credits_for_pack_lookup_key('addon_credits_100_usd'), 100)
-        self.assertEqual(credits_for_pack_lookup_key('addon_credits_500_usd'), 500)
+        self.assertTrue(is_credit_pack_lookup_key('addon_credits_1000_usd'))
         self.assertEqual(credits_for_pack_lookup_key('addon_credits_1000_usd'), 1000)
         self.assertEqual(credits_for_pack_lookup_key('addon_credits_5000_usd'), 5000)
         self.assertEqual(credits_for_pack_lookup_key('addon_credits_10000_usd'), 10000)
+        self.assertEqual(credits_for_pack_lookup_key('addon_credits_25000_usd'), 25000)
 
         packs = credit_packs_for_api(currency='USD')
-        self.assertEqual(len(packs), 5)
+        self.assertEqual(
+            [p['lookup_key'] for p in packs],
+            [
+                'addon_credits_1000_usd',
+                'addon_credits_5000_usd',
+                'addon_credits_10000_usd',
+                'addon_credits_25000_usd',
+            ],
+        )
         by_key = {p['lookup_key']: p for p in packs}
-        self.assertEqual(by_key['addon_credits_100_usd']['unit_amount'], 500)
-        self.assertEqual(by_key['addon_credits_500_usd']['unit_amount'], 1900)
         self.assertEqual(by_key['addon_credits_1000_usd']['unit_amount'], 2900)
         self.assertEqual(by_key['addon_credits_5000_usd']['unit_amount'], 12900)
-        self.assertEqual(by_key['addon_credits_10000_usd']['unit_amount'], 29900)
+        self.assertEqual(by_key['addon_credits_10000_usd']['unit_amount'], 22900)
+        self.assertEqual(by_key['addon_credits_25000_usd']['unit_amount'], 49900)
 
     def test_plan_keys_are_not_packs(self):
         self.assertFalse(is_credit_pack_lookup_key('team_business_usd_monthly'))
@@ -160,8 +166,8 @@ class CreditPackCheckoutApiTests(TestCase):
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
         packs = resp.data.get('credit_packs') or []
-        self.assertEqual(len(packs), 5)
-        self.assertEqual(packs[0]['lookup_key'], 'addon_credits_100_usd')
+        self.assertEqual(len(packs), 4)
+        self.assertEqual(packs[0]['lookup_key'], 'addon_credits_1000_usd')
 
     @patch('apps.billing.services.stripe_service.create_credit_pack_checkout_session')
     @patch('apps.billing.services.stripe_service.is_stripe_configured', return_value=True)

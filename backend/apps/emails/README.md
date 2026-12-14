@@ -1,22 +1,16 @@
 # Email Templates System
 
-Automated email system for triggering emails based on events and lead actions using Resend.
+Automated email system for triggering emails based on lead actions using Resend.
 
 ## Features
 
 - **Automated Triggers**: Send emails automatically when specific actions occur
 - **Template Management**: Create and manage email templates per workspace
-- **Variable Substitution**: Dynamic content using placeholders like `{event_name}`, `{lead_email}`
+- **Variable Substitution**: Dynamic content using placeholders like `{lead_name}`, `{lead_email}`
 - **Default Content**: Pre-built professional templates for common scenarios
 - **Resend Integration**: Reliable email delivery using Resend API
 
 ## Email Triggers
-
-### Event Triggers
-- **event_registration**: Sent when someone registers for an event
-- **event_reminder_24h**: Sent 24 hours before event starts
-- **event_reminder_1h**: Sent 1 hour before event starts
-- **event_followup**: Sent after event completion
 
 ### Lead Triggers
 - **lead_created**: Sent when a new lead is created
@@ -56,15 +50,6 @@ When a lead is updated:
 
 ## Available Variables
 
-### Event Variables
-- `{event_name}` - Name of the event
-- `{event_date}` - Event date
-- `{event_time}` - Event time
-- `{event_location}` - Event location/venue
-- `{event_description}` - Event description
-- `{attendee_name}` - Attendee's name
-- `{attendee_email}` - Attendee's email
-
 ### Lead Variables
 - `{lead_name}` - Lead's name
 - `{lead_first_name}` - Lead's first name
@@ -86,21 +71,21 @@ When a lead is updated:
 ### Get Templates
 ```bash
 GET /api/v1/{workspace_id}/email-templates/
-GET /api/v1/{workspace_id}/email-templates/?category=event
+GET /api/v1/{workspace_id}/email-templates/?category=lead
 ```
 
 ### Create Template
 ```bash
 POST /api/v1/{workspace_id}/email-templates/
 {
-  "name": "Event Registration Confirmation",
-  "category": "event",
-  "subject": "You're registered for {event_name}!",
-  "body_html": "<h1>Thank you for registering!</h1>...",
+  "name": "New Lead Welcome",
+  "category": "lead",
+  "subject": "Thanks for your interest, {lead_first_name}!",
+  "body_html": "<h1>Thanks for reaching out!</h1>...",
   "is_active": true,
   "triggers": [
     {
-      "trigger_type": "event_registration",
+      "trigger_type": "lead_created",
       "delay_minutes": 0,
       "is_enabled": true
     }
@@ -148,18 +133,6 @@ python manage.py seed_email_templates
 Templates must be marked as `is_active=true` to send emails. Configure triggers per template.
 
 ## Usage in Code
-
-### Manual Trigger (Events)
-```python
-from apps.emails.services.trigger_service import on_event_registration
-
-# When someone registers for an event
-on_event_registration(
-    event=event_instance,
-    attendee={'name': 'John Doe', 'email': 'john@example.com'},
-    workspace=workspace_instance
-)
-```
 
 ### Manual Trigger (Leads)
 ```python
@@ -211,7 +184,7 @@ from apps.emails.services.template_service import EmailTemplateService
 EmailTemplateService.send_template_email(
     template=template,
     to_email='recipient@example.com',
-    context={'event_name': 'Annual Conference', ...}
+    context={'lead_name': 'Jane Doe', ...}
 )
 ```
 

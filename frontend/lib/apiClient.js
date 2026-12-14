@@ -1059,46 +1059,16 @@ class ApiClient {
     });
   }
 
-  async getWorkspacePublicHosts(workspaceId) {
-    return this.fetch(`/v1/workspaces/${workspaceId}/public-hosts/`);
-  }
-
-  async createWorkspacePublicHost(workspaceId, data) {
-    return this.fetch(`/v1/workspaces/${workspaceId}/public-hosts/`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async deleteWorkspacePublicHost(workspaceId, hostId) {
-    return this.fetch(`/v1/workspaces/${workspaceId}/public-hosts/${hostId}/`, {
-      method: "DELETE",
-    });
-  }
-
-  async verifyWorkspacePublicHost(workspaceId, hostId, data = {}) {
-    return this.fetch(
-      `/v1/workspaces/${workspaceId}/public-hosts/${hostId}/verify/`,
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      },
-    );
-  }
-
-  async setWorkspacePublicHostPrimary(workspaceId, hostId) {
-    return this.fetch(`/v1/workspaces/${workspaceId}/public-hosts/${hostId}/`, {
-      method: "PATCH",
-      body: JSON.stringify({ is_primary: true }),
-    });
-  }
-
   async getWorkspaceBilling(workspaceId) {
     return this.fetch(`/v1/workspaces/${workspaceId}/billing/`);
   }
 
   async getWorkspaceCreditBalance(workspaceId) {
     return this.fetch(`/v1/${workspaceId}/credits/balance/`);
+  }
+
+  async getWorkspaceCreditLedger(workspaceId, params = {}) {
+    return this.fetch(`/v1/${workspaceId}/credits/ledger/`, { params });
   }
 
   async createWorkspaceBillingCheckout(workspaceId, data = {}) {

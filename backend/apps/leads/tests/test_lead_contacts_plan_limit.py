@@ -1,9 +1,14 @@
-"""Free-plan contacts quota is always enforced on Add Lead (POST /leads/)."""
+"""Contacts quota on Add Lead (POST /leads/).
+
+Pay as you go has no contact cap; a contract cap set by plan override is
+always enforced.
+"""
 
 from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from apps.billing.models import WorkspacePlanOverride
 from apps.leads.models import Lead, Person
 from apps.users.models import User
 from apps.workspaces.models import Workspace, WorkspaceMembership
@@ -29,6 +34,11 @@ class LeadContactsPlanLimitTests(TestCase):
             user=self.owner,
             role="admin",
             is_active=True,
+        )
+        WorkspacePlanOverride.objects.create(
+            workspace=self.workspace,
+            enabled=True,
+            limit_overrides={"contacts": 10},
         )
         self.client.force_authenticate(user=self.owner)
         self.url = f"/api/v1/{self.workspace.id}/leads/"
@@ -59,7 +69,7 @@ class LeadContactsPlanLimitTests(TestCase):
         payload.update(extra)
         return self.client.post(self.url, payload, format="json")
 
-    def test_free_plan_allows_the_tenth_lead(self):
+    def test_capped_workspace_allows_the_tenth_lead(self):
         self._seed_leads(9)
 
         response = self._post_lead("tenth@contactlimit.com")
@@ -67,7 +77,7 @@ class LeadContactsPlanLimitTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(Lead.objects.filter(workspace=self.workspace).count(), 10)
 
-    def test_free_plan_blocks_the_eleventh_lead(self):
+    def test_capped_workspace_blocks_the_eleventh_lead(self):
         self._seed_leads(10)
 
         response = self._post_lead("eleventh@contactlimit.com")
@@ -90,10 +100,8 @@ class LeadContactsPlanLimitTests(TestCase):
         self.assertIs(response.data.get("duplicate"), True)
         self.assertEqual(Lead.objects.filter(workspace=self.workspace).count(), 10)
 
-    def test_paid_plan_is_not_blocked_at_ten(self):
-        self.workspace.plan_tier = "team_professional"
-        self.workspace.subscription_status = "active"
-        self.workspace.save(update_fields=["plan_tier", "subscription_status"])
+    def test_pay_as_you_go_has_no_contact_cap(self):
+        WorkspacePlanOverride.objects.filter(workspace=self.workspace).delete()
         self._seed_leads(10)
 
         response = self._post_lead("eleventh@contactlimit.com")

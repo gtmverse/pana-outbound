@@ -40,7 +40,6 @@ urlpatterns = [
     # Versioned API (see project/api/ and docs/API_VERSIONING.md)
     path('api/v1/', include('project.api.v1.urls')),
     # path('api/v2/', include('project.api.v2.urls')),  # enable when v2 launches
-    path('api/public/', include('project.api.public_urls')),
     # Legacy web aliases — prefer /api/v1/users/auth/... for new clients
     path('api/', include('apps.users.urls')),
     path('webhook/whatsapp/', include('apps.whatsapp.api.urls')),

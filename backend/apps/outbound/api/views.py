@@ -503,6 +503,37 @@ class CampaignLeadsView(OutboundView, generics.ListAPIView):
         return response
 
 
+
+class LockedProspectsView(OutboundView, APIView):
+    """People Scout found but could not unlock yet: GET .../prospects/locked/."""
+
+    area = "prospects"
+    LIMIT = 500
+
+    def get(self, request, workspace_id):
+        rows = (
+            CampaignLead.objects.filter(
+                campaign__workspace_id=workspace_id, stage=CampaignLead.Stage.LOCKED
+            )
+            .select_related("campaign")
+            .order_by("-created_at")
+        )
+        total = rows.count()
+        results = []
+        for cl in rows[: self.LIMIT]:
+            preview = cl.preview or {}
+            results.append({
+                "id": str(cl.id),
+                "name": preview.get("name") or preview.get("first_name") or "",
+                "title": preview.get("title") or "",
+                "company": preview.get("company") or "",
+                "segment_id": str(cl.campaign_id),
+                "segment": cl.campaign.name,
+                "reason": cl.error,
+                "found_at": cl.created_at.isoformat(),
+            })
+        return Response({"count": total, "results": results})
+
 class ProspectEmailsView(OutboundView, APIView):
     """Every email between the team and one prospect: GET .../prospects/<lead_id>/emails/."""
     area = "prospects"

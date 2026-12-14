@@ -164,11 +164,13 @@ def _activity(workspace_id, sequence_ids) -> list[dict]:
         title = (cl.lead.job_title if cl.lead else "") or preview.get("title", "")
         company = (cl.lead.company if cl.lead else "") or preview.get("company", "")
         detail = ", ".join(x for x in (title, company) if x)
-        events.append((
-            cl.created_at,
-            f"Found {who}" + (f" ({detail})" if detail else "") + f" for \"{cl.campaign.name}\"",
-            "scout",
-        ))
+        if cl.lead_id:
+            text = f"Found {who}" + (f" ({detail})" if detail else "") + f" for \"{cl.campaign.name}\""
+        elif cl.stage == Stage.LOCKED:
+            text = f"{who}" + (f" ({detail})" if detail else "") + f" is locked for \"{cl.campaign.name}\""
+        else:
+            continue
+        events.append((cl.created_at, text, "scout"))
     sends = (
         EmailSendLog.objects.filter(sequence_enrollment__sequence_id__in=sequence_ids, status=SendLogStatus.SENT)
         .select_related("lead").order_by("-sent_at")[:ACTIVITY_LIMIT]

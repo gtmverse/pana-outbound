@@ -22,8 +22,6 @@ ALL_SLUGS = list(SLUG_MAP.values())
 
 ALL_TITLES = [
     "Lead Source",
-    "Event Name",
-    "Event Lead Interest Level",
     "Event Lead Tags",
     "Event Notes",
     "Next Follow-up Date",
@@ -77,8 +75,6 @@ class AttioAttributeProvisioningTests(TestCase):
             result["slug_map"],
             {
                 "lead_source": "lead_source",
-                "event_name": "event_name",
-                "event_lead_interest_level": "event_lead_interest_level",
                 "event_lead_tags": "event_lead_tags",
                 "event_conversation_notes": "event_notes",
                 "next_follow_up_date": "next_follow_up_at",
@@ -93,8 +89,6 @@ class AttioAttributeProvisioningTests(TestCase):
         ]
         by_title = {body["title"]: body for body in created_bodies}
         self.assertEqual(by_title["Lead Source"]["type"], "text")
-        self.assertEqual(by_title["Event Name"]["type"], "text")
-        self.assertEqual(by_title["Event Lead Interest Level"]["type"], "select")
         self.assertEqual(by_title["Event Lead Tags"]["type"], "select")
         self.assertTrue(by_title["Event Lead Tags"]["is_multiselect"])
         self.assertEqual(by_title["Event Notes"]["type"], "text")
@@ -120,9 +114,6 @@ class AttioAttributeProvisioningTests(TestCase):
                 option_titles.setdefault(ref, []).append(call.kwargs["json"]["data"]["title"])
 
         self.assertEqual(
-            option_titles["attr-event_lead_interest_level"], ["Cold", "Warm", "Hot"]
-        )
-        self.assertEqual(
             option_titles["attr-event_lead_tags"],
             [
                 "Exhibitor",
@@ -137,22 +128,18 @@ class AttioAttributeProvisioningTests(TestCase):
         )
         # Text and date attributes get no options.
         self.assertNotIn("attr-lead_source", option_titles)
-        self.assertNotIn("attr-event_name", option_titles)
         self.assertNotIn("attr-next_follow_up_at", option_titles)
         self.assertNotIn("attr-pana_lead_url", option_titles)
 
     def test_reconnect_reuses_existing_attributes_and_options(self):
         existing = [
             _attribute("lead_source", "Lead Source"),
-            _attribute("event_name", "Event Name"),
-            _attribute("event_lead_interest_level", "Event Lead Interest Level", "select"),
             _attribute("event_lead_tags", "Event Lead Tags", "select"),
             _attribute("event_conversation_notes", "Event Conversation Notes"),
             _attribute("next_follow_up_at", "Next Follow-up Date", "timestamp"),
             _attribute("pana_lead_url", "Pana Lead URL"),
         ]
         options_by_ref = {
-            "attr-event_lead_interest_level": attio_attributes.INTEREST_LEVEL_OPTIONS,
             "attr-event_lead_tags": attio_attributes.LEAD_TAG_OPTIONS,
         }
 
@@ -200,11 +187,11 @@ class AttioAttributeProvisioningTests(TestCase):
         self.assertNotIn("Event Lead Tags", created_titles)
 
     def test_missing_option_is_added_to_existing_select(self):
-        existing = [_attribute("event_lead_interest_level", "Event Lead Interest Level", "select")]
+        existing = [_attribute("event_lead_tags", "Event Lead Tags", "select")]
 
         def fake_get(url, **kw):
             if url.endswith("/options"):
-                return _json_response({"data": [{"title": "Cold"}]})
+                return _json_response({"data": [{"title": "Exhibitor"}]})
             return _json_response({"data": existing})
 
         with patch.object(attio_attributes.requests, "get", side_effect=fake_get), patch.object(
@@ -218,10 +205,10 @@ class AttioAttributeProvisioningTests(TestCase):
             for c in mock_post.call_args_list
             if c.args[0] == (
                 f"{attio_attributes.ATTIO_API_BASE}"
-                "/objects/people/attributes/attr-event_lead_interest_level/options"
+                "/objects/people/attributes/attr-event_lead_tags/options"
             )
         ]
-        self.assertEqual(added, ["Warm", "Hot"])
+        self.assertEqual(added, attio_attributes.LEAD_TAG_OPTIONS[1:])
 
 
 class AttioLegacyAttributeRemovalTests(TestCase):
@@ -241,7 +228,7 @@ class AttioLegacyAttributeRemovalTests(TestCase):
             result = attio_attributes.ensure_people_attributes("token")
         return result, mock_patch
 
-    def test_archives_old_attributes_and_keeps_event_name(self):
+    def test_archives_old_attributes_and_leaves_retired_event_name(self):
         existing = [
             _attribute("lead_status", "Lead Status", "select"),
             _attribute("lead_tag", "Lead Tag", "select"),
@@ -267,8 +254,9 @@ class AttioLegacyAttributeRemovalTests(TestCase):
         for call in mock_patch.call_args_list:
             self.assertEqual(call.kwargs["json"], {"data": {"is_archived": True}})
 
-        # Event Name is one of ours, and a stock Attio attribute is untouched.
-        self.assertIn("Event Name", result["reused"])
+        # The retired Event Name attribute holds customer data, so it is left
+        # alone; a stock Attio attribute is untouched too.
+        self.assertNotIn("Event Name", result["reused"])
         self.assertNotIn("Event Name", result["archived"])
         self.assertNotIn("Job title", result["archived"])
 
@@ -365,7 +353,6 @@ class AttioAttributeValueTests(TestCase):
         defaults = dict(
             workspace=self.workspace,
             person=self.person,
-            event_name='Pana Summit 2026',
             email='sharath@mathiverse.com',
             first_name='Sharath',
             display_name='Sharath',
@@ -387,13 +374,12 @@ class AttioAttributeValueTests(TestCase):
 
     def test_push_sends_live_lead_values(self):
         lead = self._lead(
-            event_interest_level='hot',
             decision_maker=True,
             tags=['VIP', 'Sponsor', 'Not A Pana Tag'],
             next_follow_up_date=timezone.make_aware(datetime(2026, 7, 1, 9, 30)),
         )
         start = timezone.now()
-        first = LeadNote.objects.create(lead=lead, body='Met at booth 4, wants a demo.')
+        first = LeadNote.objects.create(lead=lead, body='Met at webinar 4, wants a demo.')
         LeadNote.objects.filter(pk=first.pk).update(created_at=start)
         second = LeadNote.objects.create(lead=lead, body='Sending pricing on Monday.')
         LeadNote.objects.filter(pk=second.pk).update(created_at=start + timedelta(minutes=1))
@@ -401,8 +387,6 @@ class AttioAttributeValueTests(TestCase):
         values = self._push(lead)
 
         self.assertEqual(values['lead_source'], [{'value': 'Pana Outbound'}])
-        self.assertEqual(values['event_name'], [{'value': 'Pana Summit 2026'}])
-        self.assertEqual(values['event_lead_interest_level'], [{'option': 'Hot'}])
         self.assertEqual(
             values['event_lead_tags'],
             [{'option': 'Sponsor'}, {'option': 'Decision Maker'}, {'option': 'VIP'}],
@@ -470,7 +454,7 @@ class AttioAttributeValueTests(TestCase):
         self.assertNotIn('linkedin', values)
 
     def test_push_sends_no_attributes_beyond_ours(self):
-        lead = self._lead(event_interest_level='cold')
+        lead = self._lead()
         values = self._push(lead)
 
         ours = set(ALL_SLUGS)
@@ -485,18 +469,16 @@ class AttioAttributeValueTests(TestCase):
         values = self._push(lead)
 
         self.assertEqual(values['lead_source'], [{'value': 'Pana Outbound'}])
-        self.assertNotIn('event_lead_interest_level', values)
         self.assertNotIn('event_lead_tags', values)
         self.assertNotIn('event_notes', values)
         self.assertNotIn('next_follow_up_at', values)
 
     def test_bulk_push_sends_the_same_attributes_for_every_lead(self):
-        first = self._lead(event_interest_level='warm', tags=['Investor'])
+        first = self._lead(tags=['Investor'])
         second = self._lead(
             email='asha@mathiverse.com',
             first_name='Asha',
             display_name='Asha',
-            event_interest_level='cold',
             tags=['Urgent'],
         )
 
@@ -516,13 +498,10 @@ class AttioAttributeValueTests(TestCase):
 
         self.assertEqual(result['pushed'], 2)
         pushed_values = [c.kwargs['json']['data']['values'] for c in mock_put.call_args_list]
-        self.assertEqual(pushed_values[0]['event_lead_interest_level'], [{'option': 'Warm'}])
         self.assertEqual(pushed_values[0]['event_lead_tags'], [{'option': 'Investor'}])
-        self.assertEqual(pushed_values[1]['event_lead_interest_level'], [{'option': 'Cold'}])
         self.assertEqual(pushed_values[1]['event_lead_tags'], [{'option': 'Urgent'}])
         for values in pushed_values:
             self.assertEqual(values['lead_source'], [{'value': 'Pana Outbound'}])
-            self.assertEqual(values['event_name'], [{'value': 'Pana Summit 2026'}])
 
     def test_sync_reads_custom_attributes_back_onto_the_lead(self):
         record = {
@@ -531,7 +510,6 @@ class AttioAttributeValueTests(TestCase):
                 "email_addresses": [{"email_address": "sharath@mathiverse.com"}],
                 "name": [{"first_name": "Sharath", "last_name": "", "full_name": "Sharath"}],
                 "lead_source": [{"value": "Pana Outbound"}],
-                "event_lead_interest_level": [{"option": {"title": "Warm"}}],
                 "event_lead_tags": [
                     {"option": {"title": "VIP"}},
                     {"option": {"title": "Decision Maker"}},
@@ -555,7 +533,6 @@ class AttioAttributeValueTests(TestCase):
         self.assertEqual(result['created'], 1)
         lead = Lead.objects.get(workspace=self.workspace, matched_crm_id='attio-rec-77')
         self.assertEqual(lead.linkedin_url, 'https://linkedin.com/in/sharath')
-        self.assertEqual(lead.event_interest_level, 'warm')
         self.assertEqual(lead.tags, ['Decision Maker', 'VIP'])
         self.assertTrue(lead.decision_maker)
         self.assertEqual(lead.decision_role, 'decision_maker')
@@ -741,7 +718,7 @@ class AttioAttributeValueTests(TestCase):
     def test_push_skips_an_attribute_the_workspace_does_not_have(self):
         resolved = {k: v for k, v in SLUG_MAP.items() if k != 'lead_source'}
         available = ['name', 'email_addresses'] + list(resolved.values())
-        lead = self._lead(event_interest_level='hot')
+        lead = self._lead()
 
         with patch.object(attio_attributes, 'provision_for_connection') as mock_provision, patch.object(
             attio_service, 'get_valid_access_token', return_value=('token', None)
@@ -761,8 +738,6 @@ class AttioAttributeValueTests(TestCase):
         self.assertTrue(ok, err)
         values = mock_put.call_args.kwargs['json']['data']['values']
         self.assertNotIn('lead_source', values)
-        self.assertEqual(values['event_lead_interest_level'], [{'option': 'Hot'}])
-        self.assertEqual(values['event_name'], [{'value': 'Pana Summit 2026'}])
 
     def test_push_sends_phone_in_e164(self):
         """Attio rejects the whole record for a phone with no country code."""
@@ -792,7 +767,7 @@ class AttioAttributeValueTests(TestCase):
 
     def test_push_omits_a_phone_that_cannot_be_normalized(self):
         available = ['name', 'email_addresses', 'phone_numbers'] + ALL_SLUGS
-        lead = self._lead(phone='12345', event_interest_level='hot')
+        lead = self._lead(phone='12345')
 
         with patch.object(attio_service, 'get_valid_access_token', return_value=('token', None)), patch.object(
             attio_service.requests, 'put'
@@ -806,7 +781,6 @@ class AttioAttributeValueTests(TestCase):
         values = mock_put.call_args.kwargs['json']['data']['values']
         self.assertNotIn('phone_numbers', values)
         # The rest of the lead still goes through.
-        self.assertEqual(values['event_lead_interest_level'], [{'option': 'Hot'}])
 
     def test_follow_up_is_anchored_to_the_lead_timezone(self):
         """Pana stores "9:00 AM" pinned to UTC and renders it back in UTC, but
@@ -915,7 +889,6 @@ class AttioAttributeValueTests(TestCase):
                 'lead_tag': 'lead_tag',
                 'lead_notes': 'lead_notes',
                 'event_source': 'event_source',
-                'event_name': 'event_name',
             }
         }
         self.connection.save(update_fields=['config'])
