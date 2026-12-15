@@ -7,6 +7,7 @@ import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import apiClient from "@/lib/apiClient";
+import { BRAND_NAME } from "@/lib/brand";
 import { getWorkspaceScheduledDeletionRedirect } from "@/lib/workspaceScheduledDeletion";
 import {
   APPLICATION_LOGIN_FAILURE_MESSAGE,
@@ -230,6 +231,16 @@ export default function Login() {
           )}
         </button>
       </form>
+
+      <p className="mt-6 text-center text-[14px] text-[#6b6b67]">
+        New to {BRAND_NAME}?{" "}
+        <Link
+          href="/signup"
+          className="font-medium text-[#111] underline decoration-[#bdbdb9] underline-offset-4 transition-colors hover:decoration-[#111]"
+        >
+          Sign up
+        </Link>
+      </p>
 
       <AuthFooterLinks
         links={[
