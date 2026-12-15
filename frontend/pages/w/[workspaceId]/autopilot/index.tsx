@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
 import { describeBudget } from "@/components/outbound/outbound-ui";
 import { PerformanceBadge } from "@/components/outbound/agent";
-import { AgentAvatar, AgentStack } from "@/components/outbound/agents";
+import { AgentAvatar } from "@/components/outbound/agents";
 import { useHeader } from "@/lib/HeaderContext";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { useAccess } from "@/lib/permissions";
@@ -100,7 +100,7 @@ function SegmentsPage() {
   if (!campaigns.length) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center bg-[#fbfbfc] px-6 py-24 text-center dark:bg-background">
-        <AgentStack size="sm" />
+        <Target className="h-8 w-8 text-gray-300 dark:text-gray-600" aria-hidden />
         <h2 className="mt-4 text-base font-semibold text-gray-900 dark:text-foreground">No segments yet</h2>
         <p className="mt-1 max-w-md text-sm text-gray-500">
           Give the team your website and Atlas picks who to target. Scout finds the people, Quill writes the emails and
@@ -147,9 +147,6 @@ function SegmentsPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
-                <Target className="h-4 w-4" />
-              </span>
               <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">Segments</h1>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -157,7 +154,6 @@ function SegmentsPage() {
               Atlas moves effort toward the segments that reply.
             </p>
           </div>
-          <AgentStack ids={["atlas", "scout", "quill", "relay"]} size="sm" />
         </div>
 
         {/* Summary */}

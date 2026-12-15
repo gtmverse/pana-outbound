@@ -7,7 +7,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { ArrowRight, Check, CircleAlert, Inbox, Loader2 } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, CircleAlert, Loader2 } from "lucide-react";
 import MainLayout from "@/components/main-layout";
 import { SectionLoader } from "@/components/ui/loader";
 import { AddCreditsCard, ConnectMailboxCard, IntentBadge, ReplyDecision } from "@/components/outbound/agent";
@@ -152,16 +152,12 @@ function ForYouPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
-                  <Inbox className="h-4 w-4" />
-                </span>
                 <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">For you</h1>
               </div>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Everything the team can&apos;t do without you, in one place.
+                Approvals, replies and anything else that needs a decision from you.
               </p>
             </div>
-            <AgentStack size="sm" />
           </div>
 
           {/* Summary chips */}
@@ -184,7 +180,7 @@ function ForYouPage() {
 
           {nothing ? (
             <div className={cn(card, "mt-8 flex flex-col items-center px-6 py-16 text-center")}>
-              <AgentStack size="sm" />
+              <CheckCircle2 className="h-8 w-8 text-gray-300 dark:text-gray-600" aria-hidden />
               <p className="mt-4 text-base font-semibold text-gray-950 dark:text-foreground">You&apos;re all caught up</p>
               <p className="mt-1 max-w-md text-sm text-muted-foreground">
                 The team is prospecting, writing and answering on its own. Anything that needs a decision from you will show up here.

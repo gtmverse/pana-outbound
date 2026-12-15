@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 import MainLayout from "@/components/main-layout";
 import Link from "next/link";
 import { ArrowLeft, Edit, Linkedin, Mail, MapPin } from "lucide-react";
-import { AgentAvatar, AgentStack } from "@/components/outbound/agents";
+import { AgentAvatar } from "@/components/outbound/agents";
 import { SectionLoader } from "@/components/ui/loader";
 import { Button } from "@/components/ui/button";
 import apiClient from "@/lib/apiClient";
@@ -236,12 +236,6 @@ export default function LeadDetailPage() {
                   ) : null}
                 </div>
               </div>
-              {foundByScout ? (
-                <div className="hidden shrink-0 flex-col items-end gap-1 sm:flex">
-                  <AgentStack ids={["scout", "quill", "relay", "echo"]} size="sm" />
-                  <span className="text-[11px] text-muted-foreground">Handled by your team</span>
-                </div>
-              ) : null}
             </div>
           </div>
 

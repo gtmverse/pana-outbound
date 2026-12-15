@@ -16,7 +16,6 @@ import {
   Search,
   Settings2,
   SlidersHorizontal,
-  Target,
   X,
 } from "lucide-react";
 import {
@@ -272,9 +271,6 @@ function SegmentDetailPage() {
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 max-w-3xl">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
-                <Target className="h-4 w-4" />
-              </span>
               <h1 className="min-w-0 text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">
                 {campaign.name}
               </h1>

@@ -43,7 +43,7 @@ import { formatBadgeCount } from "@/lib/useInboxUnread";
 import { listResults, outbound } from "@/lib/outbound";
 import { useForYouCount } from "@/lib/useForYou";
 import { useAccess } from "@/lib/permissions";
-import { AgentAvatar, AgentStack, agentStates } from "@/components/outbound/agents";
+import { AGENTS, AgentAvatar, AgentStack, agentStates } from "@/components/outbound/agents";
 
 /**
  * Stable key for sidebar active state: /home, /leads, /autopilot, …
@@ -88,6 +88,8 @@ const TONE = {
 
 /** One-line agent state for the sidebar card, from the overview's latest job. */
 function agentStatus(overview) {
+  // Still loading: say nothing rather than flash "Not started".
+  if (overview === undefined) return { tone: "idle", label: "", hint: "\u00a0" };
   const job = overview?.job;
   if (!job) return { tone: "idle", label: "Not started", hint: "Set up in one step" };
   if (job.status === "running") return { tone: "busy", label: "Working", hint: "Building your pipeline" };
@@ -102,7 +104,7 @@ function agentStatus(overview) {
   return {
     tone: "live",
     label: "Live",
-    hint: hot ? `${hot} hot lead${hot === 1 ? "" : "s"} so far` : "Prospecting and sending",
+    hint: hot ? `${hot} hot lead${hot === 1 ? "" : "s"} so far` : "Autopilot is on",
   };
 }
 
@@ -263,7 +265,7 @@ export default function LayoutSidebar() {
     (userData?.active_workspace?.logo_url && String(userData.active_workspace.logo_url).trim()) || null;
   const workspaceName = userData?.active_workspace?.name || "";
 
-  const status = agentStatus(overview);
+  const baseStatus = agentStatus(overview);
   // Same key as the Live page and home cards, so they share one request.
   const { data: live } = useSWR(
     workspaceId ? ["outbound-agents-live", workspaceId] : null,
@@ -273,6 +275,13 @@ export default function LayoutSidebar() {
   const workingCount = live
     ? live.summary.working
     : agentStates(overview, { drafts: approveCount }).filter((a) => a.status === "working").length;
+  // A blocked agent (e.g. Scout on an Apollo billing hold) outranks "Live".
+  const blockedAgent = live?.agents?.find((a) => a.status === "blocked");
+  const status =
+    blockedAgent && baseStatus.tone === "live"
+      ? { tone: "warn", label: "Blocked", hint: `${AGENTS[blockedAgent.id]?.name ?? "An agent"} is blocked` }
+      : baseStatus;
+  const teamLine = workingCount > 0 ? `${workingCount} of 5 working` : live ? "between runs" : "";
   const statusTone = TONE[status.tone] || TONE.idle;
   const agentPath = w("/home");
   const agentActive = isActive(agentPath);
@@ -389,7 +398,7 @@ export default function LayoutSidebar() {
                     <SidebarMenuButton
                       asChild
                       isActive={agentActive}
-                      tooltip={`Your team · ${workingCount} of 5 working`}
+                      tooltip={`Your team · ${teamLine}`}
                       className={itemClass(agentActive)}
                     >
                       <Link href={agentPath} onClick={(e) => handleNavClick(e, agentPath)}>
@@ -421,7 +430,7 @@ export default function LayoutSidebar() {
                         </span>
                         <span className="mt-1.5 block text-[13px] font-semibold text-gray-950 dark:text-foreground">
                           Your team
-                          <span className="font-normal text-muted-foreground"> · {workingCount} of 5 working</span>
+                          {teamLine ? <span className="font-normal text-muted-foreground"> · {teamLine}</span> : null}
                         </span>
                         <span className="block truncate text-[11px] text-muted-foreground">{status.hint}</span>
                       </span>

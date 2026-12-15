@@ -1,5 +1,5 @@
-import { UserStar } from "lucide-react";
-import { AgentAvatar, AgentStack } from "@/components/outbound/agents";
+
+
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/router";
 import { Download, Upload } from "lucide-react";
@@ -2610,9 +2610,6 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
-                <UserStar className="h-4 w-4" />
-              </span>
               <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">
                 Prospects
               </h1>
@@ -2622,12 +2619,10 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
                 </span>
               ) : null}
             </div>
-            <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <AgentAvatar id="scout" size="xs" />
+            <p className="mt-2 text-sm text-muted-foreground">
               Everyone Scout found for your segments, plus anyone you add. Click a person to see their emails and replies.
             </p>
           </div>
-          <AgentStack ids={["scout", "quill", "relay", "echo"]} size="sm" />
         </div>
         {workspaceId ? <LockedProspects workspaceId={workspaceId} className="mb-4" /> : null}
         {contactsLimitReached && workspaceId ? (

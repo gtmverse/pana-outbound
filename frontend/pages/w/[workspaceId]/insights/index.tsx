@@ -7,7 +7,7 @@ import { useState, type ReactElement } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import useSWR from "swr";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Minus } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus } from "lucide-react";
 import {
   Bar,
   CartesianGrid,
@@ -426,9 +426,6 @@ function InsightsPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
-                  <BarChart3 className="h-4 w-4" />
-                </span>
                 <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">Insights</h1>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">How the team&apos;s outreach is performing.</p>

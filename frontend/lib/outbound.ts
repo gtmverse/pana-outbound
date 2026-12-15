@@ -376,7 +376,7 @@ export type AgentsLive = {
   now: string;
   paused: boolean;
   scheduler: { interval_seconds: number; last_tick_at: string | null; next_tick_at: string | null };
-  summary: { working: number; waiting_on_you: number };
+  summary: { working: number; waiting_on_you: number; blocked?: number };
   agents: LiveAgent[];
   handoffs: LiveHandoff[];
   /** Only on pause/resume: segments that couldn't be resumed, and why. */

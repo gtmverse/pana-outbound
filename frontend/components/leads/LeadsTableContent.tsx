@@ -365,11 +365,6 @@ export function LeadsTableContent({
                           nameStickyLeftClass,
                           LEAD_TABLE_NAME_STICKY_DIVIDER,
                         ),
-                      col.id === "status" &&
-                        cn(
-                          "sticky z-20 bg-white dark:bg-card",
-                          showRowActions ? statusStickyRightClass : "right-0",
-                        ),
                     )}
                   >
                     {col.originalLabel ? (
