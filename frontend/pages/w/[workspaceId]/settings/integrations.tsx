@@ -42,6 +42,7 @@ import { ConnectLinkedInModal } from "@/components/linkedin-campaigns/ConnectLin
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useWorkspaceAdminSettingsAccess } from "@/lib/permissions";
 import McpIntegrationTab from "@/components/integrations/McpIntegrationTab";
+import { SALES_EMAIL } from "@/lib/pricingPlans";
 import {
   backendApiRoot,
   calendlyBackendCallbackUri,
@@ -49,6 +50,8 @@ import {
   getIntegrationInfoContent,
   integrationsClient,
   INTEGRATION_LOGOS,
+  COMING_SOON_INTEGRATIONS,
+  SETTINGS_HIDDEN_INTEGRATIONS,
   isFrontendOAuthProvider,
   scopedWebhookUrl,
   storeOAuthSession,
@@ -99,14 +102,14 @@ function CalendarConnectedAccount({ connection }) {
   );
 }
 
+// "mcp" still opens via ?tab=mcp, but isn't listed while MCP is hidden.
 const integrationCategories = [
   { id: "all", label: "All" },
-  { id: "email", label: "Email" },
+  { id: "email", label: "Mailboxes" },
   { id: "calendar", label: "Calendar" },
   { id: "crm", label: "CRM" },
-  { id: "campaign", label: "Campaign" },
-  { id: "communication", label: "Alerts and notifications" },
-  { id: "mcp", label: "MCP" },
+  { id: "communication", label: "Notifications" },
+  { id: "coming_soon", label: "Coming soon" },
 ];
 
 export default function IntegrationsPage() {
@@ -1427,7 +1430,9 @@ export default function IntegrationsPage() {
     return list;
   }, [displayProviders]);
 
-  const visibleProviders = allDisplayProviders;
+  const visibleProviders = allDisplayProviders.filter(
+    (integration) => !SETTINGS_HIDDEN_INTEGRATIONS.has(integration.id),
+  );
 
   const activeIntegrations =
     activeCategory === "all"
@@ -1435,6 +1440,14 @@ export default function IntegrationsPage() {
       : visibleProviders.filter(
         (integration) => integration.category === activeCategory,
       );
+
+  const comingSoon = COMING_SOON_INTEGRATIONS.filter(
+    (item) =>
+      (activeCategory === "all" ||
+        activeCategory === "coming_soon" ||
+        item.category === activeCategory) &&
+      item.name.toLowerCase().includes(searchQuery.toLowerCase()),
+  );
 
   const filteredIntegrations = activeIntegrations.filter((integration) =>
     integration.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -2143,7 +2156,7 @@ export default function IntegrationsPage() {
         <div className="shrink-0">
           <SettingsEntityPageHeader
             title="Integrations"
-            subtitle="See and manage all integrations."
+            subtitle="Mailboxes the team sends from, and the tools Pana Outbound connects to."
           />
         </div>
 
@@ -2205,7 +2218,7 @@ export default function IntegrationsPage() {
                   </div>
                 ) : null}
 
-                {filteredIntegrations.length > 0 ? (
+                {activeCategory === "coming_soon" ? null : filteredIntegrations.length > 0 ? (
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {filteredIntegrations.map((integration) => {
                       const connected = isIntegrationConnected(integration.id);
@@ -2297,7 +2310,7 @@ export default function IntegrationsPage() {
                       );
                     })}
                   </div>
-                ) : (
+                ) : !comingSoon.length && !(activeCategory === "email" && !searchQuery.trim()) ? (
                   <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/50 px-6 py-12 text-center">
                     <p className="text-sm text-gray-500">
                       {searchQuery.trim()
@@ -2305,7 +2318,49 @@ export default function IntegrationsPage() {
                         : "No integrations in this category"}
                     </p>
                   </div>
-                )}
+                ) : null}
+
+                {comingSoon.length > 0 ? (
+                  <section className={cn(activeCategory !== "coming_soon" && "mt-10")}>
+                    <div className="mb-4">
+                      <h3 className="text-base font-semibold text-gray-900 dark:text-foreground">Coming soon</h3>
+                      <p className="mt-0.5 text-sm text-gray-500">
+                        On the roadmap. Want one sooner?{" "}
+                        <a href={`mailto:${SALES_EMAIL}`} className="font-medium text-primary hover:underline">
+                          Tell us
+                        </a>
+                        .
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                      {comingSoon.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex flex-col rounded-xl border border-dashed border-gray-200 bg-gray-50/40 p-5 dark:border-border dark:bg-muted/20"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gray-100 bg-white text-sm font-semibold text-gray-500 dark:border-border dark:bg-card">
+                                {item.logoUrl ? (
+                                  <img src={item.logoUrl} alt="" className="h-6 w-6 object-contain opacity-80" />
+                                ) : (
+                                  item.name.charAt(0)
+                                )}
+                              </div>
+                              <h4 className="truncate text-sm font-semibold leading-none text-gray-900 dark:text-foreground">
+                                {item.name}
+                              </h4>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-muted dark:text-muted-foreground">
+                              Coming soon
+                            </span>
+                          </div>
+                          <p className="mt-3 text-sm leading-relaxed text-gray-500">{item.description}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
               </>
             )}
           </div>

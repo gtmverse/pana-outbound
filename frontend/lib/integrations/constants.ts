@@ -7,6 +7,91 @@ export const HIDDEN_INTEGRATION_KEYS = [
   "outlook-mailbox",
 ] as const;
 
+/**
+ * Integrations the outbound product doesn't use yet. Their code (connect flows,
+ * sync, webhooks) stays in place; they're only left off Settings → Integrations.
+ * Remove a key here to show it again.
+ */
+export const SETTINGS_HIDDEN_INTEGRATIONS = new Set<string>([
+  "whatsapp", // events-era messaging
+  "linkedin", // needs Unipile; listed under "Coming soon" instead
+  "mcp",
+  "chili-piper",
+  "knowlarity",
+  "teams",
+  "zoho-crm",
+  "microsoft-dynamics-365",
+]);
+
+export type ComingSoonIntegration = {
+  id: string;
+  name: string;
+  /** Settings filter id: email, calendar, crm, communication, data. */
+  category: string;
+  description: string;
+  logoUrl: string;
+};
+
+/** Planned integrations, shown as "Coming soon" cards. */
+export const COMING_SOON_INTEGRATIONS: ComingSoonIntegration[] = [
+  {
+    id: "linkedin-outreach",
+    name: "LinkedIn",
+    category: "outreach",
+    description: "Let Relay send connection requests and LinkedIn messages alongside your email sequences.",
+    logoUrl: "/images/linkedin.svg",
+  },
+  {
+    id: "mailbox-warmup",
+    name: "Mailbox warm-up",
+    category: "email",
+    description: "Warm up new mailboxes automatically so first sends land in the inbox, not spam.",
+    logoUrl: "",
+  },
+  {
+    id: "clay",
+    name: "Clay",
+    category: "data",
+    description: "Pull enriched prospect lists from Clay tables straight into a segment.",
+    logoUrl: "",
+  },
+  {
+    id: "apollo-own-key",
+    name: "Apollo (your own account)",
+    category: "data",
+    description: "Use your own Apollo plan for prospect search and contact unlocks.",
+    logoUrl: "",
+  },
+  {
+    id: "close",
+    name: "Close",
+    category: "crm",
+    description: "Push interested prospects and replies into Close as leads and activities.",
+    logoUrl: "",
+  },
+  {
+    id: "cal-com",
+    name: "Cal.com",
+    category: "calendar",
+    description: "Let prospects book meetings through your Cal.com links.",
+    logoUrl: "",
+  },
+  {
+    id: "zapier",
+    name: "Zapier",
+    category: "automation",
+    description: "Trigger your own workflows when a prospect replies, books or is marked interested.",
+    logoUrl: "https://cdn.simpleicons.org/zapier/FF4F00",
+  },
+  {
+    id: "webhooks",
+    name: "Webhooks",
+    category: "automation",
+    description: "Send reply, meeting and status events to your own endpoint in real time.",
+    logoUrl: "",
+  },
+];
+
 export const INTEGRATION_LOGOS: Record<string, string> = {
   calendly: "https://cdn.simpleicons.org/calendly/006BFF",
   "google-calendar": "https://cdn.simpleicons.org/googlecalendar/4285F4",
@@ -28,22 +113,22 @@ export const INTEGRATION_DESCRIPTIONS: Record<string, string> = {
   linkedin:
     "Connect your LinkedIn profile to automate connection requests and send drip campaigns.",
   calendly:
-    "Automatically sync demo bookings from Calendly to your dashboard.",
-  "google-calendar": "Sync events to Google Calendar and auto-create Google Meet links for demos.",
+    "Track meetings prospects book through your Calendly links.",
+  "google-calendar": "Put booked meetings on your Google Calendar with Google Meet links.",
   "microsoft-calendar":
-    "Connect your Microsoft Calendar to sync events and create Teams links for demos.",
-  hubspot: "Sync HubSpot contacts as leads and CRM meetings into Demo Bookings.",
-  attio: "Sync contacts from Attio into your event pipeline with two-way sync and webhooks.",
+    "Put booked meetings on your Microsoft calendar with Teams links.",
+  hubspot: "Push interested prospects, replies and meetings into HubSpot.",
+  attio: "Push interested prospects and replies into Attio, with two-way sync.",
   pipedrive:
-    "Sync Pipedrive contacts as leads with two-way sync and optional webhooks.",
+    "Push interested prospects and replies into Pipedrive, with two-way sync.",
   salesforce:
-    "Sync contacts from Salesforce into your event pipeline with two-way sync.",
+    "Push interested prospects and replies into Salesforce, with two-way sync.",
   knowlarity:
     "Create leads when calls end — phone from caller ID, call status stored in a custom field.",
   "chili-piper":
     "Route leads through Chili Piper Concierge and book meetings from a lead's Demos tab.",
   slack:
-    "Send workspace notifications automatically to a Slack channel.",
+    "Get replies, meetings and agent alerts in a Slack channel.",
   "zoho-crm": "Sync contacts from Zoho CRM into your event pipeline with two-way sync and webhooks.",
   "microsoft-dynamics-365": "Sync contacts from Microsoft Dynamics 365 into your event pipeline.",
   teams:
