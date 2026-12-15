@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 import logging
 from decimal import Decimal
 
@@ -72,9 +73,9 @@ def period_key_for_workspace(workspace, ent=None) -> str:
     end = getattr(workspace, 'subscription_current_period_end', None)
     if end is not None:
         if timezone.is_naive(end):
-            end = timezone.make_aware(end, timezone.utc)
-        return end.astimezone(timezone.utc).date().isoformat()
-    return timezone.now().astimezone(timezone.utc).strftime('%Y-%m')
+            end = timezone.make_aware(end, dt_timezone.utc)
+        return end.astimezone(dt_timezone.utc).date().isoformat()
+    return timezone.now().astimezone(dt_timezone.utc).strftime('%Y-%m')
 
 
 def plan_spent_for_period(workspace_id, period_key: str, plan_balance) -> Decimal:

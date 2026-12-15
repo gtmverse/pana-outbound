@@ -1,3 +1,4 @@
+from datetime import timezone as dt_timezone
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -60,13 +61,13 @@ def _parse_when(value):
         else:
             return None
     if timezone.is_naive(parsed):
-        parsed = timezone.make_aware(parsed, timezone.utc)
+        parsed = timezone.make_aware(parsed, dt_timezone.utc)
     return parsed
 
 
 def _local_date(moment, zone):
     if timezone.is_naive(moment):
-        moment = timezone.make_aware(moment, timezone.utc)
+        moment = timezone.make_aware(moment, dt_timezone.utc)
     return moment.astimezone(zone).date()
 
 

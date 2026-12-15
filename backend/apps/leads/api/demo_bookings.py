@@ -1,3 +1,4 @@
+from datetime import timezone as dt_timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -124,7 +125,7 @@ def _parse_iso_datetime(value):
     if dt is None:
         return None
     if django_timezone.is_naive(dt):
-        dt = django_timezone.make_aware(dt, django_timezone.utc)
+        dt = django_timezone.make_aware(dt, dt_timezone.utc)
     return dt
 
 

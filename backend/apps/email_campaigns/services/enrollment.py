@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 from datetime import date, datetime, time, timedelta
 import math
 
@@ -196,7 +197,7 @@ def _local_day_bounds_utc(sequence: EmailSequence, day: date) -> tuple[datetime,
     tz = _sequence_tz(sequence)
     start_local = datetime.combine(day, time.min, tzinfo=tz)
     end_local = start_local + timedelta(days=1)
-    return start_local.astimezone(timezone.utc), end_local.astimezone(timezone.utc)
+    return start_local.astimezone(dt_timezone.utc), end_local.astimezone(dt_timezone.utc)
 
 
 def _scheduled_count_on_day(sequence: EmailSequence, day: date) -> int:

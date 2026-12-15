@@ -1,3 +1,4 @@
+from datetime import timezone as dt_timezone
 import logging
 import re
 import zoneinfo
@@ -607,7 +608,7 @@ def send_linkedin_sequence_step(enrollment: LinkedInSequenceEnrollment) -> dict:
                     if next_window_dt.weekday() in allowed_weekdays:
                         break
                     next_window_dt = next_window_dt + _dt.timedelta(days=1)
-            enrollment.next_send_at = next_window_dt.astimezone(timezone.utc)
+            enrollment.next_send_at = next_window_dt.astimezone(dt_timezone.utc)
             enrollment.save(update_fields=['next_send_at'])
             logger.info(
                 "Enrollment %s deferred: outside sending window %s-%s or weekday constraint (%s)",

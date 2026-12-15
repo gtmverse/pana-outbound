@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 import logging
 from datetime import datetime, timedelta
 
@@ -51,12 +52,12 @@ def _parse_received_at(value) -> datetime | None:
         return None
     if isinstance(value, datetime):
         if timezone.is_naive(value):
-            return timezone.make_aware(value, timezone.utc)
+            return timezone.make_aware(value, dt_timezone.utc)
         return value
     if isinstance(value, str) and value.strip():
         parsed = parse_datetime(value.replace('Z', '+00:00'))
         if parsed and timezone.is_naive(parsed):
-            return timezone.make_aware(parsed, timezone.utc)
+            return timezone.make_aware(parsed, dt_timezone.utc)
         return parsed
     return None
 

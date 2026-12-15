@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 import logging
 import zoneinfo
 from datetime import date, datetime, time, timedelta
@@ -155,7 +156,7 @@ def _fit_slot_to_window(
             local = start_aware.astimezone(tz)
 
     if local.weekday() in allowed_weekdays and win_start <= local.time() < win_end:
-        return local.astimezone(timezone.utc)
+        return local.astimezone(dt_timezone.utc)
 
     if local.weekday() in allowed_weekdays and local.time() < win_start:
         local = local.replace(
@@ -170,7 +171,7 @@ def _fit_slot_to_window(
                 break
             local = local + timedelta(days=1)
 
-    return local.astimezone(timezone.utc)
+    return local.astimezone(dt_timezone.utc)
 
 
 def get_next_slot_for_account(
@@ -343,7 +344,7 @@ def calculate_progressive_timestamps(
             if scheduled_local >= day_win_end:
                 scheduled_local = day_win_end - timedelta(seconds=max(1, slot_duration * 0.1))
 
-            timestamps.append(scheduled_local.astimezone(timezone.utc))
+            timestamps.append(scheduled_local.astimezone(dt_timezone.utc))
 
         actions_remaining -= day_actions
         day_cursor = get_next_valid_send_day(
