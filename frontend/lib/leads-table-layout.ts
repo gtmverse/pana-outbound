@@ -55,15 +55,13 @@ export function leadTableStickyCellClass(
   nameLeftClass = "left-0",
 ) {
   return cn(
-    "sticky",
+    // Status scrolls with the row: pinning it on the right made it slide over
+    // the neighbouring columns (and over the pinned name) when scrolling sideways.
+    edge !== "status" && "sticky",
     edge === "left" && "left-0 z-10",
     edge === "name" && cn(nameLeftClass, "z-10", LEAD_TABLE_NAME_STICKY_DIVIDER),
     edge === "right" && "right-0 z-30",
-    edge === "status" &&
-      cn(
-        "z-20 overflow-hidden",
-        showRowActions ? statusRightClass : "right-0",
-      ),
+    edge === "status" && "overflow-hidden",
     isSelected
       ? cn(
           LEAD_TABLE_SELECTED_ROW_BG,

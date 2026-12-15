@@ -233,7 +233,10 @@ def build(workspace_id) -> dict:
         },
         "summary": {
             "working": sum(1 for a in out if a["status"] == "running"),
-            "waiting_on_you": sum(1 for a in out if a["status"] in ("waiting", "blocked")),
+            # Only things the user can act on in For you. A blocked agent (e.g.
+            # Apollo billing hold) is reported separately, not as "on you".
+            "waiting_on_you": sum(1 for a in out if a["status"] == "waiting"),
+            "blocked": sum(1 for a in out if a["status"] == "blocked"),
         },
         "agents": out,
         "handoffs": handoffs,

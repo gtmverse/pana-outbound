@@ -1,5 +1,6 @@
 /**
- * The agents' activity as a timeline: grouped by day, one avatar per entry,
+ * The agents' activity as a timeline: grouped by day, one avatar per entry
+ * (bursts of the same event collapse into one expandable row),
  * keyset-paginated from /outbound/activity/ and loaded as you scroll.
  * Used for the whole team (home), one prospect, or one segment.
  */
@@ -8,6 +9,7 @@ import useSWRInfinite from "swr/infinite";
 import {
   Bot,
   CheckCheck,
+  ChevronDown,
   Gauge,
   Loader2,
   Mail,
@@ -45,6 +47,36 @@ const KIND: Record<string, { label: string; icon: LucideIcon }> = {
   capacity_shifted: { label: "Budget", icon: Gauge },
   command: { label: "Your request", icon: Bot },
 };
+
+/** Kinds that arrive in bursts; three or more in a row collapse into one row. */
+const BURST: Record<string, (n: number) => string> = {
+  found_prospect: (n) => `Found ${n} prospects`,
+  locked_prospect: (n) => `${n} prospects locked: waiting for Apollo to unlock`,
+  wrote_email: (n) => `Wrote ${n} personalised emails`,
+  queued_email: (n) => `Queued ${n} emails`,
+  emailed: (n) => `Sent ${n} emails`,
+};
+const MIN_BURST = 3;
+
+type Row = { kind: "one"; item: ActivityItem } | { kind: "burst"; items: ActivityItem[] };
+
+/** Collapse consecutive same-agent, same-kind bursts so a run doesn't flood the feed. */
+function toRows(items: ActivityItem[]): Row[] {
+  const rows: Row[] = [];
+  let i = 0;
+  while (i < items.length) {
+    const it = items[i];
+    let j = i + 1;
+    if (it.kind && BURST[it.kind]) {
+      const agent = activityAgent(it);
+      while (j < items.length && items[j].kind === it.kind && activityAgent(items[j]) === agent) j++;
+    }
+    if (j - i >= MIN_BURST) rows.push({ kind: "burst", items: items.slice(i, j) });
+    else for (let k = i; k < j; k++) rows.push({ kind: "one", item: items[k] });
+    i = j;
+  }
+  return rows;
+}
 
 function dayLabel(iso: string): string {
   const d = new Date(iso);
@@ -105,6 +137,7 @@ export function AgentTimeline({
     { refreshInterval: refreshMs, shouldRetryOnError: false, revalidateFirstPage: true },
   );
 
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [, tick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 60000);
@@ -192,13 +225,16 @@ export function AgentTimeline({
               <span className="h-px flex-1 bg-gray-100 dark:bg-border" />
             </div>
             <ol className="relative">
-              {g.items.map((a, i) => {
+              {toRows(g.items).map((row, i, rows) => {
+                const a = row.kind === "one" ? row.item : row.items[0];
                 const id = activityAgent(a);
                 const agent = AGENTS[id];
                 const kind = a.kind ? KIND[a.kind] : undefined;
-                const last = i === g.items.length - 1;
+                const last = i === rows.length - 1;
+                const rowKey = a.id ?? `${a.at}-${i}`;
+                const expanded = Boolean(open[rowKey]);
                 return (
-                  <li key={a.id ?? `${a.at}-${i}`} className="relative flex gap-3 pb-4 last:pb-0">
+                  <li key={rowKey} className="relative flex gap-3 pb-4 last:pb-0">
                     {!last ? (
                       <span className="absolute left-[15px] top-9 bottom-1 w-px bg-gray-200 dark:bg-border" />
                     ) : null}
@@ -210,10 +246,10 @@ export function AgentTimeline({
                       )}
                     >
                       <div className="flex items-center gap-1.5 text-[11px]">
-                        <span className={cn("font-semibold", agent.text)}>{agent.name}</span>
+                        <span className="font-semibold text-gray-900 dark:text-foreground">{agent.name}</span>
                         {!compact ? <span className="text-gray-400">· {agent.role}</span> : null}
                         {kind && !compact ? (
-                          <span className={cn("ml-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium", agent.tint, agent.text)}>
+                          <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-muted dark:text-muted-foreground">
                             <kind.icon className="h-2.5 w-2.5" />
                             {kind.label}
                           </span>
@@ -222,7 +258,35 @@ export function AgentTimeline({
                           {compact ? ago(a.at) : clock(a.at)}
                         </span>
                       </div>
-                      <p className={cn("mt-0.5 leading-snug text-gray-800 dark:text-foreground", compact ? "text-[13px]" : "text-sm")}>{a.text}</p>
+                      {row.kind === "one" ? (
+                        <p className={cn("mt-0.5 leading-snug text-gray-800 dark:text-foreground", compact ? "text-[13px]" : "text-sm")}>{a.text}</p>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setOpen((o) => ({ ...o, [rowKey]: !o[rowKey] }))}
+                            className={cn(
+                              "mt-0.5 flex w-full items-center gap-1.5 text-left leading-snug text-gray-800 hover:text-gray-950 dark:text-foreground",
+                              compact ? "text-[13px]" : "text-sm",
+                            )}
+                            aria-expanded={expanded}
+                          >
+                            <span className="min-w-0 flex-1">{BURST[a.kind as string](row.items.length)}</span>
+                            <span className="shrink-0 text-xs text-gray-400">{expanded ? "Hide" : "Show all"}</span>
+                            <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform", expanded && "rotate-180")} />
+                          </button>
+                          {expanded ? (
+                            <ul className="mt-2 space-y-1 border-t border-gray-100 pt-2 dark:border-border">
+                              {row.items.map((it, k) => (
+                                <li key={it.id ?? `${it.at}-${k}`} className="flex gap-2 text-xs text-gray-600 dark:text-muted-foreground">
+                                  <span className="min-w-0 flex-1">{it.text}</span>
+                                  <span className="shrink-0 text-gray-400">{clock(it.at)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   </li>
                 );

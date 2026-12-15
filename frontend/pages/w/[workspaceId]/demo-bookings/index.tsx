@@ -1641,9 +1641,6 @@ export default function DemoBookingsPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white shadow-sm">
-                  <Calendar className="h-4 w-4" />
-                </span>
                 <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">
                   Meetings
                 </h1>

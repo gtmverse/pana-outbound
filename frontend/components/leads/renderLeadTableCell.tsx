@@ -228,7 +228,7 @@ function LeadStatusTableCell({
               <Loader2 className="h-3 w-3 animate-spin shrink-0" />
             ) : null}
             {statusLabel(lead.status, statusMap)}
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-70 group-focus-within:opacity-70" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-52 max-h-64 overflow-y-auto">
@@ -313,7 +313,7 @@ function LeadLifecycleTableCell({
               <Loader2 className="h-3 w-3 animate-spin shrink-0" />
             ) : null}
             {panaLifecycleLabel(current)}
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-70 group-focus-within:opacity-70" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -516,7 +516,7 @@ function LeadSourceTableCell({
               <Loader2 className="h-3 w-3 animate-spin shrink-0" />
             ) : null}
             <span>{currentLabel}</span>
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-70 group-focus-within:opacity-70" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

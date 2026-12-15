@@ -175,11 +175,11 @@ export default function PlansPage() {
   const { data: userData } = useSWR("user-profile", () => apiClient.getMe());
   const workspaceId: string | undefined = pathWorkspaceId || userData?.active_workspace?.id;
 
-  const { data: billing, isLoading, mutate: mutateBilling } = useSWR(
+  const { data: billing, error: billingError, mutate: mutateBilling } = useSWR(
     workspaceId ? ["workspace-billing", workspaceId] : null,
     () => apiClient.getWorkspaceBilling(workspaceId),
   );
-  const { data: balanceData, mutate: mutateBalance } = useSWR(
+  const { data: balanceData, error: balanceError, mutate: mutateBalance } = useSWR(
     workspaceId ? ["credit-balance", workspaceId] : null,
     () => apiClient.getWorkspaceCreditBalance(workspaceId),
   );
@@ -188,6 +188,9 @@ export default function PlansPage() {
     () => apiClient.getWorkspaceCreditLedger(workspaceId, { limit: 8 }),
   );
 
+  // Wait for both billing and the balance (and the workspace id itself) so the
+  // page never flashes "0 credits · running low · view only" while loading.
+  const isLoading = (!billing && !billingError) || (balanceData === undefined && !balanceError);
   const canManageBilling = Boolean(billing?.can_manage_billing);
   const enterprise = isEnterprise(billing);
   const balance = num(balanceData?.balance ?? billing?.credits?.balance);
@@ -280,7 +283,7 @@ export default function PlansPage() {
               </Button>
             ) : null
           }
-          canManage={canManageBilling}
+          canManage={isLoading || canManageBilling}
         />
 
         {isLoading ? (

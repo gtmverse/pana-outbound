@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import useSWR, { useSWRConfig } from "swr";
-import { CalendarClock, MessageSquareReply, Settings, Target, UserStar } from "lucide-react";
+import { CalendarClock, MessageSquareReply, Search, Settings, Target, UserStar } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import apiClient from "@/lib/apiClient";
 import { workspacePath } from "@/lib/workspacePath";
@@ -50,8 +50,8 @@ export function AskAgentBar() {
         onClick={() => setOpen(true)}
         className="group flex h-9 w-full items-center gap-2.5 rounded-xl border border-gray-200 bg-gray-50/80 pl-2 pr-2 text-left text-sm text-gray-500 transition-all hover:border-primary/30 hover:bg-white hover:shadow-sm dark:border-border dark:bg-muted/40 dark:hover:bg-card"
       >
-        <AgentStack ids={["atlas", "scout", "echo"]} />
-        <span className="min-w-0 flex-1 truncate">Ask your team anything, or tell them what to change…</span>
+        <Search className="ml-1 h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">Ask a question or give the team an instruction…</span>
         <kbd className="hidden shrink-0 rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-gray-400 sm:inline dark:border-border dark:bg-card">
           {isMac ? "⌘K" : "Ctrl K"}
         </kbd>

@@ -368,11 +368,14 @@ function LivePage() {
     Boolean(byId[from].current) || data.handoffs.some((h) => h.from === from && h.to === to && fresh.has(h.id));
 
   const working = data.summary.working;
+  const blockedAgents = data.agents.filter((a) => a.status === "blocked");
   const headline = data.paused
     ? "The team is paused"
     : working
       ? `${working} agent${working === 1 ? " is" : "s are"} working`
-      : "Everyone is between runs";
+      : blockedAgents.length
+        ? `${blockedAgents.map((a) => AGENTS[a.id].name).join(" and ")} ${blockedAgents.length === 1 ? "is" : "are"} blocked`
+        : "Everyone is between runs";
 
   const togglePause = async () => {
     const pausing = !data.paused;
@@ -405,17 +408,20 @@ function LivePage() {
               <div>
                 <p className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">
                   <span className="relative flex h-2 w-2">
-                    {!data.paused ? <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /> : null}
-                    <span className={cn("relative inline-flex h-2 w-2 rounded-full", data.paused ? "bg-amber-500" : "bg-emerald-500")} />
+                    {!data.paused && !blockedAgents.length ? <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /> : null}
+                    <span className={cn("relative inline-flex h-2 w-2 rounded-full", data.paused || blockedAgents.length ? "bg-amber-500" : "bg-emerald-500")} />
                   </span>
                   Live
                 </p>
                 <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground">{headline}</h1>
+                {blockedAgents.length && !data.paused ? (
+                  <p className="max-w-xl text-xs text-red-700 dark:text-red-400">{blockedAgents[0].note}</p>
+                ) : null}
                 {data.summary.waiting_on_you ? (
                   <Link href={workspacePath(workspaceId, "/for-you")} className="text-xs font-medium text-amber-700 hover:underline dark:text-amber-400">
                     {data.summary.waiting_on_you} thing{data.summary.waiting_on_you === 1 ? "" : "s"} waiting on you →
                   </Link>
-                ) : (
+                ) : blockedAgents.length && !data.paused ? null : (
                   <p className="text-xs text-muted-foreground">Nothing waiting on you.</p>
                 )}
               </div>
