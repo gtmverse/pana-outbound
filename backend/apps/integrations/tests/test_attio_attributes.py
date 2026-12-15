@@ -152,13 +152,33 @@ class AttioAttributeProvisioningTests(TestCase):
 
         with patch.object(attio_attributes.requests, "get", side_effect=fake_get), patch.object(
             attio_attributes.requests, "post"
-        ) as mock_post, patch.object(attio_attributes.requests, "patch") as mock_patch:
+        ) as mock_post, patch.object(
+            attio_attributes.requests, "patch", return_value=_json_response({"data": {}})
+        ) as mock_patch:
             result = attio_attributes.ensure_people_attributes("token")
 
         self.assertEqual(result["reused"], ALL_TITLES)
         self.assertEqual(result["created"], [])
         self.assertEqual(result["errors"], [])
         mock_post.assert_not_called()
+        # Only the attribute still under our old title is renamed.
+        mock_patch.assert_called_once()
+        self.assertTrue(mock_patch.call_args.args[0].endswith("/attributes/attr-event_conversation_notes"))
+        self.assertEqual(mock_patch.call_args.kwargs["json"], {"data": {"title": "Event Notes"}})
+
+    def test_reconnect_keeps_a_title_the_customer_chose(self):
+        existing = [_attribute("lead_source", "Where they came from")]
+
+        def fake_get(url, **kw):
+            return _json_response({"data": [] if url.endswith("/options") else existing})
+
+        with patch.object(attio_attributes.requests, "get", side_effect=fake_get), patch.object(
+            attio_attributes.requests, "post", side_effect=_echo_created_attribute
+        ), patch.object(attio_attributes.requests, "patch") as mock_patch:
+            result = attio_attributes.ensure_people_attributes("token")
+
+        self.assertIn("Lead Source", result["reused"])
+        self.assertEqual(result["errors"], [])
         mock_patch.assert_not_called()
 
     def test_existing_attribute_matched_by_title_keeps_its_slug(self):
@@ -504,6 +524,11 @@ class AttioAttributeValueTests(TestCase):
             self.assertEqual(values['lead_source'], [{'value': 'Pana Outbound'}])
 
     def test_sync_reads_custom_attributes_back_onto_the_lead(self):
+        from apps.tags.models import Tag
+
+        # Seeded tags may or may not be present; without one a tag stays a bare title.
+        Tag.objects.all().delete()
+
         record = {
             "id": {"record_id": "attio-rec-77"},
             "values": {
@@ -592,6 +617,8 @@ class AttioAttributeValueTests(TestCase):
         vip = Tag.objects.create(title='VIP', color='#8B5CF6', is_system_default=True)
         Tag.objects.create(title='High Priority', color='#000000', is_system_default=True)
         mine = Tag.objects.create(title='High Priority', color='#F97316', workspace=self.workspace)
+        # Migrations seed an Urgent tag; drop it to cover a title with no definition.
+        Tag.objects.filter(title='Urgent').delete()
 
         lead = self._lead(tags=[])
         attio_attributes.apply_custom_values_to_lead(
@@ -622,6 +649,11 @@ class AttioAttributeValueTests(TestCase):
         self.assertIn('tags', changed)
 
     def test_inbound_tags_keep_tags_attio_does_not_know_about(self):
+        from apps.tags.models import Tag
+
+        # Seeded tags may or may not be present; without one a tag stays a bare title.
+        Tag.objects.all().delete()
+
         lead = self._lead(tags=['Not A Pana Tag', 'Sponsor'])
         changed = attio_attributes.apply_custom_values_to_lead(
             lead, {attio_attributes.EVENT_LEAD_TAGS: ['VIP']}

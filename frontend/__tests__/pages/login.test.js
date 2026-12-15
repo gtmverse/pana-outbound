@@ -43,9 +43,10 @@ describe('Login Page', () => {
 
   it('should render login form', () => {
     render(<Login />);
-    expect(screen.getByPlaceholderText('Email Address')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Password')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('you@company.com')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Enter your password')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/signup');
   });
 
   it('should call signIn on form submit and redirect after success', async () => {
@@ -60,8 +61,8 @@ describe('Login Page', () => {
 
     render(<Login />);
 
-    const emailInput = screen.getByPlaceholderText('Email Address');
-    const passwordInput = screen.getByPlaceholderText('Password');
+    const emailInput = screen.getByPlaceholderText('you@company.com');
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
     const submitButton = screen.getByRole('button', { name: /sign in/i });
 
     fireEvent.change(emailInput, { target: { value: 'test@example.com' } });
@@ -92,8 +93,8 @@ describe('Login Page', () => {
 
     render(<Login />);
 
-    const emailInput = screen.getByPlaceholderText('Email Address');
-    const passwordInput = screen.getByPlaceholderText('Password');
+    const emailInput = screen.getByPlaceholderText('you@company.com');
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
     const submitButton = screen.getByRole('button', { name: /sign in/i });
 
     fireEvent.change(emailInput, { target: { value: 'test@example.com' } });

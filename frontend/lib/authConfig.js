@@ -86,7 +86,7 @@ export function resolveLoginErrorMessage(error) {
     error === "USER_NOT_FOUND" ||
     String(error).includes("No account found with this email")
   ) {
-    return "No account found with this email. Contact support to get access.";
+    return "No account found with this email. Check the address, or sign up for a new account.";
   }
   return String(error);
 }

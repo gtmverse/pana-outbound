@@ -424,10 +424,17 @@ def ensure_people_attributes(access_token: str) -> dict:
                     spec["type"],
                 )
             existing_title = (existing.get("title") or "").strip()
-            if existing_title and existing_title.lower() != spec["title"].strip().lower():
-                _update_attribute_title(access_token, _attr_ref(existing), spec["title"])
-                existing["title"] = spec["title"]
-                logger.info("Updated Attio attribute %s title from %r to %r", existing.get("api_slug"), existing_title, spec["title"])
+            # Only rename titles we used to provision; a title the customer chose stays.
+            old_titles = {alias.strip().lower() for alias in spec.get("aliases", [])}
+            attribute_ref = _attribute_ref(existing)
+            if attribute_ref and existing_title.lower() in old_titles:
+                err = _update_attribute_title(access_token, attribute_ref, spec["title"])
+                if err:
+                    # Cosmetic: the attribute still works under its old title.
+                    logger.warning("Could not rename Attio attribute %s: %s", existing.get("api_slug"), err)
+                else:
+                    existing["title"] = spec["title"]
+                    logger.info("Updated Attio attribute %s title from %r to %r", existing.get("api_slug"), existing_title, spec["title"])
             result["reused"].append(spec["title"])
 
         result["slug_map"][spec["key"]] = existing.get("api_slug") or spec["api_slug"]
