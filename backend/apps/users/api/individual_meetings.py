@@ -1,3 +1,4 @@
+from datetime import timezone as dt_timezone
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -46,7 +47,7 @@ def _parse_bound(value):
     if parsed is None:
         return None
     if timezone.is_naive(parsed):
-        parsed = timezone.make_aware(parsed, timezone.utc)
+        parsed = timezone.make_aware(parsed, dt_timezone.utc)
     return parsed
 
 
@@ -68,13 +69,13 @@ def _event_start(item):
     if not raw:
         return None
     if len(raw) == 10:
-        parsed = datetime.fromisoformat(raw).replace(tzinfo=timezone.utc)
+        parsed = datetime.fromisoformat(raw).replace(tzinfo=dt_timezone.utc)
         return parsed
     parsed = parse_datetime(raw.replace("Z", "+00:00"))
     if parsed is None:
         return None
     if timezone.is_naive(parsed):
-        parsed = timezone.make_aware(parsed, timezone.utc)
+        parsed = timezone.make_aware(parsed, dt_timezone.utc)
     return parsed
 
 

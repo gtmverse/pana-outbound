@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 import logging
 import zoneinfo
 from datetime import datetime, timedelta
@@ -226,7 +227,7 @@ def compile_react_flow_to_sequence_steps(sequence: LinkedInSequence) -> list[Lin
                 local_dt = datetime.strptime(combined_str, '%Y-%m-%d %H:%M')
                 local_dt = local_dt.replace(tzinfo=tz_obj)
 
-                configured_dt = local_dt.astimezone(timezone.utc)
+                configured_dt = local_dt.astimezone(dt_timezone.utc)
                 scheduled_dt = configured_dt
             except Exception as parse_err:
                 logger.warning("Could not parse date/time '%s %s': %s", date_str, time_str, parse_err)

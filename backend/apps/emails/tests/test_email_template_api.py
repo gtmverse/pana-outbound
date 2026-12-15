@@ -5,6 +5,7 @@ from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from apps.billing.models import WorkspacePlanOverride
 from apps.emails.models import EmailTemplate
 from apps.workspaces.models import Workspace, WorkspaceMembership
 
@@ -102,7 +103,20 @@ class EmailTemplatePlanGateTests(TestCase):
             "triggers": [],
         }
 
-    def test_free_plan_blocks_create(self):
+    def test_pay_as_you_go_allows_create(self):
+        response = self.client.post(
+            self.base_url,
+            self._create_payload(),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+    def test_workspace_without_the_feature_cannot_create(self):
+        WorkspacePlanOverride.objects.create(
+            workspace=self.workspace,
+            enabled=True,
+            feature_overrides={"email_templates": False},
+        )
         response = self.client.post(
             self.base_url,
             self._create_payload(),

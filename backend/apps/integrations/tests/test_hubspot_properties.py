@@ -1,5 +1,6 @@
 """Tests for HubSpot custom property provisioning, the values we map to it, and the sync-only CRM snapshot."""
 
+from datetime import timezone as dt_timezone
 from datetime import datetime, timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
@@ -330,7 +331,7 @@ class HubSpotPropertyValueTests(TestCase):
             "event_lead_tags": "Investor;Decision Maker",
             "event_conversation_notes": "Asked about pricing.",
             # Webhooks send datetimes as epoch milliseconds.
-            "next_follow_up_date": str(int(datetime(2026, 8, 3, 10, 0, tzinfo=timezone.utc).timestamp() * 1000)),
+            "next_follow_up_date": str(int(datetime(2026, 8, 3, 10, 0, tzinfo=dt_timezone.utc).timestamp() * 1000)),
             "linkedin_url": "https://linkedin.com/in/asha-k",
             "lead_source": "Something Else",
         }

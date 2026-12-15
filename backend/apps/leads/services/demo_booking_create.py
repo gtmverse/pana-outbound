@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 import logging
 
 from django.utils import timezone as django_timezone
@@ -42,7 +43,7 @@ def parse_iso_datetime(value):
     if dt is None:
         return None
     if django_timezone.is_naive(dt):
-        dt = django_timezone.make_aware(dt, django_timezone.utc)
+        dt = django_timezone.make_aware(dt, dt_timezone.utc)
     return dt
 
 

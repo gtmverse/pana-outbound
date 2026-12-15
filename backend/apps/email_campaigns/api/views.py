@@ -1,3 +1,4 @@
+from datetime import timezone as dt_timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -481,7 +482,7 @@ class EmailCampaignViewSet(WorkspaceAdminWriteMixin, WorkspaceMemberMixin, views
                     )
                 scheduled_at = parsed
             if timezone.is_naive(scheduled_at):
-                scheduled_at = timezone.make_aware(scheduled_at, timezone.utc)
+                scheduled_at = timezone.make_aware(scheduled_at, dt_timezone.utc)
             if scheduled_at > timezone.now():
                 campaign.scheduled_at = scheduled_at
                 campaign.status = CampaignStatus.SCHEDULED

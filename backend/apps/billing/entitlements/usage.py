@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 from django.utils import timezone
 
 from apps.billing.entitlements.resolver import get_workspace_entitlements
@@ -12,8 +13,8 @@ def calendar_month_start_utc():
     """Start of the current UTC calendar month (aware)."""
     now = timezone.now()
     if timezone.is_naive(now):
-        now = timezone.make_aware(now, timezone.utc)
-    now = now.astimezone(timezone.utc)
+        now = timezone.make_aware(now, dt_timezone.utc)
+    now = now.astimezone(dt_timezone.utc)
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 

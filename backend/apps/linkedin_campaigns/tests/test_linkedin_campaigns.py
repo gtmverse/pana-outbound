@@ -1,3 +1,4 @@
+from datetime import timezone as dt_timezone
 from datetime import time
 from unittest.mock import patch, MagicMock
 
@@ -1169,10 +1170,10 @@ class LinkedInSequenceExactDateSchedulerTests(TestCase):
 
         # 4 Steps configured with explicit exact dates & times in Asia/Kolkata timezone
         tz_kolkata = zoneinfo.ZoneInfo("Asia/Kolkata")
-        dt1 = datetime(2026, 8, 15, 10, 0, tzinfo=tz_kolkata).astimezone(timezone.utc)
-        dt2 = datetime(2026, 8, 15, 10, 15, tzinfo=tz_kolkata).astimezone(timezone.utc)
-        dt3 = datetime(2026, 8, 16, 11, 0, tzinfo=tz_kolkata).astimezone(timezone.utc)
-        dt4 = datetime(2026, 8, 17, 14, 0, tzinfo=tz_kolkata).astimezone(timezone.utc)
+        dt1 = datetime(2026, 8, 15, 10, 0, tzinfo=tz_kolkata).astimezone(dt_timezone.utc)
+        dt2 = datetime(2026, 8, 15, 10, 15, tzinfo=tz_kolkata).astimezone(dt_timezone.utc)
+        dt3 = datetime(2026, 8, 16, 11, 0, tzinfo=tz_kolkata).astimezone(dt_timezone.utc)
+        dt4 = datetime(2026, 8, 17, 14, 0, tzinfo=tz_kolkata).astimezone(dt_timezone.utc)
 
         self.step1 = LinkedInSequenceStep.objects.create(
             sequence=self.sequence,

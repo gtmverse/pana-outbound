@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 from typing import Any
 
 from apps.leads.follow_up_choices import (
@@ -54,7 +55,7 @@ def sync_individual_follow_up_for_lead(lead, *, user=None):
         lead.save(update_fields=["next_follow_up_date"])
 
     if timezone.is_naive(when):
-        when = timezone.make_aware(when, timezone.utc)
+        when = timezone.make_aware(when, dt_timezone.utc)
 
     workspace = getattr(lead, "workspace", None)
     if not workspace and getattr(lead, "workspace_id", None):

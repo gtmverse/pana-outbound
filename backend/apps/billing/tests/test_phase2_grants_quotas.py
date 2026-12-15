@@ -1,5 +1,6 @@
 """Tests for plan credit grants, hard-stop consume, and seat/contact quotas."""
 
+from datetime import timezone as dt_timezone
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -101,7 +102,7 @@ class PlanCreditGrantTests(TestCase):
     def test_period_key_uses_subscription_end(self):
         key = period_key_for_workspace(self.workspace)
         end = self.workspace.subscription_current_period_end
-        self.assertEqual(key, end.astimezone(timezone.utc).date().isoformat())
+        self.assertEqual(key, end.astimezone(dt_timezone.utc).date().isoformat())
 
 
 class CreditHardStopTests(TestCase):

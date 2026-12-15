@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone as dt_timezone
 import logging
 import math
 import zoneinfo
@@ -124,7 +125,7 @@ def _local_day_bounds_utc(
     day = day or local_now.date()
     start_local = datetime.combine(day, time.min, tzinfo=tz)
     end_local = start_local + timedelta(days=1)
-    return start_local.astimezone(timezone.utc), end_local.astimezone(timezone.utc)
+    return start_local.astimezone(dt_timezone.utc), end_local.astimezone(dt_timezone.utc)
 
 
 def campaign_mailbox_sent_today(
