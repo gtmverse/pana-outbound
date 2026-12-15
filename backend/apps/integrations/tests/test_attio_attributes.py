@@ -524,6 +524,11 @@ class AttioAttributeValueTests(TestCase):
             self.assertEqual(values['lead_source'], [{'value': 'Pana Outbound'}])
 
     def test_sync_reads_custom_attributes_back_onto_the_lead(self):
+        from apps.tags.models import Tag
+
+        # Seeded tags may or may not be present; without one a tag stays a bare title.
+        Tag.objects.all().delete()
+
         record = {
             "id": {"record_id": "attio-rec-77"},
             "values": {
@@ -553,7 +558,7 @@ class AttioAttributeValueTests(TestCase):
         self.assertEqual(result['created'], 1)
         lead = Lead.objects.get(workspace=self.workspace, matched_crm_id='attio-rec-77')
         self.assertEqual(lead.linkedin_url, 'https://linkedin.com/in/sharath')
-        self.assertEqual([t['title'] for t in lead.tags], ['Decision Maker', 'VIP'])
+        self.assertEqual(lead.tags, ['Decision Maker', 'VIP'])
         self.assertTrue(lead.decision_maker)
         self.assertEqual(lead.decision_role, 'decision_maker')
         self.assertEqual(lead.notes, 'Follow up after the keynote.')
@@ -644,12 +649,16 @@ class AttioAttributeValueTests(TestCase):
         self.assertIn('tags', changed)
 
     def test_inbound_tags_keep_tags_attio_does_not_know_about(self):
+        from apps.tags.models import Tag
+
+        # Seeded tags may or may not be present; without one a tag stays a bare title.
+        Tag.objects.all().delete()
+
         lead = self._lead(tags=['Not A Pana Tag', 'Sponsor'])
         changed = attio_attributes.apply_custom_values_to_lead(
             lead, {attio_attributes.EVENT_LEAD_TAGS: ['VIP']}
         )
-        self.assertEqual(lead.tags[0], 'Not A Pana Tag')
-        self.assertEqual([t['title'] for t in lead.tags[1:]], ['VIP'])
+        self.assertEqual(lead.tags, ['Not A Pana Tag', 'VIP'])
         self.assertIn('tags', changed)
 
     def test_inbound_tags_without_decision_maker_clear_the_flag(self):
