@@ -278,11 +278,68 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
         cl.stage, cl.error = Stage.SKIPPED, "Excluded by ICP."
         cl.save(update_fields=["stage", "error", "updated_at"])
         return cl
+    if apollo_sourcing.has_no_email(person):
+        # Checked before the paid unlock, so it costs nothing.
+        cl.stage, cl.error = Stage.SKIPPED, "No verified email."
+        cl.save(update_fields=["stage", "error", "updated_at"])
+        return cl
     if apollo_sourcing.already_known(campaign.workspace_id, apollo_id):
         cl.stage, cl.error = Stage.SKIPPED, "Already a prospect in this workspace."
         cl.save(update_fields=["stage", "error", "updated_at"])
         return cl
     return unlock_and_draft(campaign, cl, profile, new=True)
+
+
+def _sequence_brief(campaign: AutopilotCampaign) -> list:
+    """The segment's emails as plain text, in order: Quill's brief per prospect."""
+    import re
+    from html import unescape
+
+    if not campaign.email_sequence_id:
+        return []
+    brief = []
+    for step in campaign.email_sequence.steps.order_by("step_order"):
+        text = re.sub(r"</p>\s*<p[^>]*>", "\n\n", step.body_html or "")
+        text = unescape(re.sub(r"<[^>]+>", "", text.replace("<br>", "\n")))
+        text = text.replace("{personalized_line}", "").strip()
+        brief.append({"step": step.step_order, "subject": step.subject, "body": text})
+    return brief
+
+
+def prospect_facts(full: dict) -> dict:
+    """What Quill knows about a person (an unlocked Apollo record)."""
+    org = full.get("organization") or {}
+    return {
+        "name": full.get("name") or " ".join(x for x in (full.get("first_name"), full.get("last_name")) if x),
+        "title": full.get("title"),
+        "headline": full.get("headline"),
+        "company": org.get("name"),
+        "company_industry": org.get("industry"),
+        "company_size": org.get("estimated_num_employees"),
+        "company_description": (org.get("short_description") or "")[:800],
+        "company_keywords": (org.get("keywords") or [])[:15],
+        "location": ", ".join(p for p in (full.get("city"), full.get("country")) if p),
+    }
+
+
+def _write_emails(
+    campaign: AutopilotCampaign, profile: dict, prospect: dict, sent: list[dict] | None = None
+) -> tuple[str, dict]:
+    """(opener, per-step emails for this prospect). Falls back to the opener
+    alone when there's no sequence to follow. `sent`: emails already received
+    (in order); only the later steps are written."""
+    from apps.outbound.services.campaign_builder import text_to_html
+
+    brief = _sequence_brief(campaign)
+    if not brief:
+        return ai.write_opener(profile=profile, prospect=prospect), {}
+    sent = list(sent or [])
+    draft = ai.write_prospect_emails(profile=profile, prospect=prospect, brief=brief, sent=sent)
+    steps = {
+        str(b["step"]): {"subject": e.subject.strip()[:500], "body_html": text_to_html(e.body)}
+        for b, e in zip(brief[len(sent):], draft.emails)
+    }
+    return draft.opener.strip(), {"sequence_id": str(campaign.email_sequence_id), "steps": steps}
 
 
 def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dict, *, new: bool = False) -> CampaignLead:
@@ -338,9 +395,10 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
     cl.error = ""
     cl.save(update_fields=["lead", "stage", "error", "credits_spent", "updated_at"])
 
-    # Personalized opener (paid). A failure here still sends the sequence,
-    # just without the custom first line.
+    # Quill writes the whole sequence for this person (paid). A failure here
+    # still sends the segment's shared emails, just without the personal touch.
     opener = ""
+    written: dict = {}
     try:
         res = credits.reserve(
             campaign.workspace_id, credits.ACTION_AI_PERSONALIZE, campaign=campaign, reference=str(lead.id)
@@ -351,33 +409,29 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
         org = full.get("organization") or {}
         who = " ".join(x for x in (full.get("first_name"), full.get("last_name")) if x) or full.get("name") or "a prospect"
         quill = agent_runs.start(
-            campaign.workspace_id, "quill", "Writing openers",
-            detail=f"Writing an opener for {who}" + (f" at {org.get('name')}" if org.get("name") else ""),
+            campaign.workspace_id, "quill", "Writing emails",
+            detail=f"Writing emails for {who}" + (f" at {org.get('name')}" if org.get("name") else ""),
             total=1, campaign=campaign,
         )
         try:
-            opener = ai.write_opener(profile=profile, prospect={
-                "name": full.get("name"),
-                "title": full.get("title"),
-                "headline": full.get("headline"),
-                "company": org.get("name"),
-                "company_industry": org.get("industry"),
-                "company_size": org.get("estimated_num_employees"),
-                "company_description": (org.get("short_description") or "")[:800],
-                "company_keywords": (org.get("keywords") or [])[:15],
-                "location": ", ".join(p for p in (full.get("city"), full.get("country")) if p),
-            })
+            prospect = prospect_facts(full)
+            opener, written = _write_emails(campaign, profile, prospect)
             _add_spend(campaign, cl, credits.confirm(res))
-            agent_runs.close(quill, result=f"Wrote an opener for {who}")
+            agent_runs.close(quill, result=f"Wrote {who}'s emails" if written else f"Wrote an opener for {who}")
         except Exception:
             credits.release(res)
-            agent_runs.close(quill, status="failed", result="Couldn't write the opener; sending without it")
-            logger.exception("Opener generation failed for lead %s", lead.id)
+            agent_runs.close(quill, status="failed", result="Couldn't write the emails; sending the segment's emails")
+            logger.exception("Email writing failed for lead %s", lead.id)
     payload = dict(lead.raw_payload or {})
-    payload["outbound"] = {**(payload.get("outbound") or {}), "opener": opener, "campaign_id": str(campaign.id)}
+    outbound_data = {**(payload.get("outbound") or {}), "opener": opener, "campaign_id": str(campaign.id)}
+    if written:
+        outbound_data["emails"] = written
+    else:
+        outbound_data.pop("emails", None)
+    payload["outbound"] = outbound_data
     lead.raw_payload = payload
     lead.save(update_fields=["raw_payload", "updated_at"])
-    cl.personalization = {"opener": opener}
+    cl.personalization = {"opener": opener, **({"emails": written} if written else {})}
     cl.stage = Stage.DRAFTED
     cl.save(update_fields=["personalization", "stage", "credits_spent", "updated_at"])
     return cl

@@ -37,6 +37,10 @@ class ProspectEmailsTests(ReplyAgentBase):
         data = self.client_for().get(self.url()).json()
         self.assertEqual(len(data["upcoming"]), 1)
         self.assertEqual(data["upcoming"][0]["step"], 1)
+        # The waiting email is readable before it is sent.
+        self.assertTrue(data["upcoming"][0]["body_html"])
+        self.assertNotIn("{lead_first_name}", data["upcoming"][0]["body_html"])
+        self.assertTrue(data["upcoming"][0]["to"])
 
     def test_other_workspace_lead_is_404(self):
         import uuid

@@ -691,6 +691,7 @@ def _send_email_manual_reply(workspace_id, enrollment_id: UUID, body: str) -> No
         html=html,
         text=body,
         extra_headers=extra_headers or None,
+        conversation=last_reply is not None,
     )
     if not result.success:
         raise CampaignReplyError(result.error or 'Mailbox send failed')

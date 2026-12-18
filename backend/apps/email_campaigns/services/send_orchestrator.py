@@ -20,7 +20,7 @@ from apps.email_campaigns.models import (
     SequenceStep,
 )
 from apps.email_campaigns.services.mailbox_send import send_via_mailbox
-from apps.email_campaigns.services.template_render import render_email_content
+from apps.email_campaigns.services.template_render import render_email_content, step_content_for_lead
 from apps.email_campaigns.services.unsubscribe import (
     append_tracking_pixel,
     append_unsubscribe_footer,
@@ -481,9 +481,10 @@ def send_sequence_step_email(enrollment: SequenceEnrollment) -> dict:
     if blocked:
         return blocked
 
+    step_subject, step_body = step_content_for_lead(step, lead)
     subject, body_html = render_email_content(
-        subject=step.subject,
-        body_html=step.body_html,
+        subject=step_subject,
+        body_html=step_body,
         lead=lead,
         workspace=sequence.workspace,
         email_template=step.email_template,

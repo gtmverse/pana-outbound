@@ -284,6 +284,30 @@ class ReplyApiTests(ReplyAgentBase):
         self.assertEqual(again.status_code, 400)
         send.assert_called_once()
 
+    def test_answer_goes_out_after_outreach_used_the_daily_limit(self):
+        from datetime import date
+
+        from apps.email_campaigns.services import mailbox_send
+
+        self.mailbox.daily_send_count = self.mailbox.daily_send_limit
+        self.mailbox.daily_send_reset_at = date.today()
+        self.mailbox.save()
+        sent = mailbox_send.SendResult(success=True, provider_message_id="m1", mime_message_id="<m1@x>")
+        with patch("apps.email_campaigns.services.campaign_replies.send_via_mailbox", return_value=sent) as send:
+            resp = self.client.post(f"{self.base}/{self.t.id}/send/", {}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertTrue(send.call_args.kwargs["conversation"])
+        # The real limit check lets the answer through but still stops new outreach.
+        self.assertIsNone(mailbox_send.check_send_limit(self.mailbox, conversation=True))
+        self.assertIn("Daily send limit (30)", mailbox_send.check_send_limit(self.mailbox))
+        self.mailbox.daily_send_count = 60
+        self.mailbox.save()
+        self.assertIn("for replies (60)", mailbox_send.check_send_limit(self.mailbox, conversation=True))
+        self.mailbox.daily_send_count = 0
+        self.mailbox.paused_reason = "High bounce rate"
+        self.mailbox.save()
+        self.assertIn("paused", mailbox_send.check_send_limit(self.mailbox, conversation=True))
+
     def test_send_failure_keeps_draft(self):
         with patch(SEND, side_effect=RuntimeError("No connected mailbox")):
             resp = self.client.post(f"{self.base}/{self.t.id}/send/", {}, format="json")

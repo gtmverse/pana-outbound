@@ -5,6 +5,7 @@
  * Used for the whole team (home), one prospect, or one segment.
  */
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import useSWRInfinite from "swr/infinite";
 import {
   Bot,
@@ -26,6 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { workspacePath } from "@/lib/workspacePath";
 import { outbound, type ActivityItem, type ActivityPage } from "@/lib/outbound";
 import { AGENTS, AgentAvatar, activityAgent } from "@/components/outbound/agents";
 
@@ -57,6 +59,29 @@ const BURST: Record<string, (n: number) => string> = {
   emailed: (n) => `Sent ${n} emails`,
 };
 const MIN_BURST = 3;
+
+/** Events about an email open the prospect's Emails tab; the rest open the prospect. */
+const EMAIL_KINDS = new Set(["wrote_email", "queued_email", "emailed", "reply_received", "drafted_reply", "answered_reply"]);
+
+/** The entry's text, linked to the prospect it is about (if any). */
+function ItemText({ item, workspaceId, lead, onOpenEmails }: { item: ActivityItem; workspaceId: string; lead?: string; onOpenEmails?: () => void }) {
+  const isEmail = Boolean(item.kind && EMAIL_KINDS.has(item.kind));
+  const linkClass = "text-left underline-offset-2 hover:text-gray-950 hover:underline dark:hover:text-foreground";
+  if (lead) {
+    // Already on this prospect's page: switch tab instead of navigating.
+    return isEmail && onOpenEmails ? (
+      <button type="button" onClick={onOpenEmails} className={linkClass}>{item.text}</button>
+    ) : (
+      <>{item.text}</>
+    );
+  }
+  if (!item.lead_id) return <>{item.text}</>;
+  return (
+    <Link href={workspacePath(workspaceId, `/leads/${item.lead_id}${isEmail ? "?tab=emails" : ""}`)} className={linkClass}>
+      {item.text}
+    </Link>
+  );
+}
 
 type Row = { kind: "one"; item: ActivityItem } | { kind: "burst"; items: ActivityItem[] };
 
@@ -111,6 +136,7 @@ export function AgentTimeline({
   fallback,
   emptyText = "Nothing yet. The team's work shows up here as it happens.",
   refreshMs = 30000,
+  onOpenEmails,
 }: {
   workspaceId: string;
   lead?: string;
@@ -126,6 +152,8 @@ export function AgentTimeline({
   emptyText?: string;
   /** How often to re-check the newest page (the Live page uses a few seconds). */
   refreshMs?: number;
+  /** On a prospect page: opens its Emails tab. */
+  onOpenEmails?: () => void;
 }) {
   const getKey = (index: number, prev: ActivityPage | null) => {
     if (prev && !prev.next) return null;
@@ -259,7 +287,9 @@ export function AgentTimeline({
                         </span>
                       </div>
                       {row.kind === "one" ? (
-                        <p className={cn("mt-0.5 leading-snug text-gray-800 dark:text-foreground", compact ? "text-[13px]" : "text-sm")}>{a.text}</p>
+                        <p className={cn("mt-0.5 leading-snug text-gray-800 dark:text-foreground", compact ? "text-[13px]" : "text-sm")}>
+                          <ItemText item={a} workspaceId={workspaceId} lead={lead} onOpenEmails={onOpenEmails} />
+                        </p>
                       ) : (
                         <>
                           <button
@@ -279,7 +309,9 @@ export function AgentTimeline({
                             <ul className="mt-2 space-y-1 border-t border-gray-100 pt-2 dark:border-border">
                               {row.items.map((it, k) => (
                                 <li key={it.id ?? `${it.at}-${k}`} className="flex gap-2 text-xs text-gray-600 dark:text-muted-foreground">
-                                  <span className="min-w-0 flex-1">{it.text}</span>
+                                  <span className="min-w-0 flex-1">
+                                    <ItemText item={it} workspaceId={workspaceId} lead={lead} onOpenEmails={onOpenEmails} />
+                                  </span>
                                   <span className="shrink-0 text-gray-400">{clock(it.at)}</span>
                                 </li>
                               ))}

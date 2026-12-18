@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.email_campaigns.models import EmailReply, EmailSendLog, SendLogSource, SequenceEnrollment
 from apps.email_campaigns.models import EnrollmentStatus
-from apps.email_campaigns.services.template_render import render_email_content
+from apps.email_campaigns.services.template_render import render_email_content, step_content_for_lead
 from apps.outbound.models import AutopilotCampaign, ProspectMessage, ReplyTriage
 from apps.outbound.services.reply_agent import reply_text
 
@@ -77,8 +77,9 @@ def thread(workspace_id, lead) -> dict:
                               "subject": "", "body_text": answers.pop(0) if answers else "", "body_html": ""})
             elif log.sequence_step_id:
                 step = log.sequence_step
+                step_subject, step_body = step_content_for_lead(step, lead)
                 subject, body_html = render_email_content(
-                    subject=step.subject, body_html=step.body_html, lead=lead, workspace=workspace,
+                    subject=step_subject, body_html=step_body, lead=lead, workspace=workspace,
                     email_template=step.email_template, mailbox=log.mailbox_connection or enr.sender_connection,
                 )
                 items.append({**base, "kind": "sequence", "agent": "quill", "step": step.step_order,
@@ -99,11 +100,14 @@ def thread(workspace_id, lead) -> dict:
         if enr.status == EnrollmentStatus.ACTIVE and enr.next_send_at:
             step = enr.sequence.steps.filter(step_order=enr.current_step_order).first()
             if step:
-                subject, _ = render_email_content(
-                    subject=step.subject, body_html="", lead=lead, workspace=workspace,
+                step_subject, step_body = step_content_for_lead(step, lead)
+                subject, body_html = render_email_content(
+                    subject=step_subject, body_html=step_body, lead=lead, workspace=workspace,
                     email_template=step.email_template, mailbox=enr.sender_connection,
                 )
-                upcoming.append({"step": step.step_order, "subject": subject,
+                upcoming.append({"step": step.step_order, "subject": subject, "body_html": body_html,
+                                 "to": lead.email or "",
+                                 "from": getattr(enr.sender_connection, "email_address", "") or "",
                                  "at": enr.next_send_at.isoformat(), "segment": segment})
 
     # Hand-written emails that started a new thread (not tied to a sequence).
@@ -213,7 +217,7 @@ def send(workspace_id, lead, *, body: str, subject: str = "", new_thread: bool =
             headers["References"] = f"{original} {reply_to}".strip() if original and original != reply_to else reply_to
         if not subject:
             base = (last_reply.subject if last_reply else "") or (
-                last_log.sequence_step.subject if last_log and last_log.sequence_step_id else ""
+                step_content_for_lead(last_log.sequence_step, lead)[0] if last_log and last_log.sequence_step_id else ""
             )
             if base:
                 rendered, _ = render_email_content(subject=base, body_html="", lead=lead, workspace=lead.workspace)
@@ -221,7 +225,13 @@ def send(workspace_id, lead, *, body: str, subject: str = "", new_thread: bool =
     subject = subject or "Following up"
 
     html = f'<div style="white-space:pre-wrap;font-family:sans-serif;">{escape(text)}</div>'
-    result = send_via_mailbox(connection, to=to_email, subject=subject, html=html, text=text, extra_headers=headers or None)
+    # Answering someone who replied may go past the outreach limit; a cold
+    # new email may not.
+    replied = bool(enrollment) and EmailReply.objects.filter(sequence_enrollment=enrollment).exists()
+    result = send_via_mailbox(
+        connection, to=to_email, subject=subject, html=html, text=text, extra_headers=headers or None,
+        conversation=replied and not new_thread,
+    )
     if not result.success:
         raise SendError(result.error or "The mailbox couldn't send this email.", status=502)
 

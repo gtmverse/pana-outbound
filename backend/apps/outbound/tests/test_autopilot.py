@@ -1,5 +1,6 @@
 """Autopilot engine, credits and API tests. Apollo and Claude are mocked."""
 
+import io
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -7,7 +8,10 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
+from django.utils import timezone
+
 from apps.billing.models import WorkspaceCreditBalance
+from apps.email_campaigns.models import EmailSendLog
 from apps.email_campaigns.models import (
     EmailSequence,
     MailboxConnection,
@@ -64,6 +68,18 @@ def full_person(apollo_id, *, email_status="verified"):
 
 
 @override_settings(PRODUCT_CREDITS_PRIMARY=True, OUTBOUND_MAX_LEADS_PER_TICK=25)
+def fake_prospect_emails(*, profile, prospect, brief, sent=None):
+    """Stand-in for Quill: emails that name the prospect and their company."""
+    from apps.outbound.services.ai import ProspectEmailDraft, ProspectEmailsDraft
+
+    first = (prospect.get("name") or "there").split(" ")[0]
+    company = prospect.get("company") or "your team"
+    return ProspectEmailsDraft(opener="Saw Acme is hiring SDRs.", emails=[
+        ProspectEmailDraft(subject=f"{company} idea {i + 1}", body=f"Hi {first}, a note for {company} ({i + 1}).\n\n{{sender_name}}")
+        for i in range(len(brief) - len(sent or []))
+    ])
+
+
 class AutopilotTestBase(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(email="owner@test.com", password="secret123")
@@ -112,6 +128,8 @@ class AutopilotTestBase(TestCase):
             workspace=self.workspace, defaults={"balance": Decimal(value)}
         )
 
+    writer = staticmethod(fake_prospect_emails)
+
     def run_tick(self, rows, *, unlock=None):
         unlock = unlock or (lambda apollo_id, workspace_id=None: full_person(apollo_id))
         pages = [rows, []]
@@ -125,7 +143,8 @@ class AutopilotTestBase(TestCase):
 
         with patch("apps.outbound.services.apollo_sourcing.fetch_next_page", side_effect=fake_page), \
                 patch("apps.outbound.services.apollo_sourcing.unlock_person", side_effect=unlock), \
-                patch("apps.outbound.services.ai.write_opener", return_value="Saw Acme is hiring SDRs."):
+                patch("apps.outbound.services.ai.write_opener", return_value="Saw Acme is hiring SDRs."), \
+                patch("apps.outbound.services.ai.write_prospect_emails", side_effect=self.writer):
             return autopilot.run_campaign(self.campaign)
 
 
@@ -163,6 +182,47 @@ class TickTests(AutopilotTestBase):
         self.assertEqual(self.campaign.credits_spent, credits.cost_per_lead() * 2)
         self.assertFalse(CreditReservation.objects.filter(status="reserved").exists())
 
+    def test_each_prospect_gets_their_own_emails(self):
+        from apps.email_campaigns.services import mailbox_send
+        from apps.email_campaigns.services.send_orchestrator import send_sequence_step_email
+        from apps.email_campaigns.services.template_render import step_content_for_lead
+
+        self.run_tick([search_row(1), search_row(2)])
+        subjects = set()
+        for n in (1, 2):
+            lead = Lead.objects.get(apollo_person_id=f"ap{n}")
+            steps = [step_content_for_lead(s, lead) for s in self.sequence.steps.order_by("step_order")]
+            self.assertEqual(len({subj for subj, _ in steps}), 3)  # every step written, all different
+            subjects.update(subj for subj, _ in steps)
+            self.assertEqual(CampaignLead.objects.get(lead=lead).personalization["opener"], "Saw Acme is hiring SDRs.")
+        self.assertEqual(len(subjects), 6)  # nothing shared between the two prospects
+
+        # The email that actually goes out is the personal one.
+        lead = Lead.objects.get(apollo_person_id="ap1")
+        enrollment = SequenceEnrollment.objects.get(lead=lead, sequence=self.sequence)
+        ok = mailbox_send.SendResult(success=True, provider_message_id="m", mime_message_id="<m@x>")
+        with patch("apps.email_campaigns.services.send_orchestrator.send_via_mailbox", return_value=ok) as send:
+            send_sequence_step_email(enrollment)
+        sent = send.call_args.kwargs
+        self.assertEqual(sent["subject"], f"{lead.company} idea 1")
+        self.assertIn(f"a note for {lead.company}", sent["html"])
+        self.assertNotIn("{sender_name}", sent["html"])
+
+    def test_writing_failure_falls_back_to_the_segment_emails(self):
+        from apps.email_campaigns.services.template_render import step_content_for_lead
+
+        def broken(**kw):
+            raise ValueError("bad draft")
+
+        self.writer = broken
+        result = self.run_tick([search_row(1)])
+        self.assertEqual(result.enrolled, 1)
+        lead = Lead.objects.get(apollo_person_id="ap1")
+        self.assertNotIn("emails", lead.raw_payload["outbound"])
+        step = self.sequence.steps.get(step_order=1)
+        self.assertEqual(step_content_for_lead(step, lead), (step.subject, step.body_html))
+        self.assertFalse(CreditReservation.objects.filter(status="reserved").exists())
+
     def test_excluded_domain_is_skipped_without_cost(self):
         result = self.run_tick([search_row(1, domain="seller.com")])
         self.assertEqual(result.skipped, 1)
@@ -179,6 +239,31 @@ class TickTests(AutopilotTestBase):
         cl = CampaignLead.objects.get(apollo_person_id="ap1")
         self.assertEqual(cl.stage, "skipped")
         self.assertEqual(cl.credits_spent, credits.action_cost(credits.ACTION_PROSPECT_UNLOCK))
+
+    def test_person_without_email_is_skipped_before_unlock(self):
+        row = {**search_row(1), "has_email": False}
+        calls = []
+        result = self.run_tick([row], unlock=lambda apollo_id, workspace_id=None: calls.append(apollo_id))
+        self.assertEqual(calls, [])
+        self.assertEqual(result.enrolled, 0)
+        cl = CampaignLead.objects.get(apollo_person_id="ap1")
+        self.assertEqual((cl.stage, cl.error), ("skipped", "No verified email."))
+        self.assertEqual(cl.credits_spent, 0)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.credits_spent, 0)
+
+    def test_search_asks_apollo_for_verified_emails_only(self):
+        from apps.outbound.services import apollo_sourcing
+
+        self.assertEqual(apollo_sourcing.search_filters(self.icp)["contact_email_status"], ["verified"])
+
+    def test_sandbox_search_ignores_the_email_filter(self):
+        from apps.outbound.services import apollo_sourcing
+
+        with patch("apps.outbound.services.sandbox.apollo_enabled", return_value=True), \
+                patch("apps.outbound.services.sandbox.search_people", return_value={"people": [], "total_entries": 0}) as search:
+            apollo_sourcing.preview(self.icp)
+        self.assertNotIn("contact_email_status", search.call_args.args[0])
 
     def test_known_person_is_not_unlocked_again(self):
         self.run_tick([search_row(1)])
@@ -324,3 +409,41 @@ class ApiTests(AutopilotTestBase):
     def test_analyze_rejects_private_targets(self):
         resp = self.client.post(f"{self.base}/company-profile/analyze/", {"website_url": "http://127.0.0.1"}, format="json")
         self.assertEqual(resp.status_code, 400)
+
+
+class RewriteCommandTests(AutopilotTestBase):
+    def test_rewrites_only_unsent_steps_and_shows_quill_what_was_sent(self):
+        from django.core.management import call_command
+
+        from apps.email_campaigns.services.template_render import step_content_for_lead
+
+        def off(**kw):
+            raise ValueError("off")
+
+        self.writer = off  # enrol with the shared emails
+        self.run_tick([search_row(1)])
+        lead = Lead.objects.get(apollo_person_id="ap1")
+        enrollment = SequenceEnrollment.objects.get(lead=lead)
+        step1 = self.sequence.steps.get(step_order=1)
+        EmailSendLog.objects.create(
+            workspace=self.workspace, lead=lead, recipient_email=lead.email, sequence_enrollment=enrollment,
+            sequence_step=step1, mailbox_connection=self.mailbox, status="sent", sent_at=timezone.now(),
+        )
+        seen = {}
+
+        def writer(**kw):
+            seen.update(kw)
+            return fake_prospect_emails(**kw)
+
+        with patch("apps.outbound.services.ai.write_prospect_emails", side_effect=writer):
+            call_command("rewrite_prospect_emails", stdout=io.StringIO())
+        lead.refresh_from_db()
+        self.assertEqual(len(seen["sent"]), 1)  # Quill saw the email already sent
+        self.assertEqual(step_content_for_lead(step1, lead), (step1.subject, step1.body_html))  # unchanged
+        step2 = self.sequence.steps.get(step_order=2)
+        self.assertEqual(step_content_for_lead(step2, lead)[0], "Acme 1 idea 1")
+        # Running again leaves them alone.
+        out = io.StringIO()
+        call_command("rewrite_prospect_emails", stdout=out)
+        self.assertIn("already_personal 1", out.getvalue())
+

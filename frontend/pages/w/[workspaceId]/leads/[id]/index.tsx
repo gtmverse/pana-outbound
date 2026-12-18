@@ -301,6 +301,7 @@ export default function LeadDetailPage() {
                     <AgentTimeline
                       workspaceId={workspaceId}
                       lead={lead.id}
+                      onOpenEmails={() => setActiveTab("emails")}
                       emptyText="The agents haven't worked on this prospect yet."
                     />
                   </div>

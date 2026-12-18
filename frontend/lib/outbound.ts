@@ -409,9 +409,20 @@ export type ProspectEmail = {
   segment: { id: string; name: string } | null;
 };
 
+/** A written email that is waiting for its send time. */
+export type UpcomingEmail = {
+  step: number;
+  subject: string;
+  body_html?: string;
+  to?: string;
+  from?: string;
+  at: string;
+  segment: { id: string; name: string } | null;
+};
+
 export type ProspectEmails = {
   messages: ProspectEmail[];
-  upcoming: { step: number; subject: string; at: string; segment: { id: string; name: string } | null }[];
+  upcoming: UpcomingEmail[];
   summary: { sent: number; opened: number; replies: number; answered: number; by_you?: number };
 };
 
