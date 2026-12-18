@@ -11,7 +11,7 @@ import { CalendarClock, ChevronDown, Eye, Loader2, Mail, MailWarning, MessageSqu
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { workspacePath } from "@/lib/workspacePath";
-import { errorMessage, outbound, type ProspectEmail, type ProspectEmails as ProspectEmailsData } from "@/lib/outbound";
+import { errorMessage, outbound, type ProspectEmail, type ProspectEmails as ProspectEmailsData, type UpcomingEmail } from "@/lib/outbound";
 import { IntentBadge } from "@/components/outbound/agent";
 import { AGENTS, AgentAvatar } from "@/components/outbound/agents";
 import { useAccess } from "@/lib/permissions";
@@ -183,6 +183,45 @@ function MessageCard({
         ) : null}
       </div>
     </li>
+  );
+}
+
+/** The next email in line: already written, waiting for its send time. */
+function UpcomingCard({ u, defaultOpen }: { u: UpcomingEmail; defaultOpen: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const body = htmlToText(u.body_html ?? "");
+  return (
+    <div className="overflow-hidden rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/10">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left"
+      >
+        <AgentAvatar id="relay" size="sm" working />
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="font-medium text-gray-900 dark:text-foreground">
+            Queued: Relay sends step {u.step} {relative(u.at)}
+          </p>
+          <p className="truncate text-xs text-muted-foreground">
+            “{u.subject}”{u.segment ? ` · ${u.segment.name}` : ""}
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+          <CalendarClock className="h-3.5 w-3.5" /> {when(u.at)}
+        </span>
+        <ChevronDown className={cn("h-4 w-4 shrink-0 text-gray-400 transition-transform", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <div className="border-t border-dashed border-emerald-200 px-4 pb-4 pt-3 dark:border-emerald-900/50">
+          <p className="mb-3 text-[11px] text-gray-500">
+            Not sent yet. From {u.from || "your mailbox"}
+            {u.to ? ` to ${u.to}` : ""}
+          </p>
+          <div className="whitespace-pre-line text-sm leading-relaxed text-gray-800 dark:text-foreground">{body || "(empty)"}</div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -374,27 +413,11 @@ export function ProspectEmails({
 
       {/* Next scheduled step */}
       {upcoming.map((u) => (
-        <div
-          key={`${u.step}-${u.at}`}
-          className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 px-4 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/10"
-        >
-          <AgentAvatar id="relay" size="sm" working />
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="font-medium text-gray-900 dark:text-foreground">
-              Relay sends step {u.step} {relative(u.at)}
-            </p>
-            <p className="truncate text-xs text-muted-foreground">
-              “{u.subject}”{u.segment ? ` · ${u.segment.name}` : ""}
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-            <CalendarClock className="h-3.5 w-3.5" /> {when(u.at)}
-          </span>
-        </div>
+        <UpcomingCard key={`${u.step}-${u.segment?.id ?? ""}`} u={u} defaultOpen={messages.length === 0} />
       ))}
 
       {/* Thread */}
-      {messages.length === 0 ? (
+      {messages.length === 0 && upcoming.length > 0 ? null : messages.length === 0 ? (
         <div className="flex flex-col items-center rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-border">
           <AgentAvatar id="quill" size="lg" />
           <p className="mt-3 text-sm font-medium text-gray-900 dark:text-foreground">No emails yet</p>

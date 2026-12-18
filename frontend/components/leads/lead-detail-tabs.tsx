@@ -80,7 +80,7 @@ export default function LeadDetailTabs({
     tasks: countItems(tasksData),
     activity: countItems(activityData),
     demo: countItems(demosData),
-    emails: emailsData?.messages?.length ?? 0,
+    emails: emailsData?.messages?.length || emailsData?.upcoming?.length || 0,
   };
 
   return (

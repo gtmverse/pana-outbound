@@ -143,6 +143,31 @@ def write_opener(prospect: dict) -> str:
     ])
 
 
+def write_prospect_emails(prospect: dict, brief: list[dict]):
+    """Rule-based stand-in: each email built around the prospect's details."""
+    from apps.outbound.services import ai
+
+    first = (prospect.get("name") or "").split(" ")[0] or "there"
+    company = prospect.get("company") or "your team"
+    title = prospect.get("title") or "your role"
+    opener = write_opener(prospect)
+    emails = []
+    for i, _step in enumerate(brief):
+        if i == 0:
+            subject = f"{company.lower()} and pipeline"
+            body = (f"Hi {first},\n\n{opener}\n\nAs {title} at {company}, you likely own how growth turns "
+                    "into qualified pipeline. Worth a 15-minute look at how we would approach it?\n\n{sender_name}")
+        elif i == len(brief) - 1:
+            subject = f"should i close the file, {first.lower()}?"
+            body = f"{first}, I will stop here unless {company} wants to compare notes later.\n\n{{sender_name}}"
+        else:
+            subject = f"one idea for {company.lower()}"
+            body = (f"Hi {first}, one more thought for {company}: a single plan across channels makes it "
+                    "clearer what drives pipeline. Open to a short call?\n\n{sender_name}")
+        emails.append(ai.ProspectEmailDraft(subject=subject, body=body))
+    return ai.ProspectEmailsDraft(opener=opener, emails=emails)
+
+
 def classify_reply(*, reply_text: str, booking_url: str, prospect: dict, sender_name: str):
     """Keyword rules standing in for the reply model."""
     from apps.outbound.services.reply_ai import ReplyDecision

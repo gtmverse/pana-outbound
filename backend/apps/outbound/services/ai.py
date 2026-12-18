@@ -84,6 +84,17 @@ class Opener(BaseModel):
     opener: str
 
 
+class ProspectEmailDraft(BaseModel):
+    subject: str
+    body: str
+
+
+class ProspectEmailsDraft(BaseModel):
+    # One researched sentence about the prospect (kept for the reply agent).
+    opener: str
+    emails: list[ProspectEmailDraft]
+
+
 CommandType = Literal["add_segment", "pause_segment", "resume_segment", "set_reply_mode", "set_booking_url", "none"]
 
 
@@ -301,6 +312,63 @@ def write_opener(*, profile: dict, prospect: dict) -> str:
         "write a short line about their role at their company."
     )
     return _parse(Opener, system=system, prompt=prompt, effort="low", max_tokens=1000).opener.strip()
+
+
+def write_prospect_emails(
+    *, profile: dict, prospect: dict, brief: list[dict], sent: list[dict] | None = None
+) -> ProspectEmailsDraft:
+    """The sequence's emails written for one prospect.
+
+    `brief` is the segment's sequence ({subject, body} per step): the angle and
+    the facts to use, rewritten for this person. `sent`: emails this person
+    already received ({subject, body}, in order); only the rest are written.
+    Returns exactly len(brief) - len(sent) emails; raises ValueError otherwise
+    so the caller can fall back.
+    """
+    sent = list(sent or [])
+    remaining = len(brief) - len(sent)
+    if remaining <= 0:
+        raise ValueError("Nothing left to write.")
+    if sandbox.ai_enabled():
+        draft = sandbox.write_prospect_emails(prospect, brief)
+        return ProspectEmailsDraft(opener=draft.opener, emails=draft.emails[len(sent):])
+    system = (
+        "You write concise, specific B2B cold emails that get replies, one person at a time. "
+        "Plain text, no hype, no buzzwords, no fake familiarity, one clear low-friction ask per email. "
+        "Use only facts given about the seller and the prospect; never invent results, customers, "
+        "news or events. If the prospect facts are thin, be specific about their role and company "
+        "rather than making things up."
+    )
+    prompt = (
+        "<seller_profile>\n" + json.dumps(profile, ensure_ascii=False) + "\n</seller_profile>\n"
+        "<prospect>\n" + json.dumps(prospect, ensure_ascii=False) + "\n</prospect>\n"
+        "<sequence_brief>\n" + json.dumps(brief, ensure_ascii=False) + "\n</sequence_brief>\n"
+        + (
+            "<already_sent>\n" + json.dumps(sent, ensure_ascii=False) + "\n</already_sent>\n"
+            f"The prospect already received the first {len(sent)} email(s) exactly as shown in "
+            f"already_sent. Write only the remaining {remaining}, as follow-ups consistent with "
+            "what was sent; never refer to anything the sent emails did not say.\n"
+            if sent else ""
+        )
+        + "\n"
+        f"Write this {len(brief)}-email sequence for this one prospect. The brief shows the angle, "
+        "the order of the emails and the seller facts to draw on; do not copy its sentences. "
+        "Each email should read as written for this person: their name, role, company and what "
+        "their company does should shape the subject, the problem you name and the ask.\n"
+        "Rules:\n"
+        f"- Return exactly {remaining} emails, in order.\n"
+        "- Under 110 words per email; subject under 7 words, lowercase is fine, no clickbait.\n"
+        "- Email 1 (if you write it) greets them by first name and opens with something specific to them or their company.\n"
+        "- Follow-ups refer to the earlier email briefly and add one new reason to reply; "
+        "each says something different.\n"
+        "- End each email with {sender_name} on its own line (keep that placeholder exactly). "
+        "No other placeholders or braces. Separate paragraphs with a blank line.\n"
+        "- opener: one sentence, under 25 words, about the prospect or their company."
+    )
+    draft = _parse(ProspectEmailsDraft, system=system, prompt=prompt, effort="medium", max_tokens=8000)
+    if len(draft.emails) != remaining or any(not e.subject.strip() or not e.body.strip() for e in draft.emails):
+        raise ValueError(f"Expected {remaining} complete emails, got {len(draft.emails)}.")
+    return draft
 
 
 def interpret_command(context: dict, text: str) -> AgentPlan:

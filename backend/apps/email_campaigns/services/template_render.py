@@ -71,6 +71,22 @@ def mailbox_sender_email(connection) -> str:
     return (getattr(connected_by, 'email', None) or '').strip()
 
 
+def step_content_for_lead(step, lead) -> tuple[str, str]:
+    """(subject, body_html) of a sequence step for one lead.
+
+    Autopilot writes every step per prospect and stores it on the lead
+    (raw_payload.outbound.emails); fall back to the shared step otherwise.
+    """
+    payload = getattr(lead, 'raw_payload', None) if lead is not None else None
+    outbound = payload.get('outbound') if isinstance(payload, dict) else None
+    emails = outbound.get('emails') if isinstance(outbound, dict) else None
+    if isinstance(emails, dict) and emails.get('sequence_id') == str(step.sequence_id):
+        item = (emails.get('steps') or {}).get(str(step.step_order))
+        if isinstance(item, dict) and item.get('subject') and item.get('body_html'):
+            return item['subject'], item['body_html']
+    return step.subject, step.body_html
+
+
 def render_email_content(
     *,
     subject: str,

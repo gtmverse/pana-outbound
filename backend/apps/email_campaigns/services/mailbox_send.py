@@ -50,11 +50,22 @@ def _reset_daily_counter_if_needed(connection: MailboxConnection) -> None:
         connection.save(update_fields=['daily_send_count', 'daily_send_reset_at', 'updated_at'])
 
 
-def check_send_limit(connection: MailboxConnection) -> str | None:
+# Answers to someone who already replied may go past the daily limit (which is
+# meant for outreach), up to this multiple of it, so a busy outreach day never
+# leaves an interested prospect waiting. They still count toward the total.
+CONVERSATION_LIMIT_MULTIPLIER = 2
+
+
+def check_send_limit(connection: MailboxConnection, *, conversation: bool = False) -> str | None:
     _reset_daily_counter_if_needed(connection)
     if connection.paused_reason:
         return f'Mailbox paused: {connection.paused_reason}'
     limit = connection.effective_daily_limit
+    if conversation:
+        ceiling = limit * CONVERSATION_LIMIT_MULTIPLIER
+        if connection.daily_send_count >= ceiling:
+            return f'Daily send limit for replies ({ceiling}) reached for this mailbox'
+        return None
     if connection.daily_send_count >= limit:
         return f'Daily send limit ({limit}) reached for this mailbox'
     return None
@@ -91,14 +102,17 @@ def send_via_mailbox(
     html: str,
     text: str | None = None,
     extra_headers: dict | None = None,
+    conversation: bool = False,
 ) -> SendResult:
+    """Send one email. `conversation`: an answer to someone who replied (see
+    CONVERSATION_LIMIT_MULTIPLIER)."""
     if connection.status not in (
         MailboxConnectionStatus.CONNECTED,
         MailboxConnectionStatus.ERROR,
     ):
         return SendResult(success=False, error='Mailbox is not connected')
 
-    limit_error = check_send_limit(connection)
+    limit_error = check_send_limit(connection, conversation=conversation)
     if limit_error:
         return SendResult(success=False, error=limit_error)
 

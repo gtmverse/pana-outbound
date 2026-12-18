@@ -31,6 +31,9 @@ SEARCH_KEYS = (
     "q_organization_keyword_tags",
 )
 VALID_EMAIL_STATUSES = {"verified"}
+# Ask People Search only for people Apollo has a verified email for, so no
+# credits go on unlocking someone the team can't email.
+SEARCH_EMAIL_STATUSES = ["verified"]
 
 
 class ApolloUnavailable(Exception):
@@ -62,14 +65,23 @@ def search_filters(icp: ICP) -> dict:
         params["q_organization_keyword_tags"] = list(
             dict.fromkeys([*params.get("q_organization_keyword_tags", []), *industries])
         )
+    params["contact_email_status"] = list(SEARCH_EMAIL_STATUSES)
     return params
+
+
+def has_no_email(person: dict) -> bool:
+    """Search result Apollo marks as having no verified email (free to check)."""
+    return person.get("has_email") is False
 
 
 def _search(icp: ICP, *, page: int, per_page: int) -> dict:
     from apps.outbound.services import sandbox
 
     if sandbox.apollo_enabled():
-        return sandbox.search_people(search_filters(icp), page=page, per_page=per_page)
+        # Sandbox people all have verified emails; leave the email filter out so
+        # their generated ids (derived from the filters) stay the same.
+        filters = {k: v for k, v in search_filters(icp).items() if k != "contact_email_status"}
+        return sandbox.search_people(filters, page=page, per_page=per_page)
     data, status = ApolloService.search_people(search_filters(icp), page=page, per_page=per_page)
     if data is None:
         if is_billing_block(status, ApolloService.last_error_code()):
