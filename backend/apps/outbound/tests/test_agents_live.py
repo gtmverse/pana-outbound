@@ -244,6 +244,33 @@ class LivePayloadTests(AutopilotTestBase):
         job.refresh_from_db()
         self.assertEqual(job.status, AutostartJob.Status.FAILED)
 
+    def test_failed_setup_says_what_went_wrong(self):
+        from unittest.mock import patch
+
+        from apps.outbound.models import AutostartJob
+        from apps.outbound.services import autostart
+        from apps.outbound.services.apollo_sourcing import ApolloUnavailable
+
+        self.assertEqual(
+            autostart.describe_error(ApolloUnavailable("x", status=401), "prospects"),
+            "Apollo rejected the API key (status 401). Check APOLLO_API_KEY on the API and worker services.",
+        )
+        self.assertIn(
+            "FERNET_KEY", autostart.describe_error(ValueError("Fernet key must be 32 url-safe base64-encoded bytes."), "prospects")
+        )
+        msg = autostart.describe_error(RuntimeError("cannot reach postgres://app:hunter2@db/x"), "prospects")
+        self.assertEqual(msg, "Finding the right people failed: RuntimeError: cannot reach postgres://***@db/x")
+
+        job = AutostartJob.objects.create(
+            workspace=self.workspace, website_url="https://seller.com", steps=autostart.initial_steps()
+        )
+        with patch("apps.outbound.services.autostart._learn", side_effect=RuntimeError("boom")):
+            autostart.run(job.id)
+        job.refresh_from_db()
+        self.assertEqual(job.status, AutostartJob.Status.FAILED)
+        self.assertEqual(job.error, "Learning what you sell failed: RuntimeError: boom")
+        self.assertEqual(job.steps[0]["detail"], "Learning what you sell failed: RuntimeError: boom")
+
     def test_bad_pause_body(self):
         res = self.client_for().post(self.url("pause"), {"paused": "yes"}, format="json")
         self.assertEqual(res.status_code, 400)

@@ -16,6 +16,7 @@ skips steps already marked done.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import timedelta
 
 from django.db import transaction
@@ -436,10 +437,46 @@ def run(job_id) -> AutostartJob | None:
         _finish(job, Status.WAITING, blocker=exc.blocker)
     except ai.AIError as exc:
         _fail(job, profile, current, str(exc))
-    except Exception:
+    except Exception as exc:
         logger.exception("Autostart job %s failed", job.id)
-        _fail(job, profile, current, "Something went wrong. Try again.")
+        _fail(job, profile, current, describe_error(exc, current))
     return job
+
+
+_SECRET_PATTERNS = [
+    (re.compile(r"(\w+://)[^/@\s:]+:[^/@\s]+@"), r"\1***@"),  # user:password@ in URLs
+    (re.compile(r"(?i)\b((?:api[_-]?)?key|token|secret|password|authorization)\b(\s*[=:]\s*)(?:bearer\s+|basic\s+)?\S+"), r"\1\2***"),
+    (re.compile(r"\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{8,}"), "***"),  # API keys
+]
+
+
+def _redact(text: str) -> str:
+    for pattern, repl in _SECRET_PATTERNS:
+        text = pattern.sub(repl, text)
+    return text
+
+
+def describe_error(exc: Exception, step: str) -> str:
+    """What went wrong, for the user: the real cause instead of a generic
+    "Something went wrong", with credentials masked."""
+    label = dict(STEPS).get(step, step)
+    if isinstance(exc, apollo_sourcing.ApolloUnavailable):
+        if exc.billing:
+            return "Apollo has paused prospecting until the payment issue on the Apollo account is fixed."
+        if exc.forbidden:
+            return (
+                f"Apollo rejected the API key (status {exc.status}). "
+                "Check APOLLO_API_KEY on the API and worker services."
+            )
+        return f"{label}: Apollo didn't answer ({_redact(str(exc)) or 'no details'}). Try again in a few minutes."
+    message = _redact(str(exc).strip())
+    if "Fernet key" in message:
+        return (
+            "Saved connection details can't be read: FERNET_KEY on the worker is invalid "
+            "or differs from the API service's."
+        )
+    detail = f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+    return f"{label} failed: {detail}"[:500]
 
 
 def _hold_if_paused(job: AutostartJob) -> None:
