@@ -109,6 +109,8 @@ def _add_segment(workspace, user, profile, text: str) -> dict:
         return _result("add_segment", f"Added segment: {campaign.name} (starts once you add credits)", campaign_id=campaign.id)
 
     autostart._activate(campaign)
+    if campaign.status != AutopilotCampaign.Status.ACTIVE:  # held by a team pause
+        return _result("add_segment", f"Added segment: {campaign.name} (starts when you resume the team)", campaign_id=campaign.id)
     from apps.outbound.tasks import run_autopilot_campaign
 
     cid = str(campaign.id)
@@ -135,6 +137,10 @@ def _set_campaign_status(workspace_id, kind: str, campaign_id: str) -> dict:
         return _result(kind, f"{campaign.name} has ended", ok=False, campaign_id=campaign.id)
     if campaign.status == Status.ACTIVE:
         return _result(kind, f"{campaign.name} is already running", campaign_id=campaign.id)
+    from apps.outbound.services import team_pause
+
+    if team_pause.is_paused(workspace_id):
+        return _result(kind, team_pause.PAUSED_MESSAGE, ok=False, campaign_id=campaign.id)
     if not autopilot.healthy_mailboxes(campaign):
         return _result(kind, f"Connect a mailbox to resume {campaign.name}", ok=False, campaign_id=campaign.id)
     if credits.available_credits(workspace_id) < credits.cost_per_lead():

@@ -583,6 +583,19 @@ export function AgentProgress({
       {job.blocker === "mailbox" ? <ConnectMailboxCard workspaceId={workspaceId} /> : null}
       {job.blocker === "credits" ? <AddCreditsCard workspaceId={workspaceId} /> : null}
 
+      {job.status === "running" && job.stalled ? (
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
+          <p className="min-w-0">
+            This is taking longer than it should, and no agent is working on it right now. It may have stopped.
+            Start over to run it again from the beginning.
+          </p>
+          <Button size="sm" variant="outline" className="shrink-0" onClick={retry} disabled={retrying}>
+            {retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
+            Start over
+          </Button>
+        </div>
+      ) : null}
+
       {job.status === "failed" ? (
         <div className="flex items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <div className="min-w-0">

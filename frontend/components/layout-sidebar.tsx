@@ -92,6 +92,10 @@ function agentStatus(overview) {
   if (overview === undefined) return { tone: "idle", label: "", hint: "\u00a0" };
   const job = overview?.job;
   if (!job) return { tone: "idle", label: "Not started", hint: "Set up in one step" };
+  if (overview?.team_paused || (job.status === "waiting" && job.blocker === "paused")) {
+    return { tone: "warn", label: "Paused", hint: "Resume on the Live page" };
+  }
+  if (job.status === "running" && job.stalled) return { tone: "warn", label: "Stuck", hint: "Open to start over" };
   if (job.status === "running") return { tone: "busy", label: "Working", hint: "Building your pipeline" };
   if (job.status === "failed") return { tone: "error", label: "Needs attention", hint: "Open to retry" };
   if (job.status === "waiting" || overview?.blocker) {

@@ -16,13 +16,15 @@ skips steps already marked done.
 from __future__ import annotations
 
 import logging
+import re
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
 from apps.email_campaigns.models import MailboxConnection
 from apps.outbound.models import AutopilotCampaign, AutostartJob, CampaignLead, CompanyProfile, ICP
-from apps.outbound.services import ai, apollo_sourcing, credits
+from apps.outbound.services import ai, apollo_sourcing, credits, team_pause
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +36,16 @@ STEPS = [
     ("send", "Sending and booking meetings"),
 ]
 MAX_SEGMENTS = 3
+# A running job with no agent at work for this long is offered "Start over".
+STALL_AFTER = timedelta(minutes=10)
 MAX_EXPANSIONS_PER_ROOT = 3
 
 Status = AutostartJob.Status
 Blocker = AutostartJob.Blocker
+
+
+class _Superseded(Exception):
+    """The job was restarted (or ended) elsewhere while this run was going."""
 
 
 class AutostartBlocked(Exception):
@@ -64,7 +72,20 @@ def job_payload(job: AutostartJob | None) -> dict | None:
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         "campaign_ids": [str(cid) for cid in job.campaigns.values_list("id", flat=True)],
         "steps": job.steps or initial_steps(),
+        "stalled": is_stalled(job),
     }
+
+
+def is_stalled(job: AutostartJob) -> bool:
+    """Marked running, but nothing has happened for a while: the worker lost it
+    (restarted or crashed mid-run) or never picked it up."""
+    from apps.outbound.models import AgentRun
+
+    if job.status != Status.RUNNING or not job.started_at:
+        return False
+    if timezone.now() - job.started_at < STALL_AFTER:
+        return False
+    return not AgentRun.objects.filter(workspace_id=job.workspace_id, status=AgentRun.Status.RUNNING).exists()
 
 
 def latest_job(workspace_id) -> AutostartJob | None:
@@ -110,6 +131,9 @@ def _mirror_step(job: AutostartJob, key: str, status: str, detail: str | None) -
         if status == "running":
             if open_run is None:
                 agent_runs.start(job.workspace_id, agent, label, detail=detail or "")
+            elif detail is not None and open_run.detail != detail[:300]:
+                open_run.detail = detail[:300]
+                open_run.save(update_fields=["detail"])
             return
         if open_run is not None:
             agent_runs.close(
@@ -162,6 +186,9 @@ def start(workspace, *, user=None, website_url: str = "", description: str = "",
         steps=initial_steps(),
         created_by=user if getattr(user, "pk", None) else None,
     )
+    # Show the work on the live view right away, not only once a worker picks
+    # the job up: until then the team would read as idle next to a "Working" job.
+    _set_step(job, "learn", "running", "Starting")
     dispatch(job)
     return job
 
@@ -310,6 +337,9 @@ def _activate(campaign: AutopilotCampaign) -> None:
 
     if campaign.status in (AutopilotCampaign.Status.STOPPED, AutopilotCampaign.Status.COMPLETED):
         return
+    if team_pause.is_paused(campaign.workspace_id):
+        team_pause.hold(campaign)
+        return
     campaign.status = AutopilotCampaign.Status.ACTIVE
     campaign.pause_reason = ""
     campaign.save(update_fields=["status", "pause_reason", "updated_at"])
@@ -361,10 +391,10 @@ def _first_tick(job: AutostartJob, campaigns: list[AutopilotCampaign], can_send:
 
 def run(job_id) -> AutostartJob | None:
     job = AutostartJob.objects.select_related("workspace", "created_by").filter(pk=job_id).first()
-    if not job or job.status == Status.DONE:
+    # Only a job still marked running runs: every dispatch sets that first, and
+    # a late delivery for a job that was restarted, finished or held is ignored.
+    if not job or job.status != Status.RUNNING:
         return job
-    if job.status != Status.RUNNING:
-        _finish(job, Status.RUNNING)
     user = job.created_by
     user_id = getattr(user, "id", None)
     profile, _ = CompanyProfile.objects.get_or_create(workspace_id=job.workspace_id)
@@ -372,19 +402,23 @@ def run(job_id) -> AutostartJob | None:
     try:
         analysis = None
         if _step_status(job, "learn") != "done":
+            _hold_if_paused(job)
             analysis = _learn(job, profile, user_id)
         current = "segments"
         if _step_status(job, "segments") != "done" or not job.campaigns.exists():
+            _hold_if_paused(job)
             icps = _segments(job, analysis, user_id)
         else:
             icps = [c.icp for c in job.campaigns.select_related("icp")]
         current = "prospects"
+        _hold_if_paused(job)
         campaigns = _build_campaigns(job, icps, user)
         mailboxes = healthy_workspace_mailboxes(job.workspace_id)
         can_send = bool(mailboxes) and credits.available_credits(job.workspace_id) >= credits.cost_per_lead()
         if _step_status(job, "prospects") != "done":
             _first_tick(job, campaigns, can_send)
         current = "send"
+        _hold_if_paused(job)
         if not mailboxes:
             _set_step(job, "send", "blocked", "Connect a mailbox to start sending")
             _finish(job, Status.WAITING, blocker=Blocker.MAILBOX)
@@ -396,15 +430,74 @@ def run(job_id) -> AutostartJob | None:
                 _activate(campaign)
             _set_step(job, "send", "done", _send_detail(mailboxes))
             _finish(job, Status.DONE)
+    except _Superseded:
+        logger.info("Autostart job %s was restarted elsewhere; stopping this run", job.id)
     except AutostartBlocked as exc:
         _set_step(job, current, "blocked", str(exc))
         _finish(job, Status.WAITING, blocker=exc.blocker)
     except ai.AIError as exc:
         _fail(job, profile, current, str(exc))
-    except Exception:
+    except Exception as exc:
         logger.exception("Autostart job %s failed", job.id)
-        _fail(job, profile, current, "Something went wrong. Try again.")
+        _fail(job, profile, current, describe_error(exc, current))
     return job
+
+
+_SECRET_PATTERNS = [
+    (re.compile(r"(\w+://)[^/@\s:]+:[^/@\s]+@"), r"\1***@"),  # user:password@ in URLs
+    (re.compile(r"(?i)\b((?:api[_-]?)?key|token|secret|password|authorization)\b(\s*[=:]\s*)(?:bearer\s+|basic\s+)?\S+"), r"\1\2***"),
+    (re.compile(r"\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{8,}"), "***"),  # API keys
+]
+
+
+def _redact(text: str) -> str:
+    for pattern, repl in _SECRET_PATTERNS:
+        text = pattern.sub(repl, text)
+    return text
+
+
+def describe_error(exc: Exception, step: str) -> str:
+    """What went wrong, for the user: the real cause instead of a generic
+    "Something went wrong", with credentials masked."""
+    label = dict(STEPS).get(step, step)
+    if isinstance(exc, apollo_sourcing.ApolloUnavailable):
+        if exc.billing:
+            return "Apollo has paused prospecting until the payment issue on the Apollo account is fixed."
+        if exc.forbidden:
+            return (
+                f"Apollo rejected the API key (status {exc.status}). "
+                "Check APOLLO_API_KEY on the API and worker services."
+            )
+        return f"{label}: Apollo didn't answer ({_redact(str(exc)) or 'no details'}). Try again in a few minutes."
+    message = _redact(str(exc).strip())
+    if "Fernet key" in message:
+        return (
+            "Saved connection details can't be read: FERNET_KEY on the worker is invalid "
+            "or differs from the API service's."
+        )
+    detail = f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+    return f"{label} failed: {detail}"[:500]
+
+
+def _hold_if_paused(job: AutostartJob) -> None:
+    """Stop between steps while the team is paused; resuming picks up here.
+    Also stops quietly if the job was restarted ("Start over") meanwhile, so an
+    old run never works alongside its replacement."""
+    current = AutostartJob.objects.filter(pk=job.pk).values_list("status", flat=True).first()
+    if current != Status.RUNNING:
+        raise _Superseded()
+    if team_pause.is_paused(job.workspace_id):
+        raise AutostartBlocked(Blocker.PAUSED, "Paused by you. Resume the team to continue.")
+
+
+def on_team_resumed(workspace_id) -> list[str]:
+    """Run setup jobs the team pause held, from the step they stopped at."""
+    ids = []
+    for job in AutostartJob.objects.filter(workspace_id=workspace_id, status=Status.WAITING, blocker=Blocker.PAUSED):
+        _finish(job, Status.RUNNING)
+        dispatch(job)
+        ids.append(str(job.id))
+    return ids
 
 
 def _send_detail(mailboxes) -> str:

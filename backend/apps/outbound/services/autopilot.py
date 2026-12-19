@@ -28,7 +28,7 @@ from apps.email_campaigns.models import (
     SequenceStatus,
 )
 from apps.outbound.models import AutopilotCampaign, CampaignLead, CompanyProfile
-from apps.outbound.services import agent_runs, ai, apollo_sourcing, credits
+from apps.outbound.services import agent_runs, ai, apollo_sourcing, credits, team_pause
 from apps.outbound.services.campaign_builder import profile_payload
 
 logger = logging.getLogger(__name__)
@@ -678,6 +678,10 @@ def resume_credit_paused(workspace_id=None) -> list:
     cpl = credits.cost_per_lead() or Decimal("1")
     for campaign in qs:
         if credits.available_credits(campaign.workspace_id) < cpl:
+            continue
+        if team_pause.is_paused(campaign.workspace_id):
+            # Still on hold: resuming the team brings it back.
+            team_pause.hold(campaign)
             continue
         campaign.status = AutopilotCampaign.Status.ACTIVE
         campaign.pause_reason = ""

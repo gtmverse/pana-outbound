@@ -49,6 +49,9 @@ class CompanyProfile(models.Model):
     )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.EMPTY)
     error = models.TextField(blank=True, default="")
+    # "Pause team" on the live view: nothing is found, written or sent, and no
+    # segment goes live on its own, until the user resumes the team.
+    team_paused = models.BooleanField(default=False)
     # Cleaned website text the analysis used, kept so copy can be regenerated
     # without crawling again.
     source_text = models.TextField(blank=True, default="")
@@ -351,6 +354,7 @@ class AutostartJob(models.Model):
         NONE = "", "None"
         MAILBOX = "mailbox", "Connect a mailbox"
         CREDITS = "credits", "Add credits"
+        PAUSED = "paused", "Paused by you"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(

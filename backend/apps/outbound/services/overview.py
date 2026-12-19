@@ -17,7 +17,7 @@ from apps.outbound.models import (
     CreditReservation,
     ReplyTriage,
 )
-from apps.outbound.services import credits
+from apps.outbound.services import credits, team_pause
 from apps.outbound.services.autostart import healthy_workspace_mailboxes, job_payload, latest_job
 from apps.outbound.services.optimizer import HOT_INTENTS, POSITIVE_INTENTS, segment_stats
 
@@ -229,7 +229,9 @@ def build_overview(workspace_id) -> dict:
     hot_ids = _hot_lead_ids(workspace_id)
     spent_total = credit_info["spent_total"] or 0
     blocker = ""
-    if job and job.status == AutostartJob.Status.WAITING:
+    # A team pause is the user's choice, not something to fix: reported as
+    # team_paused below, never as a blocker.
+    if job and job.status == AutostartJob.Status.WAITING and job.blocker != AutostartJob.Blocker.PAUSED:
         blocker = job.blocker or ""
     elif campaigns and not mailboxes:
         blocker = "mailbox"
@@ -255,6 +257,7 @@ def build_overview(workspace_id) -> dict:
         },
         "cost_per_hot_lead": round(spent_total / len(hot_ids), 2) if hot_ids else None,
         "blocker": blocker,
+        "team_paused": team_pause.is_paused(workspace_id),
         "mailboxes_connected": len(mailboxes),
         "segments": _segments(campaigns),
         "hot_leads": _hot_leads(workspace_id),
