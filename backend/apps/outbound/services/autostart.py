@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from apps.email_campaigns.models import MailboxConnection
 from apps.outbound.models import AutopilotCampaign, AutostartJob, CampaignLead, CompanyProfile, ICP
-from apps.outbound.services import ai, apollo_sourcing, credits
+from apps.outbound.services import ai, apollo_sourcing, credits, team_pause
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +110,9 @@ def _mirror_step(job: AutostartJob, key: str, status: str, detail: str | None) -
         if status == "running":
             if open_run is None:
                 agent_runs.start(job.workspace_id, agent, label, detail=detail or "")
+            elif detail is not None and open_run.detail != detail[:300]:
+                open_run.detail = detail[:300]
+                open_run.save(update_fields=["detail"])
             return
         if open_run is not None:
             agent_runs.close(
@@ -162,6 +165,9 @@ def start(workspace, *, user=None, website_url: str = "", description: str = "",
         steps=initial_steps(),
         created_by=user if getattr(user, "pk", None) else None,
     )
+    # Show the work on the live view right away, not only once a worker picks
+    # the job up: until then the team would read as idle next to a "Working" job.
+    _set_step(job, "learn", "running", "Starting")
     dispatch(job)
     return job
 
@@ -310,6 +316,9 @@ def _activate(campaign: AutopilotCampaign) -> None:
 
     if campaign.status in (AutopilotCampaign.Status.STOPPED, AutopilotCampaign.Status.COMPLETED):
         return
+    if team_pause.is_paused(campaign.workspace_id):
+        team_pause.hold(campaign)
+        return
     campaign.status = AutopilotCampaign.Status.ACTIVE
     campaign.pause_reason = ""
     campaign.save(update_fields=["status", "pause_reason", "updated_at"])
@@ -372,19 +381,23 @@ def run(job_id) -> AutostartJob | None:
     try:
         analysis = None
         if _step_status(job, "learn") != "done":
+            _hold_if_paused(job)
             analysis = _learn(job, profile, user_id)
         current = "segments"
         if _step_status(job, "segments") != "done" or not job.campaigns.exists():
+            _hold_if_paused(job)
             icps = _segments(job, analysis, user_id)
         else:
             icps = [c.icp for c in job.campaigns.select_related("icp")]
         current = "prospects"
+        _hold_if_paused(job)
         campaigns = _build_campaigns(job, icps, user)
         mailboxes = healthy_workspace_mailboxes(job.workspace_id)
         can_send = bool(mailboxes) and credits.available_credits(job.workspace_id) >= credits.cost_per_lead()
         if _step_status(job, "prospects") != "done":
             _first_tick(job, campaigns, can_send)
         current = "send"
+        _hold_if_paused(job)
         if not mailboxes:
             _set_step(job, "send", "blocked", "Connect a mailbox to start sending")
             _finish(job, Status.WAITING, blocker=Blocker.MAILBOX)
@@ -405,6 +418,22 @@ def run(job_id) -> AutostartJob | None:
         logger.exception("Autostart job %s failed", job.id)
         _fail(job, profile, current, "Something went wrong. Try again.")
     return job
+
+
+def _hold_if_paused(job: AutostartJob) -> None:
+    """Stop between steps while the team is paused; resuming picks up here."""
+    if team_pause.is_paused(job.workspace_id):
+        raise AutostartBlocked(Blocker.PAUSED, "Paused by you. Resume the team to continue.")
+
+
+def on_team_resumed(workspace_id) -> list[str]:
+    """Run setup jobs the team pause held, from the step they stopped at."""
+    ids = []
+    for job in AutostartJob.objects.filter(workspace_id=workspace_id, status=Status.WAITING, blocker=Blocker.PAUSED):
+        _finish(job, Status.RUNNING)
+        dispatch(job)
+        ids.append(str(job.id))
+    return ids
 
 
 def _send_detail(mailboxes) -> str:

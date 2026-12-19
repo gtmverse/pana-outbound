@@ -429,6 +429,10 @@ class CampaignActionView(OutboundView, APIView):
         if action in ("launch", "resume"):
             if campaign.status in (Status.COMPLETED, Status.STOPPED) and action == "resume":
                 return _error("This campaign has ended.", status.HTTP_409_CONFLICT)
+            from apps.outbound.services import team_pause
+
+            if team_pause.is_paused(workspace_id):
+                return _error(team_pause.PAUSED_MESSAGE, status.HTTP_409_CONFLICT)
             if not autopilot.healthy_mailboxes(campaign):
                 return _error("Reconnect a mailbox before launching.", status.HTTP_409_CONFLICT)
             if credits.available_credits(workspace_id) < credits.cost_per_lead():

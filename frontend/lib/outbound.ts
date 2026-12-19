@@ -211,7 +211,7 @@ export const EMPTY_BUDGET: CampaignBudget = {
 export type AutostartStepKey = "learn" | "segments" | "prospects" | "emails" | "send";
 export type AutostartStepStatus = "pending" | "running" | "done" | "failed" | "blocked";
 export type AutostartJobStatus = "running" | "waiting" | "done" | "failed";
-export type AutostartBlocker = "" | "mailbox" | "credits";
+export type AutostartBlocker = "" | "mailbox" | "credits" | "paused";
 
 export type AutostartStep = {
   key: AutostartStepKey;
@@ -318,6 +318,8 @@ export type Overview = {
   counts: { prospects: number; emailed: number; replies: number; hot_leads: number; meetings: number };
   cost_per_hot_lead: number | string | null;
   blocker: AutostartBlocker;
+  /** "Pause team" is on: nothing is found, written or sent until resumed. */
+  team_paused?: boolean;
   mailboxes_connected: number;
   segments: OverviewSegment[];
   hot_leads: HotLead[];

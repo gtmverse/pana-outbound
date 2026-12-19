@@ -14,11 +14,11 @@ from django.utils import timezone
 
 from apps.email_campaigns.models import EmailReply, EmailSendLog, EnrollmentStatus, SendLogStatus, SequenceEnrollment
 from apps.outbound.models import AgentEvent, AgentRun, AutopilotCampaign, AutostartJob, CampaignLead, ReplyTriage
-from apps.outbound.services import agent_runs, credits
+from apps.outbound.services import agent_runs, credits, team_pause
 from apps.outbound.services.autostart import healthy_workspace_mailboxes, latest_job
+from apps.outbound.services.team_pause import TEAM_PAUSE_REASON
 
 AGENT_ORDER = ["atlas", "scout", "quill", "relay", "echo"]
-TEAM_PAUSE_REASON = "Paused by you: whole team paused"
 
 Stage = CampaignLead.Stage
 Status = AutopilotCampaign.Status
@@ -99,7 +99,10 @@ def build(workspace_id) -> dict:
     )
     live = [c for c in campaigns if c.status == Status.ACTIVE]
     paused = [c for c in campaigns if c.status == Status.PAUSED]
-    team_paused = not live and any(c.pause_reason == TEAM_PAUSE_REASON for c in paused)
+    # The flag, or (paused before the flag existed) every segment held by a team pause.
+    team_paused = team_pause.is_paused(workspace_id) or (
+        not live and any(c.pause_reason == TEAM_PAUSE_REASON for c in paused)
+    )
     blocker = _blocker(workspace_id, campaigns)
     sequence_ids = [c.email_sequence_id for c in campaigns if c.email_sequence_id]
 
@@ -139,6 +142,8 @@ def build(workspace_id) -> dict:
             ]
             if blocker == "credits":
                 status, note = "blocked", "Out of credits: the team is paused until you top up"
+            elif team_paused:
+                status, note = "waiting", "You paused the whole team"
             elif campaigns and not live:
                 status = "waiting"
                 note = "You paused the whole team" if team_paused else "Every segment is paused"
@@ -248,9 +253,10 @@ def set_team_paused(workspace_id, paused: bool) -> list[str]:
 
     Returns human-readable problems (e.g. a segment that couldn't resume).
     """
-    from apps.outbound.services import autopilot
+    from apps.outbound.services import autopilot, autostart
 
     problems: list[str] = []
+    team_pause.set_flag(workspace_id, paused)
     if paused:
         for campaign in AutopilotCampaign.objects.filter(workspace_id=workspace_id, status=Status.ACTIVE):
             campaign.status = Status.PAUSED
@@ -272,4 +278,5 @@ def set_team_paused(workspace_id, paused: bool) -> list[str]:
         campaign.pause_reason = ""
         campaign.save(update_fields=["status", "pause_reason", "updated_at"])
         autopilot.ensure_sequence_active(campaign)
+    autostart.on_team_resumed(workspace_id)
     return problems

@@ -40,6 +40,28 @@ class TrackTests(TestCase):
         self.assertEqual(agent_runs.expire_stale(self.ws.id), 1)
         self.assertEqual(AgentRun.objects.get(pk=run.pk).status, "failed")
 
+    def test_queued_autostart_shows_atlas_working(self):
+        from unittest.mock import patch
+
+        from apps.outbound.services import autostart
+
+        AgentRun.objects.create(
+            workspace=self.ws, agent="atlas", label="Learning what you sell", status="failed",
+            result="AI is not configured. Set OPENAI_API_KEY.", finished_at=timezone.now(),
+        )
+        with patch("apps.outbound.services.autostart.dispatch"):
+            job = autostart.start(self.ws, website_url="https://seller.com")
+        atlas = agents_live.build(self.ws.id)["agents"][0]
+        self.assertEqual(atlas["status"], "running")
+        self.assertEqual(atlas["current"]["label"], "Learning what you sell")
+        self.assertEqual(atlas["current"]["detail"], "Starting")
+
+        # The worker picking it up moves the same run on, instead of opening another.
+        autostart._set_step(job, "learn", "running", "Reading your website")
+        running = AgentRun.objects.filter(workspace=self.ws, agent="atlas", status="running")
+        self.assertEqual(running.count(), 1)
+        self.assertEqual(running.get().detail, "Reading your website")
+
     def test_tracking_errors_never_break_work(self):
         from unittest.mock import patch
 
@@ -119,6 +141,72 @@ class LivePayloadTests(AutopilotTestBase):
         self.campaign.pause_reason = "Paused by user."
         self.campaign.save()
         self.client_for().post(self.url("pause"), {"paused": False}, format="json")
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, AutopilotCampaign.Status.PAUSED)
+
+    def test_pause_works_with_no_live_segment(self):
+        # Setup still running: nothing is live yet, so the pause must still stick.
+        self.campaign.status = AutopilotCampaign.Status.DRAFT
+        self.campaign.save(update_fields=["status"])
+        res = self.client_for().post(self.url("pause"), {"paused": True}, format="json")
+        self.assertTrue(res.json()["paused"])
+        self.assertEqual(res.json()["agents"][0]["status"], "waiting")
+        self.assertTrue(agents_live.build(self.workspace.id)["paused"])
+
+        res = self.client_for().post(self.url("pause"), {"paused": False}, format="json")
+        self.assertFalse(res.json()["paused"])
+
+    def test_paused_team_holds_setup_and_resume_continues_it(self):
+        from unittest.mock import patch
+
+        from apps.outbound.models import AutostartJob
+        from apps.outbound.services import autostart
+
+        self.client_for().post(self.url("pause"), {"paused": True}, format="json")
+        job = AutostartJob.objects.create(
+            workspace=self.workspace, website_url="https://seller.com", steps=autostart.initial_steps()
+        )
+        with patch("apps.outbound.services.autostart._learn") as learn:
+            autostart.run(job.id)
+        learn.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, AutostartJob.Status.WAITING)
+        self.assertEqual(job.blocker, AutostartJob.Blocker.PAUSED)
+        self.assertEqual(job.steps[0]["status"], "blocked")
+        # A team pause is not a problem to fix: no blocker card in For you.
+        from apps.outbound.services import overview
+
+        data = overview.build_overview(self.workspace.id)
+        self.assertEqual(data["blocker"], "")
+        self.assertTrue(data["team_paused"])
+
+        with patch("apps.outbound.services.autostart.dispatch") as dispatch:
+            self.client_for().post(self.url("pause"), {"paused": False}, format="json")
+        dispatch.assert_called_once()
+        job.refresh_from_db()
+        self.assertEqual(job.status, AutostartJob.Status.RUNNING)
+
+    def test_nothing_goes_live_on_its_own_while_paused(self):
+        from apps.outbound.services import autostart
+
+        self.client_for().post(self.url("pause"), {"paused": True}, format="json")
+        self.campaign.refresh_from_db()
+        self.campaign.status = AutopilotCampaign.Status.DRAFT
+        self.campaign.pause_reason = ""
+        self.campaign.save(update_fields=["status", "pause_reason"])
+        autostart._activate(self.campaign)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, AutopilotCampaign.Status.PAUSED)
+        self.assertEqual(self.campaign.pause_reason, agents_live.TEAM_PAUSE_REASON)
+
+        self.client_for().post(self.url("pause"), {"paused": False}, format="json")
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, AutopilotCampaign.Status.ACTIVE)
+
+    def test_single_segment_resume_refused_while_paused(self):
+        self.client_for().post(self.url("pause"), {"paused": True}, format="json")
+        res = self.client_for().post(f"/api/v1/{self.workspace.id}/outbound/campaigns/{self.campaign.id}/resume/")
+        self.assertEqual(res.status_code, 409)
         self.campaign.refresh_from_db()
         self.assertEqual(self.campaign.status, AutopilotCampaign.Status.PAUSED)
 

@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import Head from "next/head";
 import Link from "next/link";
-import useSWR from "swr";
+import useSWR, { mutate as mutateGlobal } from "swr";
 import toast from "react-hot-toast";
 import { Loader2, Pause, Play, User } from "lucide-react";
 import MainLayout from "@/components/main-layout";
@@ -301,7 +301,7 @@ function Queues({ agents, now }: { agents: LiveAgent[]; now: number }) {
                   </div>
                 </div>
               ) : null}
-              {agent.last_run ? (
+              {agent.last_run && !agent.current ? (
                 <p className="mt-1.5 truncate text-[11px] text-gray-400">
                   Last run:{" "}
                   <span className={agent.last_run.status === "failed" ? "text-red-500" : "text-gray-600 dark:text-muted-foreground"}>
@@ -384,6 +384,8 @@ function LivePage() {
     try {
       const updated = await outbound.setTeamPaused(workspaceId, pausing);
       await mutate(updated, false);
+      // The sidebar's team card reads the overview: refresh it now, not on its next poll.
+      mutateGlobal(["outbound-overview", workspaceId]);
       toast.success(pausing ? "Team paused" : "Team resumed");
       (updated.problems ?? []).slice(0, 3).forEach((msg) => toast(msg, { icon: "⚠️" }));
     } catch (err) {
