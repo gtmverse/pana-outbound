@@ -6,27 +6,20 @@ import { CampaignRepliesInbox } from "@/components/email-campaigns/CampaignRepli
 import { InlineLoader } from "@/components/ui/loader";
 import { apiClient } from "@/lib/apiClient";
 import { useHeader } from "@/lib/HeaderContext";
-import {
-  EmailCampaignsDisabledRedirect,
-  useEmailCampaignsGate,
-} from "@/lib/useEmailCampaignsGate";
 
 function CampaignInboxContent() {
   const { data: userProfile } = useSWR("user-profile", () => apiClient.getMe());
   const workspaceId = userProfile?.active_workspace?.id;
-  const campaignsEnabled = useEmailCampaignsGate(workspaceId);
   const { setTitle, setSubtitle, clearHeader } = useHeader();
 
+  // Not behind NEXT_PUBLIC_EMAIL_CAMPAIGNS_ENABLED: this is the outbound team's
+  // full inbox (Replies -> "Open full inbox", reply notifications), not part of
+  // the unfinished email campaigns module the flag hides.
   useEffect(() => {
-    if (!campaignsEnabled) return;
     setTitle("Inbox");
     setSubtitle(null);
     return () => clearHeader();
-  }, [campaignsEnabled, setTitle, setSubtitle, clearHeader]);
-
-  if (!campaignsEnabled) {
-    return <EmailCampaignsDisabledRedirect workspaceId={workspaceId} />;
-  }
+  }, [setTitle, setSubtitle, clearHeader]);
 
   if (!workspaceId) {
     return (
