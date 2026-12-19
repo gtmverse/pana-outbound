@@ -35,6 +35,22 @@ def _usable_env_secret(value: str) -> str:
     return text
 
 
+def fernet_key_problem(key: str) -> str:
+    """Why `key` can't be used as a Fernet key, or "" if it can.
+
+    A Fernet key is 44 characters of url-safe base64 (32 bytes). Every service
+    (API, worker, beat) must use the same one: the worker decrypts mailbox and
+    integration credentials the API encrypted.
+    """
+    from cryptography.fernet import Fernet
+
+    try:
+        Fernet(key.encode() if isinstance(key, str) else key)
+    except (ValueError, TypeError):
+        return f"it is {len(key)} characters, not a 44-character url-safe base64 Fernet key"
+    return ""
+
+
 def _resolve_secret_from_env_files(name: str) -> str:
     """
     Per-file, last NAME= line wins; across files, a real non-empty value wins
@@ -676,7 +692,8 @@ OUTLOOK_WEBHOOK_CLIENT_STATE = env('OUTLOOK_WEBHOOK_CLIENT_STATE', default='').s
 #   - A base64-encoded string (which it decodes internally)
 #   - Raw 32-byte key (bytes)
 # We store it as a string in .env, so we keep it as a string
-FERNET_KEY = env('FERNET_KEY', default='')
+# Quotes and stray whitespace from a dashboard paste are dropped.
+FERNET_KEY = _usable_env_secret(env('FERNET_KEY', default=''))
 if not FERNET_KEY:
     from cryptography.fernet import Fernet
     FERNET_KEY = Fernet.generate_key().decode('utf-8')  # Convert bytes to string for storage
@@ -693,6 +710,9 @@ else:
 FERNET_KEY_PREVIOUS = env('FERNET_KEY_PREVIOUS', default='')
 if isinstance(FERNET_KEY_PREVIOUS, bytes):
     FERNET_KEY_PREVIOUS = FERNET_KEY_PREVIOUS.decode('utf-8')
+FERNET_KEY_PREVIOUS = ','.join(
+    k for k in (_usable_env_secret(part) for part in str(FERNET_KEY_PREVIOUS).split(',')) if k
+)
 
 # Security Settings
 SECURE_SSL_REDIRECT = env.bool('SECURE_SSL_REDIRECT', default=False)

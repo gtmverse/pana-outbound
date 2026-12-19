@@ -3,6 +3,7 @@ Production settings for Event Management Platform
 """
 from django.core.exceptions import ImproperlyConfigured
 from .base import *
+from .base import _usable_env_secret, fernet_key_problem
 import os
 
 # Required secrets — fail fast at startup if missing
@@ -15,15 +16,26 @@ if not _secret_key or _secret_key == _default_secret:
     )
 SECRET_KEY = _secret_key
 
-_fernet_key = (env('FERNET_KEY', default='') or '').strip()
+_fernet_key = _usable_env_secret(env('FERNET_KEY', default=''))
 if not _fernet_key:
     raise ImproperlyConfigured(
         'FERNET_KEY must be set in production. '
         'Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
     )
+_fernet_problem = fernet_key_problem(_fernet_key)
+if _fernet_problem:
+    # Fail at startup, not later when a task first decrypts a mailbox: a bad key
+    # here otherwise surfaces as unrelated-looking job failures.
+    raise ImproperlyConfigured(
+        f'FERNET_KEY is invalid: {_fernet_problem}. Every service (API, worker, beat) must use '
+        'the same key the API service encrypts with; on Railway, set it as a reference to the '
+        "API service's FERNET_KEY rather than pasting a value."
+    )
 FERNET_KEY = _fernet_key
 # Keep previous key(s) temporarily when rotating so existing encrypted blobs still decrypt.
-FERNET_KEY_PREVIOUS = (env('FERNET_KEY_PREVIOUS', default='') or '').strip()
+FERNET_KEY_PREVIOUS = ','.join(
+    k for k in (_usable_env_secret(part) for part in (env('FERNET_KEY_PREVIOUS', default='') or '').split(',')) if k
+)
 
 _redis_url = (env('REDIS_URL', default='') or '').strip().strip('"').strip("'")
 if not _redis_url or _redis_url.startswith('${{'):
