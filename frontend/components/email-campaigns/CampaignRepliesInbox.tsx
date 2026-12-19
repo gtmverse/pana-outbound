@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { apiClient } from "@/lib/apiClient";
 import { workspacePath } from "@/lib/workspacePath";
+import { isEmailCampaignsUiEnabled } from "@/lib/emailCampaignsFeature";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -142,6 +143,9 @@ function sequenceHref(workspaceId, thread) {
       `/linkedin-campaigns/sequences/${thread.sequence_id}`,
     );
   }
+  // The sequence editor is part of the email campaigns module: no link while
+  // that module is hidden, or it would bounce to Settings -> Integrations.
+  if (!isEmailCampaignsUiEnabled()) return null;
   return workspacePath(
     workspaceId,
     `/email-campaigns/sequences/${thread.sequence_id}`,
