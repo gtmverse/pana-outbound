@@ -210,6 +210,40 @@ class LivePayloadTests(AutopilotTestBase):
         self.campaign.refresh_from_db()
         self.assertEqual(self.campaign.status, AutopilotCampaign.Status.PAUSED)
 
+    def test_stalled_job_offers_start_over_and_old_run_stops(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+
+        from apps.outbound.models import AutostartJob
+        from apps.outbound.services import autostart
+
+        job = AutostartJob.objects.create(
+            workspace=self.workspace, website_url="https://seller.com", steps=autostart.initial_steps()
+        )
+        self.assertFalse(autostart.job_payload(job)["stalled"])  # just started
+        AutostartJob.objects.filter(pk=job.pk).update(started_at=timezone.now() - timedelta(minutes=15))
+        job.refresh_from_db()
+        self.assertTrue(autostart.job_payload(job)["stalled"])
+        # An agent at work means it is still going.
+        run = agent_runs.start(self.workspace.id, "scout", "Finding prospects")
+        self.assertFalse(autostart.job_payload(job)["stalled"])
+        agent_runs.close(run)
+
+        # Start over: the old job is marked failed; a late run of it does nothing.
+        with patch("apps.outbound.services.autostart.dispatch"), \
+                patch("apps.outbound.api.views.block_reason", return_value=""):
+            res = self.client_for().post(
+                f"/api/v1/{self.workspace.id}/outbound/autostart/", {"restart": True}, format="json"
+            )
+        self.assertEqual(res.status_code, 202, res.content)
+        job.refresh_from_db()
+        self.assertEqual(job.status, AutostartJob.Status.FAILED)
+        with patch("apps.outbound.services.autostart._learn") as learn:
+            autostart.run(job.id)
+        learn.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, AutostartJob.Status.FAILED)
+
     def test_bad_pause_body(self):
         res = self.client_for().post(self.url("pause"), {"paused": "yes"}, format="json")
         self.assertEqual(res.status_code, 400)

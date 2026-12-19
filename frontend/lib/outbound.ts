@@ -231,6 +231,8 @@ export type AutostartJob = {
   finished_at?: string | null;
   campaign_ids: string[];
   steps: AutostartStep[];
+  /** Running for a while with no agent at work: the worker likely lost it. */
+  stalled?: boolean;
 };
 
 export type AutostartInput = {

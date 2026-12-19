@@ -16,6 +16,7 @@ skips steps already marked done.
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -34,10 +35,16 @@ STEPS = [
     ("send", "Sending and booking meetings"),
 ]
 MAX_SEGMENTS = 3
+# A running job with no agent at work for this long is offered "Start over".
+STALL_AFTER = timedelta(minutes=10)
 MAX_EXPANSIONS_PER_ROOT = 3
 
 Status = AutostartJob.Status
 Blocker = AutostartJob.Blocker
+
+
+class _Superseded(Exception):
+    """The job was restarted (or ended) elsewhere while this run was going."""
 
 
 class AutostartBlocked(Exception):
@@ -64,7 +71,20 @@ def job_payload(job: AutostartJob | None) -> dict | None:
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         "campaign_ids": [str(cid) for cid in job.campaigns.values_list("id", flat=True)],
         "steps": job.steps or initial_steps(),
+        "stalled": is_stalled(job),
     }
+
+
+def is_stalled(job: AutostartJob) -> bool:
+    """Marked running, but nothing has happened for a while: the worker lost it
+    (restarted or crashed mid-run) or never picked it up."""
+    from apps.outbound.models import AgentRun
+
+    if job.status != Status.RUNNING or not job.started_at:
+        return False
+    if timezone.now() - job.started_at < STALL_AFTER:
+        return False
+    return not AgentRun.objects.filter(workspace_id=job.workspace_id, status=AgentRun.Status.RUNNING).exists()
 
 
 def latest_job(workspace_id) -> AutostartJob | None:
@@ -370,10 +390,10 @@ def _first_tick(job: AutostartJob, campaigns: list[AutopilotCampaign], can_send:
 
 def run(job_id) -> AutostartJob | None:
     job = AutostartJob.objects.select_related("workspace", "created_by").filter(pk=job_id).first()
-    if not job or job.status == Status.DONE:
+    # Only a job still marked running runs: every dispatch sets that first, and
+    # a late delivery for a job that was restarted, finished or held is ignored.
+    if not job or job.status != Status.RUNNING:
         return job
-    if job.status != Status.RUNNING:
-        _finish(job, Status.RUNNING)
     user = job.created_by
     user_id = getattr(user, "id", None)
     profile, _ = CompanyProfile.objects.get_or_create(workspace_id=job.workspace_id)
@@ -409,6 +429,8 @@ def run(job_id) -> AutostartJob | None:
                 _activate(campaign)
             _set_step(job, "send", "done", _send_detail(mailboxes))
             _finish(job, Status.DONE)
+    except _Superseded:
+        logger.info("Autostart job %s was restarted elsewhere; stopping this run", job.id)
     except AutostartBlocked as exc:
         _set_step(job, current, "blocked", str(exc))
         _finish(job, Status.WAITING, blocker=exc.blocker)
@@ -421,7 +443,12 @@ def run(job_id) -> AutostartJob | None:
 
 
 def _hold_if_paused(job: AutostartJob) -> None:
-    """Stop between steps while the team is paused; resuming picks up here."""
+    """Stop between steps while the team is paused; resuming picks up here.
+    Also stops quietly if the job was restarted ("Start over") meanwhile, so an
+    old run never works alongside its replacement."""
+    current = AutostartJob.objects.filter(pk=job.pk).values_list("status", flat=True).first()
+    if current != Status.RUNNING:
+        raise _Superseded()
     if team_pause.is_paused(job.workspace_id):
         raise AutostartBlocked(Blocker.PAUSED, "Paused by you. Resume the team to continue.")
 
