@@ -36,7 +36,7 @@ export function AuthShell({ children, side }) {
       <AuthCarousel />
       <div className="flex w-full flex-col px-6 py-6 sm:px-10 lg:w-[48%] lg:shrink-0 lg:px-16 lg:py-10">
         <Link href="/" className="inline-flex w-fit items-center lg:hidden">
-          <BrandLogo />
+          <BrandLogo onLight />
         </Link>
         <div className="flex flex-1 items-center justify-center py-10">
           <div
@@ -495,7 +495,7 @@ function AuthCarousel() {
       `}</style>
       <div className="relative flex w-full flex-col overflow-hidden rounded-[28px] bg-[#fffdf2] px-10 pb-10 pt-9">
         <Link href="/" className="relative z-10 inline-flex w-fit items-center">
-          <BrandLogo />
+          <BrandLogo onLight />
         </Link>
 
         <div className="relative flex flex-1 items-center justify-center" aria-hidden="true">
