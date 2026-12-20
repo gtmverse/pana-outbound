@@ -66,6 +66,33 @@
   --ring: 245 90% 70%;
 }
 
+/* Always-light areas (sign in / sign up) inside a dark-mode page: restore the
+ * light tokens, so everything reading them (the `.dark input { color:
+ * foreground }` rule, `.dark .bg-white`, shadcn components...) paints dark text
+ * on the white cards instead of near-white text. */
+.dark .card-light-scope {
+  color-scheme: light;
+  --background: 0 0% 100%;
+  --foreground: 222.2 47.4% 11.2%;
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 47.4% 11.2%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 47.4% 11.2%;
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --primary: 245 78% 60%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 210 40% 98%;
+  --ring: 245 78% 60%;
+}
+
 @layer base {
 
   /* Reserve space for scrollbar so Radix dialogs/sheets don’t shift layout when locking scroll */
