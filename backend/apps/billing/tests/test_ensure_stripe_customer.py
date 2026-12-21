@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase
+from stripe import InvalidRequestError
 
 from apps.billing.services.stripe_service import ensure_stripe_customer
 
@@ -84,3 +85,41 @@ class EnsureStripeCustomerTests(SimpleTestCase):
         self.assertEqual(cid, "cus_new")
         stripe.Customer.create.assert_called_once()
         Workspace.objects.filter.return_value.update.assert_called_once()
+
+    @patch("apps.billing.services.stripe_service._configure")
+    @patch("apps.billing.services.stripe_service.stripe")
+    def test_replaces_stored_customer_missing_in_this_mode(self, stripe, _cfg):
+        # Stored id from live mode; the API now runs on a test key.
+        self.workspace.stripe_customer_id = "cus_live_only"
+        stripe.Customer.list.return_value = SimpleNamespace(data=[])
+        stripe.Customer.retrieve.side_effect = InvalidRequestError(
+            "No such customer: 'cus_live_only'",
+            param="id",
+            code="resource_missing",
+        )
+        stripe.Customer.create.return_value = _customer("cus_test_new")
+        with patch("apps.workspaces.models.Workspace") as Workspace:
+            cid = ensure_stripe_customer(
+                workspace=self.workspace,
+                billing_email="arun@gridapps.com",
+                billing_name="Arun",
+            )
+        self.assertEqual(cid, "cus_test_new")
+        stripe.Customer.create.assert_called_once()
+        Workspace.objects.filter.return_value.update.assert_called_once_with(
+            stripe_customer_id="cus_test_new"
+        )
+
+    @patch("apps.billing.services.stripe_service._configure")
+    @patch("apps.billing.services.stripe_service.stripe")
+    def test_keeps_stored_customer_that_exists(self, stripe, _cfg):
+        self.workspace.stripe_customer_id = "cus_stored"
+        stripe.Customer.list.return_value = SimpleNamespace(data=[])
+        stripe.Customer.retrieve.return_value = _customer("cus_stored")
+        cid = ensure_stripe_customer(
+            workspace=self.workspace,
+            billing_email="other@gridapps.com",
+            billing_name="Arun",
+        )
+        self.assertEqual(cid, "cus_stored")
+        stripe.Customer.create.assert_not_called()

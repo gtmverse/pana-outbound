@@ -9,6 +9,7 @@ from typing import Any
 from django.conf import settings
 
 import stripe
+from stripe import InvalidRequestError
 
 from apps.billing.catalog import (
     catalog_by_lookup_key,
@@ -203,6 +204,22 @@ def _remember_stripe_customer(workspace, customer_id: str) -> str:
     return cid
 
 
+def _customer_exists(customer_id: str) -> bool:
+    """
+    Whether this Stripe key can use the customer.
+
+    A stored id from the other mode (live vs test) or a deleted customer
+    makes Checkout fail with "No such customer".
+    """
+    try:
+        customer = stripe.Customer.retrieve(customer_id)
+    except InvalidRequestError as exc:
+        if getattr(exc, 'code', None) == 'resource_missing':
+            return False
+        raise
+    return not getattr(customer, 'deleted', False)
+
+
 def ensure_stripe_customer(*, workspace, billing_email: str, billing_name: str) -> str:
     """
     Return the Stripe customer id for this checkout.
@@ -229,7 +246,14 @@ def ensure_stripe_customer(*, workspace, billing_email: str, billing_name: str) 
             or match_ids[-1]
         )
     elif existing:
-        chosen = existing
+        if _customer_exists(existing):
+            chosen = existing
+        else:
+            logger.warning(
+                'stripe: stored customer %s not found for workspace=%s; creating a new one',
+                existing,
+                workspace.id,
+            )
 
     if chosen:
         return _remember_stripe_customer(workspace, chosen)
