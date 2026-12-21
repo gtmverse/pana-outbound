@@ -11,7 +11,7 @@ import { CalendarClock, ChevronDown, Eye, Loader2, Mail, MailWarning, MessageSqu
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { workspacePath } from "@/lib/workspacePath";
-import { errorMessage, outbound, type ProspectEmail, type ProspectEmails as ProspectEmailsData, type UpcomingEmail } from "@/lib/outbound";
+import { errorMessage, outbound, type ProspectEmail, type ProspectEmails as ProspectEmailsData, type UpcomingEmail, type DraftedSequence } from "@/lib/outbound";
 import { IntentBadge } from "@/components/outbound/agent";
 import { AGENTS, AgentAvatar } from "@/components/outbound/agents";
 import { useAccess } from "@/lib/permissions";
@@ -225,6 +225,70 @@ function UpcomingCard({ u, defaultOpen }: { u: UpcomingEmail; defaultOpen: boole
   );
 }
 
+const DRAFT_BLOCKER: Record<DraftedSequence["blocker"], string> = {
+  mailbox: "Not scheduled: connect a mailbox and Relay starts sending.",
+  segment: "Not scheduled: this segment isn't live yet.",
+  approval: "Not scheduled: waiting for your approval of the first batch.",
+  next_run: "Relay schedules these on its next run.",
+};
+
+/** Emails Quill wrote that aren't scheduled yet (e.g. no mailbox connected). */
+function DraftedCard({ d, workspaceId, canConnect }: { d: DraftedSequence; workspaceId: string; canConnect: boolean }) {
+  const [open, setOpen] = useState<number | null>(d.emails[0]?.step ?? null);
+  return (
+    <div className="overflow-hidden rounded-2xl border border-dashed border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/10">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+        <AgentAvatar id="quill" size="sm" />
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="font-medium text-gray-900 dark:text-foreground">
+            Written by Quill: {d.emails.length} email{d.emails.length === 1 ? "" : "s"} ready
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {DRAFT_BLOCKER[d.blocker]} · {d.segment.name}
+          </p>
+        </div>
+        {d.blocker === "mailbox" && canConnect ? (
+          <Button asChild size="sm" variant="outline" className="bg-white dark:bg-card">
+            <Link href={workspacePath(workspaceId, "/settings/integrations")}>Connect a mailbox</Link>
+          </Button>
+        ) : null}
+      </div>
+      <ol className="divide-y divide-dashed divide-amber-200 border-t border-dashed border-amber-200 dark:divide-amber-900/50 dark:border-amber-900/50">
+        {d.emails.map((e) => {
+          const expanded = open === e.step;
+          return (
+            <li key={e.step}>
+              <button
+                type="button"
+                onClick={() => setOpen(expanded ? null : e.step)}
+                aria-expanded={expanded}
+                className="flex w-full items-center gap-2 px-4 py-2.5 text-left"
+              >
+                <span className="rounded-md bg-gray-900 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-gray-900">
+                  Step {e.step}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900 dark:text-foreground">{e.subject}</span>
+                <span className="shrink-0 text-[11px] text-gray-400">
+                  {e.delay_days ? `${e.delay_days} days after the last` : "First email"}
+                </span>
+                <ChevronDown className={cn("h-4 w-4 shrink-0 text-gray-400 transition-transform", expanded && "rotate-180")} />
+              </button>
+              {expanded ? (
+                <div className="px-4 pb-4">
+                  {d.to ? <p className="mb-2 text-[11px] text-gray-500">To {d.to}</p> : null}
+                  <div className="whitespace-pre-line text-sm leading-relaxed text-gray-800 dark:text-foreground">
+                    {htmlToText(e.body_html) || "(empty)"}
+                  </div>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 type ComposeMode = "reply" | "new";
 
 function Composer({
@@ -356,7 +420,9 @@ export function ProspectEmails({
 }) {
   const [mode, setMode] = useState<ComposeMode>("reply");
   const [focusKey, setFocusKey] = useState(0);
-  const canSend = useAccess().can("replies", "create");
+  const access = useAccess();
+  const canSend = access.can("replies", "create");
+  const canConnect = access.can("mailboxes", "edit");
   const { data, error, isLoading, mutate } = useSWR(
     ["prospect-emails", workspaceId, leadId],
     () => outbound.getProspectEmails(workspaceId, leadId),
@@ -377,6 +443,7 @@ export function ProspectEmails({
   }
 
   const { messages, upcoming, summary } = data;
+  const drafts = data.drafts ?? [];
   const lastIndex = messages.length - 1;
   const canReply = messages.some((m) => !m.new_thread && (m.kind === "sequence" || m.kind === "reply"));
   const compose = (m: ComposeMode) => {
@@ -411,13 +478,18 @@ export function ProspectEmails({
         ))}
       </div>
 
+      {/* Written but not scheduled yet */}
+      {drafts.map((d) => (
+        <DraftedCard key={d.segment.id} d={d} workspaceId={workspaceId} canConnect={canConnect} />
+      ))}
+
       {/* Next scheduled step */}
       {upcoming.map((u) => (
         <UpcomingCard key={`${u.step}-${u.segment?.id ?? ""}`} u={u} defaultOpen={messages.length === 0} />
       ))}
 
       {/* Thread */}
-      {messages.length === 0 && upcoming.length > 0 ? null : messages.length === 0 ? (
+      {messages.length === 0 && (upcoming.length > 0 || drafts.length > 0) ? null : messages.length === 0 ? (
         <div className="flex flex-col items-center rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-border">
           <AgentAvatar id="quill" size="lg" />
           <p className="mt-3 text-sm font-medium text-gray-900 dark:text-foreground">No emails yet</p>
