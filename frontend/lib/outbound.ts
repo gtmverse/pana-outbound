@@ -420,9 +420,18 @@ export type UpcomingEmail = {
   segment: { id: string; name: string } | null;
 };
 
+/** Emails Quill wrote that aren't scheduled yet, and why. */
+export type DraftedSequence = {
+  segment: { id: string; name: string };
+  blocker: "mailbox" | "segment" | "approval" | "next_run";
+  to: string;
+  emails: { step: number; delay_days: number; subject: string; body_html: string }[];
+};
+
 export type ProspectEmails = {
   messages: ProspectEmail[];
   upcoming: UpcomingEmail[];
+  drafts?: DraftedSequence[];
   summary: { sent: number; opened: number; replies: number; answered: number; by_you?: number };
 };
 

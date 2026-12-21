@@ -13,7 +13,7 @@ from django.utils import timezone
 from apps.email_campaigns.models import EmailReply, EmailSendLog, SendLogSource, SequenceEnrollment
 from apps.email_campaigns.models import EnrollmentStatus
 from apps.email_campaigns.services.template_render import render_email_content, step_content_for_lead
-from apps.outbound.models import AutopilotCampaign, ProspectMessage, ReplyTriage
+from apps.outbound.models import AutopilotCampaign, CampaignLead, ProspectMessage, ReplyTriage
 from apps.outbound.services.reply_agent import reply_text
 
 
@@ -29,6 +29,50 @@ def _manual_item(base: dict, manual) -> dict:
 def _segment_for(sequence_id) -> dict | None:
     c = AutopilotCampaign.objects.filter(email_sequence_id=sequence_id).only("id", "name").first()
     return {"id": str(c.id), "name": c.name} if c else None
+
+
+def _draft_blocker(campaign: AutopilotCampaign) -> str:
+    """Why written emails aren't scheduled yet: mailbox | segment | approval | next_run."""
+    from apps.outbound.services.autostart import healthy_workspace_mailboxes
+
+    if not healthy_workspace_mailboxes(campaign.workspace_id):
+        return "mailbox"
+    if campaign.status != AutopilotCampaign.Status.ACTIVE:
+        return "segment"
+    if campaign.mode == AutopilotCampaign.Mode.REVIEW_FIRST:
+        return "approval"
+    return "next_run"
+
+
+def _unscheduled_drafts(workspace_id, lead, enrolled_sequence_ids: set) -> list[dict]:
+    """Emails Quill wrote for this prospect that aren't in a sequence yet
+    (e.g. no mailbox connected), so the team can read them before they send."""
+    workspace = getattr(lead, "workspace", None)
+    out = []
+    rows = CampaignLead.objects.filter(
+        lead=lead, campaign__workspace_id=workspace_id, stage=CampaignLead.Stage.DRAFTED
+    ).select_related("campaign", "campaign__email_sequence")
+    for cl in rows:
+        campaign = cl.campaign
+        sequence = campaign.email_sequence
+        if sequence is None or sequence.id in enrolled_sequence_ids:
+            continue
+        emails = []
+        for step in sequence.steps.order_by("step_order"):
+            step_subject, step_body = step_content_for_lead(step, lead)
+            subject, body_html = render_email_content(
+                subject=step_subject, body_html=step_body, lead=lead, workspace=workspace,
+                email_template=step.email_template,
+            )
+            emails.append({"step": step.step_order, "delay_days": step.delay_days, "subject": subject, "body_html": body_html})
+        if emails:
+            out.append({
+                "segment": {"id": str(campaign.id), "name": campaign.name},
+                "blocker": _draft_blocker(campaign),
+                "to": lead.email or "",
+                "emails": emails,
+            })
+    return out
 
 
 def thread(workspace_id, lead) -> dict:
@@ -125,11 +169,14 @@ def thread(workspace_id, lead) -> dict:
         }
         items.append(_manual_item(base, manual))
 
+    drafts = _unscheduled_drafts(workspace_id, lead, {e.sequence_id for e in enrollments})
+
     items.sort(key=lambda m: m["at"] or timezone.now().isoformat())
     sent = [m for m in items if m["direction"] == "out" and m["status"] == "sent"]
     return {
         "messages": items,
         "upcoming": upcoming,
+        "drafts": drafts,
         "summary": {
             "sent": len(sent),
             "opened": sum(1 for m in sent if m.get("opened_at")),
