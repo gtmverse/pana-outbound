@@ -22,10 +22,22 @@ from apps.outbound.api.serializers import (
     CampaignSerializer,
     CampaignUpdateSerializer,
     CompanyProfileSerializer,
+    EventCampaignSerializer,
+    EventDetailsSerializer,
+    EventGroupsSerializer,
+    EventProspectStartSerializer,
     ICPFromTextSerializer,
     ICPSerializer,
 )
-from apps.outbound.models import Account, AutopilotCampaign, AutostartJob, CampaignLead, CompanyProfile, ICP
+from apps.outbound.models import (
+    Account,
+    AutopilotCampaign,
+    AutostartJob,
+    CampaignLead,
+    CompanyProfile,
+    EventProspectJob,
+    ICP,
+)
 from apps.outbound.services import ai, apollo_sourcing, autopilot, credits
 from apps.outbound.services.campaign_builder import CampaignBuildError, auto_create_campaign
 from apps.outbound.services.website import block_reason, normalize_url
@@ -172,6 +184,188 @@ class AutostartView(OutboundView, APIView):
         return Response(autostart.job_payload(job), status=status.HTTP_202_ACCEPTED)
 
 
+# ------------------------------------------------------- event prospecting
+
+
+class EventHashtagsView(OutboundView, APIView):
+    """POST event details -> suggested LinkedIn hashtags (OpenAI)."""
+
+    area = "prospects"
+
+    def post(self, request, workspace_id):
+        from apps.outbound.services import event_prospects
+
+        serializer = EventDetailsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            tags = event_prospects.suggest_hashtags(workspace_id, serializer.validated_data, user_id=request.user.id)
+        except credits.InsufficientCredits:
+            return _error("Not enough credits to suggest hashtags.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        except ai.AIError as exc:
+            return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
+        return Response({"hashtags": tags})
+
+
+class EventReadView(OutboundView, APIView):
+    """POST {event_url} -> event name, dates, location, summary and hashtags read from the page."""
+
+    area = "prospects"
+
+    def post(self, request, workspace_id):
+        from apps.outbound.services import event_prospects
+        from apps.outbound.services.website import WebsiteFetchError
+
+        url = normalize_url(str(request.data.get("event_url") or ""))
+        if not url:
+            return _error("Enter the event's web page.", status.HTTP_400_BAD_REQUEST)
+        reason = block_reason(url)
+        if reason:
+            return _error(reason, status.HTTP_400_BAD_REQUEST)
+        try:
+            details = event_prospects.read_event(workspace_id, url, user_id=request.user.id)
+        except WebsiteFetchError as exc:
+            return _error(str(exc), status.HTTP_422_UNPROCESSABLE_ENTITY)
+        except credits.InsufficientCredits:
+            return _error("Not enough credits to read the event page.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        except ai.AIError as exc:
+            return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
+        return Response(details)
+
+
+class EventProspectJobListView(OutboundView, APIView):
+    """GET: recent event runs. POST: start a run (event details + hashtags)."""
+
+    area = "prospects"
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services.event_prospects import job_payload
+
+        jobs = EventProspectJob.objects.filter(workspace_id=workspace_id)[:20]
+        return Response({"results": [job_payload(job, with_people=False) for job in jobs]})
+
+    def post(self, request, workspace_id):
+        from apps.outbound.services import apify, event_prospects
+
+        serializer = EventProspectStartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        hashtags = event_prospects.clean_hashtags(data["hashtags"])
+        if not hashtags:
+            return _error("Add at least one hashtag.")
+        if not apify.is_configured():
+            return _error("LinkedIn search is not configured on this server (APIFY_API_TOKEN).", status.HTTP_503_SERVICE_UNAVAILABLE)
+        running = _working_event_job(workspace_id)
+        if running:
+            return _error(
+                "An event search is already running. Wait for it to finish.",
+                status.HTTP_409_CONFLICT,
+                job=event_prospects.job_payload(running, with_people=False),
+            )
+        job = event_prospects.start(self.workspace(), user=request.user, data=data, hashtags=hashtags)
+        return Response(event_prospects.job_payload(job), status=status.HTTP_202_ACCEPTED)
+
+
+def _working_event_job(workspace_id) -> EventProspectJob | None:
+    S = EventProspectJob.Status
+    return EventProspectJob.objects.filter(workspace_id=workspace_id, status__in=(S.SEARCHING, S.ADDING)).first()
+
+
+def _ready_event_job(workspace_id, job_id) -> tuple[EventProspectJob, Response | None]:
+    """(job, None) when its groups can be acted on, else (job, error response)."""
+    job = get_object_or_404(EventProspectJob, pk=job_id, workspace_id=workspace_id)
+    if job.status not in (EventProspectJob.Status.READY, EventProspectJob.Status.DONE):
+        return job, _error("Wait for the current step to finish first.", status.HTTP_409_CONFLICT)
+    return job, None
+
+
+class EventProspectJobDetailView(OutboundView, APIView):
+    area = "prospects"
+
+    def get(self, request, workspace_id, job_id):
+        from apps.outbound.services.event_prospects import job_payload
+
+        job = get_object_or_404(EventProspectJob, pk=job_id, workspace_id=workspace_id)
+        return Response(job_payload(job))
+
+
+class EventAddProspectsView(OutboundView, APIView):
+    """POST {group_ids}: look the picked groups up in Apollo and add them as prospects."""
+
+    area = "prospects"
+
+    def post(self, request, workspace_id, job_id):
+        from apps.outbound.services import event_prospects
+
+        serializer = EventGroupsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        job, not_ready = _ready_event_job(workspace_id, job_id)
+        if not_ready:
+            return not_ready
+        if not event_prospects.selected_people(job, serializer.validated_data["group_ids"]):
+            return _error("Pick at least one group with people in it.")
+        if credits.available_credits(workspace_id) < credits.action_cost(credits.ACTION_PROSPECT_UNLOCK):
+            return _error("Not enough credits to add prospects.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        job = event_prospects.add_prospects(job, serializer.validated_data["group_ids"])
+        return Response(event_prospects.job_payload(job), status=status.HTTP_202_ACCEPTED)
+
+
+class EventSequenceView(OutboundView, APIView):
+    """POST {group_ids}: write the event email sequence for review (not saved)."""
+
+    area = "segments"
+    method_actions = {"POST": "create"}
+
+    def post(self, request, workspace_id, job_id):
+        from apps.outbound.services import event_campaign
+
+        serializer = EventGroupsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        job, not_ready = _ready_event_job(workspace_id, job_id)
+        if not_ready:
+            return not_ready
+        try:
+            steps = event_campaign.draft_sequence(job, serializer.validated_data["group_ids"], user_id=request.user.id)
+        except credits.InsufficientCredits:
+            return _error("Not enough credits to write the emails.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        except event_campaign.EventCampaignError as exc:
+            return _error(str(exc))
+        except ai.AIError as exc:
+            return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
+        return Response({"steps": steps})
+
+
+class EventCampaignView(OutboundView, APIView):
+    """POST: create the event campaign (draft) for the picked groups. Launch it
+    with POST campaigns/<id>/launch/."""
+
+    area = "segments"
+    method_actions = {"POST": "create"}
+
+    def post(self, request, workspace_id, job_id):
+        from apps.outbound.services import event_campaign
+
+        serializer = EventCampaignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        job, not_ready = _ready_event_job(workspace_id, job_id)
+        if not_ready:
+            return not_ready
+        try:
+            campaign = event_campaign.create_campaign(
+                job,
+                group_ids=data["group_ids"],
+                steps=data["steps"],
+                mailbox_ids=data["mailbox_ids"],
+                mode=data["mode"],
+                budget=data.get("budget") or {},
+                name=(data.get("name") or "").strip(),
+                user=request.user,
+            )
+        except (event_campaign.EventCampaignError, CampaignBuildError) as exc:
+            return _error(str(exc))
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_201_CREATED)
+
+
 class AgentCommandView(OutboundView, APIView):
     """POST {"text": ...}: one plain-language instruction for the agent."""
     area = "segments"
@@ -252,7 +446,8 @@ class ICPListCreateView(OutboundView, generics.ListCreateAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        return ICP.objects.filter(workspace_id=self.kwargs["workspace_id"])
+        # Event ICPs only describe an event campaign's fixed list; they can't drive a search.
+        return ICP.objects.filter(workspace_id=self.kwargs["workspace_id"]).exclude(source=ICP.Source.EVENT)
 
     def perform_create(self, serializer):
         serializer.save(

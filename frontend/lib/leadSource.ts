@@ -15,6 +15,7 @@ export const LEAD_SOURCE_LABELS: Record<string, string> = {
   "zoho-crm": "Zoho CRM",
   "microsoft-dynamics-365": "Microsoft Dynamics 365",
   knowlarity: "Knowlarity Call",
+  event_linkedin: "Event (LinkedIn)",
 };
 
 export const LEAD_SOURCE_FILTER_OPTIONS = [
@@ -29,6 +30,7 @@ export const LEAD_SOURCE_FILTER_OPTIONS = [
   { value: "demo_booking", label: "Demo Booking" },
   { value: "calendly", label: "Calendly" },
   { value: "google_meet", label: "Google Meet" },
+  { value: "event_linkedin", label: "Event (LinkedIn)" },
 ] as const;
 
 export function leadSourceLabel(

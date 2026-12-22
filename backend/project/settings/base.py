@@ -578,6 +578,16 @@ CAL_WEBHOOK_SECRET = env('CAL_WEBHOOK_SECRET', default='').strip()
 # Apollo.io API
 APOLLO_API_KEY = env('APOLLO_API_KEY', default='')
 
+# Apify (LinkedIn hashtag scraping for event prospecting) — console.apify.com/account/integrations
+APIFY_API_TOKEN = env('APIFY_API_TOKEN', default='').strip()
+APIFY_RUN_TIMEOUT = env.int('APIFY_RUN_TIMEOUT', default=600)
+APIFY_POLL_INTERVAL = env.int('APIFY_POLL_INTERVAL', default=5)
+# JSON object merged over the default actors, e.g. {"linkedin_posts": "owner/actor"}.
+APIFY_ACTOR_OVERRIDES = env.json('APIFY_ACTOR_OVERRIDES', default={})
+# Most people one event search keeps from LinkedIn. Searching is free per person;
+# only the people the user then picks are looked up in Apollo (paid).
+EVENT_PROSPECTS_MAX_PEOPLE = env.int('EVENT_PROSPECTS_MAX_PEOPLE', default=200)
+
 # Email campaigns: UI gated by NEXT_PUBLIC_EMAIL_CAMPAIGNS_ENABLED.
 # Plan checks are off until EMAIL_CAMPAIGNS_ENFORCE_PLAN=true.
 EMAIL_CAMPAIGNS_ENFORCE_PLAN = env.bool('EMAIL_CAMPAIGNS_ENFORCE_PLAN', default=False)

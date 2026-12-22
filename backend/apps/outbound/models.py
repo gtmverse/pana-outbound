@@ -69,6 +69,7 @@ class ICP(models.Model):
     class Source(models.TextChoices):
         WEBSITE_AI = "website_ai", "Suggested from website"
         USER = "user", "Defined by user"
+        EVENT = "event", "People at an event"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(
@@ -203,6 +204,15 @@ class AutopilotCampaign(models.Model):
     # The website the segment was suggested from ("" for segments made by hand).
     # Kept on the segment: the workspace's profile changes when another site is analyzed.
     source_website = models.URLField(max_length=500, blank=True, default="")
+    # Event campaigns email a fixed list (people found posting about the event,
+    # queued as SOURCED campaign leads) instead of paging an Apollo search.
+    event_job = models.ForeignKey(
+        "outbound.EventProspectJob",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="campaigns",
+    )
     mailboxes = models.ManyToManyField(
         "email_campaigns.MailboxConnection",
         blank=True,
@@ -381,6 +391,78 @@ class AutostartJob(models.Model):
     class Meta:
         db_table = "outbound_autostart_jobs"
         ordering = ["-started_at"]
+
+
+class EventProspectJob(models.Model):
+    """The people posting about an event on LinkedIn, and what was done with them.
+
+    searching  hashtags -> Apify LinkedIn post search -> unique post authors,
+               grouped by AI into "who to meet" groups (no per-person cost)
+    ready      the user picks groups, then either
+    adding       Apollo-matches them into prospects (Lead, source "event_linkedin"), or
+               starts an event campaign (AutopilotCampaign.event_job) that does
+               the matching and emailing person by person
+    done / failed
+
+    steps: [{key, label, status, detail}] with keys search, group, enrich, save.
+    groups: [{id, name, description, who, goal, people, companies}]
+    people: [{name, headline, profile_url, handle, post_url, hashtag, engagement,
+              group, status, lead_id, email, title, company}]
+    where status is pending|added|existing|not_found|no_credits|failed.
+    """
+
+    class Status(models.TextChoices):
+        SEARCHING = "searching", "Searching"
+        READY = "ready", "Ready"
+        ADDING = "adding", "Adding prospects"
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+
+    class Role(models.TextChoices):
+        ATTENDING = "attending", "Attending"
+        EXHIBITING = "exhibiting", "Exhibiting"
+        SPONSORING = "sponsoring", "Sponsoring"
+        SPEAKING = "speaking", "Speaking"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="event_prospect_jobs",
+    )
+    event_name = models.CharField(max_length=255)
+    event_description = models.TextField(blank=True, default="")
+    event_url = models.URLField(max_length=500, blank=True, default="")
+    event_date = models.CharField(max_length=100, blank=True, default="")
+    event_location = models.CharField(max_length=255, blank=True, default="")
+    # How the user's team takes part, e.g. exhibiting at booth "B12".
+    event_role = models.CharField(max_length=16, choices=Role.choices, default=Role.ATTENDING)
+    booth = models.CharField(max_length=100, blank=True, default="")
+    hashtags = models.JSONField(default=list, blank=True)
+    # Most people kept from the LinkedIn search (most engaged first).
+    max_people = models.PositiveIntegerField(default=200)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.SEARCHING)
+    steps = models.JSONField(default=list, blank=True)
+    groups = models.JSONField(default=list, blank=True)
+    people = models.JSONField(default=list, blank=True)
+    posts_found = models.PositiveIntegerField(default=0)
+    people_found = models.PositiveIntegerField(default=0)
+    prospects_added = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "outbound_event_prospect_jobs"
+        ordering = ["-started_at"]
+        indexes = [models.Index(fields=["workspace", "-started_at"])]
 
 
 class ReplyTriage(models.Model):

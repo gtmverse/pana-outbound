@@ -4,6 +4,13 @@ from apps.outbound.api import reply_views, views
 
 urlpatterns = [
     path("autostart/", views.AutostartView.as_view(), name="outbound-autostart"),
+    path("events/hashtags/", views.EventHashtagsView.as_view(), name="outbound-event-hashtags"),
+    path("events/read/", views.EventReadView.as_view(), name="outbound-event-read"),
+    path("events/", views.EventProspectJobListView.as_view(), name="outbound-event-jobs"),
+    path("events/<uuid:job_id>/", views.EventProspectJobDetailView.as_view(), name="outbound-event-job-detail"),
+    path("events/<uuid:job_id>/add-prospects/", views.EventAddProspectsView.as_view(), name="outbound-event-add-prospects"),
+    path("events/<uuid:job_id>/sequence/", views.EventSequenceView.as_view(), name="outbound-event-sequence"),
+    path("events/<uuid:job_id>/campaign/", views.EventCampaignView.as_view(), name="outbound-event-campaign"),
     path("agent/command/", views.AgentCommandView.as_view(), name="outbound-agent-command"),
     path("overview/", views.OverviewView.as_view(), name="outbound-overview"),
     path("insights/", views.InsightsView.as_view(), name="outbound-insights"),
