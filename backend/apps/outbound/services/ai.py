@@ -115,6 +115,38 @@ class AgentPlan(BaseModel):
     actions: list[CommandAction]
 
 
+class EventHashtags(BaseModel):
+    # Without the leading "#", e.g. "SaaStr2026".
+    hashtags: list[str]
+
+
+class EventPage(BaseModel):
+    event_name: str
+    # As written on the page, e.g. "Mar 3–5, 2027"; "" when not stated.
+    event_date: str
+    event_location: str
+    # One or two sentences: what it is and who goes.
+    event_description: str
+    # Without the leading "#".
+    hashtags: list[str]
+
+
+class EventGroup(BaseModel):
+    name: str
+    # Who they are and why they matter to the seller, one sentence.
+    description: str
+    # Typical titles, short, e.g. "Head of Field Marketing, Event Manager".
+    who: str
+    # What to ask them for at the event, e.g. "Demo at your booth".
+    goal: str
+    # Ids of the people in this group (from the people list).
+    member_ids: list[int]
+
+
+class EventGroups(BaseModel):
+    groups: list[EventGroup]
+
+
 # ---------------------------------------------------------------- client
 
 
@@ -270,6 +302,146 @@ def icp_from_text(text: str, profile_summary: str = "") -> ICPDraft:
         + FILTER_GUIDE
     )
     return _parse(ICPDraft, system=system, prompt=prompt, effort="low", max_tokens=4000)
+
+
+def clean_hashtag(value: str) -> str:
+    """'#Saa Str 2026!' -> 'SaaStr2026'. LinkedIn hashtags are letters, digits and underscores."""
+    return "".join(ch for ch in (value or "") if ch.isalnum() or ch == "_")[:60]
+
+
+def event_hashtags(event: dict, *, limit: int = 8) -> list[str]:
+    """LinkedIn hashtags people use when posting about this event (no '#')."""
+    system = (
+        "You know how people tag LinkedIn posts about conferences, trade shows and "
+        "industry events. You suggest the hashtags attendees, speakers, sponsors and "
+        "organizers actually use, so a search on them finds the people at the event."
+    )
+    prompt = (
+        "<event>\n" + json.dumps(event, ensure_ascii=False) + "\n</event>\n\n"
+        f"Return up to {limit} LinkedIn hashtags, most specific first:\n"
+        "- The event's own tags first: its name in CamelCase, its acronym or short name, "
+        "and name plus year (e.g. SaaStrAnnual2026, SaaStr2026).\n"
+        "- Then at most 3 narrower topic tags that posts about this event would use "
+        "(e.g. a city plus topic like LondonTechWeek). Never generic tags like "
+        "Networking, Business, Innovation, AI or Technology on their own.\n"
+        "- No '#', no spaces, no punctuation. Do not invent an acronym the event doesn't use."
+    )
+    result = _parse(EventHashtags, system=system, prompt=prompt, effort="low", max_tokens=2000)
+    seen: set[str] = set()
+    tags: list[str] = []
+    for raw in result.hashtags:
+        tag = clean_hashtag(raw)
+        if tag and tag.lower() not in seen:
+            seen.add(tag.lower())
+            tags.append(tag)
+    return tags[:limit]
+
+
+def read_event_page(url: str, text: str, *, limit: int = 8) -> dict:
+    """Event name, dates, location, summary and LinkedIn hashtags from the event's website."""
+    system = (
+        "You read conference and trade-show websites. You pull out the event's facts exactly "
+        "as the site states them, and you know how people tag LinkedIn posts about events."
+    )
+    prompt = (
+        f"<url>{url}</url>\n<site>\n{text[:40000]}\n</site>\n\n"
+        "Return:\n"
+        "- event_name: the event's name with its year if the site gives one.\n"
+        "- event_date and event_location as the site states them; \"\" if it doesn't.\n"
+        "- event_description: one or two plain sentences on what it is and who attends.\n"
+        f"- hashtags: up to {limit} LinkedIn hashtags people use when posting about it, most "
+        "specific first. Any hashtag printed on the site first, then the name in CamelCase, its "
+        "short name or acronym, and name plus year. Never generic tags like Networking or AI. "
+        "No '#', spaces or punctuation."
+    )
+    result = _parse(EventPage, system=system, prompt=prompt, effort="low", max_tokens=3000)
+    seen: set[str] = set()
+    tags: list[str] = []
+    for raw in result.hashtags:
+        tag = clean_hashtag(raw)
+        if tag and tag.lower() not in seen:
+            seen.add(tag.lower())
+            tags.append(tag)
+    return {
+        "event_name": result.event_name.strip()[:255],
+        "event_date": result.event_date.strip()[:100],
+        "event_location": result.event_location.strip()[:255],
+        "event_description": result.event_description.strip()[:2000],
+        "event_url": url,
+        "hashtags": tags[:limit],
+    }
+
+
+EVENT_ROLE_GOALS = (
+    "Goals that fit how the seller takes part: exhibiting -> 'Demo at your booth' or "
+    "'Stop by booth <booth>'; sponsoring -> 'Meet at our sponsor lounge' or a demo; "
+    "speaking -> 'Come to our session' or 'Coffee after the talk'; attending -> "
+    "'Coffee meeting' or '15 minutes at the event'."
+)
+
+
+def group_event_people(event: dict, profile: dict, people: list[dict]) -> list[EventGroup]:
+    """Sort people posting about an event into 2-5 'who to meet' groups.
+
+    people: [{id, name, headline}]. Every id lands in at most one group; people
+    who are clearly not buyers (students, recruiters, the organizer's staff)
+    are left out.
+    """
+    system = (
+        "You are a B2B event strategist. You look at who is posting about an event "
+        "on LinkedIn and decide which of them the seller should meet there, grouped "
+        "by role and the kind of company they are at."
+    )
+    prompt = (
+        "<seller_profile>\n" + json.dumps(profile, ensure_ascii=False) + "\n</seller_profile>\n"
+        "<event>\n" + json.dumps(event, ensure_ascii=False) + "\n</event>\n"
+        "<people>\n" + json.dumps(people, ensure_ascii=False) + "\n</people>\n\n"
+        "Group the people into 2 to 5 groups worth meeting, most valuable to the seller first.\n"
+        "- name: who they are, specific, e.g. 'Field marketing leads at exhibiting B2B companies'.\n"
+        "- description: one sentence on why the seller should meet them.\n"
+        "- who: 2-3 typical titles from their headlines.\n"
+        "- goal: what to ask them for at the event. " + EVENT_ROLE_GOALS + "\n"
+        "- member_ids: the ids from the people list. Each id in at most one group. "
+        "Leave out students, job seekers, recruiters and people with no headline."
+    )
+    result = _parse(EventGroups, system=system, prompt=prompt, effort="low", max_tokens=12000)
+    known = {p["id"] for p in people}
+    seen: set[int] = set()
+    groups = []
+    for group in result.groups:
+        members = [i for i in group.member_ids if i in known and i not in seen]
+        seen.update(members)
+        if members:
+            group.member_ids = members
+            groups.append(group)
+    return groups
+
+
+def write_event_sequence(profile: dict, event: dict, groups: list[dict], *, steps: int = 3) -> SequenceDraft:
+    """A short email sequence asking people at an event to meet there."""
+    system = (
+        "You write concise, specific B2B emails to people going to an event, asking "
+        "for a short meeting there. Plain text, no hype, no fake familiarity, one clear "
+        "ask per email. Never claim results or customers the seller profile does not state."
+    )
+    prompt = (
+        "<seller_profile>\n" + json.dumps(profile, ensure_ascii=False) + "\n</seller_profile>\n"
+        "<event>\n" + json.dumps(event, ensure_ascii=False) + "\n</event>\n"
+        "<audience_groups>\n" + json.dumps(groups, ensure_ascii=False) + "\n</audience_groups>\n\n"
+        f"Write a {steps}-email sequence to these people before the event. "
+        "Step 1 has delay_days 0; follow-ups wait 3 and 4 days.\n"
+        "Rules:\n"
+        "- Name the event and say how the seller takes part (booth, session, attending). "
+        "Ask for the group goal: a time slot at the event, not a call next month.\n"
+        "- The last email is the short 'we're there this week' nudge.\n"
+        "- Under 100 words per email; subject under 7 words, lowercase is fine.\n"
+        "- Start step 1 with the line {personalized_line} on its own, then the email. "
+        "That placeholder is replaced with a researched opener per prospect "
+        "(they posted about the event on LinkedIn).\n"
+        "- You may use these placeholders: {lead_first_name}, {lead_company}, {lead_title}, {sender_name}.\n"
+        "- End each email with {sender_name} on its own line. Separate paragraphs with a blank line."
+    )
+    return _parse(SequenceDraft, system=system, prompt=prompt, effort="medium", max_tokens=6000)
 
 
 def write_sequence(profile: dict, icp: dict, *, steps: int = 3) -> SequenceDraft:

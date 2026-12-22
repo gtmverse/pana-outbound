@@ -636,6 +636,10 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
 
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  // "Upload an attendee list (CSV)" on the home screen links here with ?import=1.
+  useEffect(() => {
+    if (router.isReady && router.query.import === "1") setIsImportModalOpen(true);
+  }, [router.isReady, router.query.import]);
   const [exportingLeads, setExportingLeads] = useState(false);
   const [bulkAssigning, setBulkAssigning] = useState(false);
   const [bulkPushingHubspot, setBulkPushingHubspot] = useState(false);
