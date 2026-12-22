@@ -889,7 +889,7 @@ export function EventCampaignSetup({
                   books {ROLE_GOAL[role]}.
                 </p>
               </div>
-              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+              <div className="flex flex-wrap items-start gap-6 [&>*:first-child]:min-w-0 [&>*:first-child]:flex-[3_1_560px] [&>*:last-child]:min-w-0 [&>*:last-child]:flex-[1_1_300px]">
                 <WhoToMeet
                   job={job}
                   selected={selected}
@@ -905,7 +905,7 @@ export function EventCampaignSetup({
                     />
                   }
                 />
-                <div className="xl:sticky xl:top-20 xl:h-fit">
+                <div className="xl:sticky xl:top-20 xl:h-fit xl:max-w-[360px]">
                   <WhoYoullMeet
                     job={job}
                     selected={selected}
@@ -939,7 +939,7 @@ export function EventCampaignSetup({
 
         {step !== "who" && job ? (
           <>
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="flex flex-wrap items-start gap-6 [&>*:first-child]:min-w-0 [&>*:first-child]:flex-[3_1_560px] [&>*:last-child]:min-w-0 [&>*:last-child]:flex-[1_1_300px]">
               <div className="min-w-0 space-y-4">
                 <div>
                   <p className="inline-flex items-center gap-1.5 text-[13px] text-gray-600 dark:text-muted-foreground">
@@ -1092,7 +1092,7 @@ export function EventCampaignSetup({
               </div>
 
               {/* Launch summary */}
-              <div className="xl:sticky xl:top-20 xl:h-fit">
+              <div className="xl:sticky xl:top-20 xl:h-fit xl:max-w-[360px]">
                 <div className="rounded-2xl bg-[#0f1a12] p-5 text-white">
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10">

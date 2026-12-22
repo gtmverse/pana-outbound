@@ -235,7 +235,7 @@ export function EventResults({
       </div>
 
       {/* Hero + meetings */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="flex flex-wrap items-stretch gap-4 [&>*:first-child]:min-w-0 [&>*:first-child]:flex-[3_1_520px] [&>*:last-child]:min-w-0 [&>*:last-child]:flex-[1_1_300px]">
         <div className="rounded-2xl border border-gray-200/80 bg-white p-6 dark:border-border dark:bg-card">
           <span
             className={cn(
@@ -344,7 +344,7 @@ export function EventResults({
       </div>
 
       {/* Recommendations + booth schedule */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="flex flex-wrap items-stretch gap-4 [&>*:first-child]:min-w-0 [&>*:first-child]:flex-[3_1_520px] [&>*:last-child]:min-w-0 [&>*:last-child]:flex-[1_1_300px]">
         <div className="rounded-2xl border border-gray-200/80 bg-white p-5 dark:border-border dark:bg-card">
           <p className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-foreground">
             <Sparkles className="h-4 w-4 text-[#3f8f43]" /> Atlas recommends
