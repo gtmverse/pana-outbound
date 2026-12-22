@@ -194,6 +194,32 @@ const FINAL_STEPS: { kind: StepKind; label: string; muted?: boolean; hint: strin
   { kind: "linkedin", label: "LinkedIn message", muted: true, hint: "Then a LinkedIn message once they accept" },
 ];
 
+type SeqStep = { kind: StepKind; label: string; muted?: boolean; hint: string };
+type SeqSummary = { steps: SeqStep[]; subtitle: string; footer: string; short: string };
+
+/** What the collapsed sequence card shows: the sample's email + LinkedIn steps, or the emails Quill wrote. */
+function sequenceSummary(plan: EventPlanEmail[], sample: boolean): SeqSummary {
+  if (sample) {
+    return {
+      steps: FINAL_STEPS,
+      subtitle: `Quill wrote ${FINAL_STEPS.length} steps across email and LinkedIn. Each one is personal to the prospect.`,
+      footer: "Connected prospects get the email; the rest get a connection request, then a message. Any reply stops it.",
+      short: `${FINAL_STEPS.length} steps · email + LinkedIn`,
+    };
+  }
+  let day = 1;
+  const steps = planToSteps(plan).map((st, i) => {
+    if (i > 0) day += st.delay_days;
+    return { kind: "email" as const, label: i === 0 ? "Email · day 1" : `Follow-up · day ${day}`, hint: st.subject || plan[i]?.description || "" };
+  });
+  return {
+    steps,
+    subtitle: `Quill wrote ${steps.length} email${steps.length === 1 ? "" : "s"} around the event. Each one is personal to the prospect.`,
+    footer: "Anyone who replies leaves the sequence. Echo answers and books the meeting.",
+    short: `${steps.length} email${steps.length === 1 ? "" : "s"}`,
+  };
+}
+
 function StepIcon({ kind, muted }: { kind: StepKind; muted?: boolean }) {
   if (kind === "check") return <GitBranch className={cn("h-3.5 w-3.5", muted ? "text-gray-400" : "text-[#3f8f43]")} />;
   if (kind === "email") {
@@ -241,12 +267,14 @@ function SequenceSection({
   setPlan,
   writing,
   onRewrite,
+  seq,
 }: {
   n: number;
   plan: EventPlanEmail[];
   setPlan: (fn: (p: EventPlanEmail[]) => EventPlanEmail[]) => void;
   writing: boolean;
   onRewrite: () => void;
+  seq: SeqSummary;
 }) {
   const [editing, setEditing] = useState(false);
   const [openEmails, setOpenEmails] = useState<string[]>([]);
@@ -261,7 +289,7 @@ function SequenceSection({
           <p className="text-xs text-muted-foreground">
             {writing
               ? "Quill is timing each email around the event…"
-              : `Quill wrote ${FINAL_STEPS.length} steps across email and LinkedIn. Each one is personal to the prospect.`}
+              : seq.subtitle}
           </p>
         </div>
         {!writing ? (
@@ -290,7 +318,7 @@ function SequenceSection({
         /* Compact: the final steps in a row */
         <div className="mt-4 rounded-xl bg-[#f3f8ee] p-4 dark:bg-[#3f8f43]/10">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-            {FINAL_STEPS.map((st, i) => (
+            {seq.steps.map((st, i) => (
               <span key={st.label} className="flex items-center gap-2">
                 <button
                   type="button"
@@ -306,14 +334,14 @@ function SequenceSection({
                   <StepIcon kind={st.kind} muted={st.muted} />
                   {i + 1} · {st.label}
                 </button>
-                {i < FINAL_STEPS.length - 1 ? (
-                  <ChevronRight className={cn("h-3.5 w-3.5", FINAL_STEPS[i + 1].muted ? "text-gray-300" : "text-gray-500")} />
+                {i < seq.steps.length - 1 ? (
+                  <ChevronRight className={cn("h-3.5 w-3.5", seq.steps[i + 1].muted ? "text-gray-300" : "text-gray-500")} />
                 ) : null}
               </span>
             ))}
           </div>
           <p className="mt-3 text-[13px] text-gray-600 dark:text-muted-foreground">
-            Connected prospects get the email; the rest get a connection request, then a message. Any reply stops it.
+            {seq.footer}
           </p>
         </div>
       ) : (
@@ -327,6 +355,7 @@ function SequenceSection({
             {PLAN_PHASES.map(({ id, label, tint, dot }) => {
               const emails = plan.filter((e) => e.phase === id);
               const pending = writing && !emails.length;
+              if (!writing && !emails.length) return null;
               return (
                 <div key={id} className={cn("rounded-xl border p-2 transition-opacity", tint, pending && "opacity-50")}>
                   <p className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-600">
@@ -504,11 +533,11 @@ export function EventCampaignSetup({
       setJobId(started.id);
     } catch (err) {
       const message = errorMessage(err, "Could not start the search.");
-      if (isSetupMissing(message)) {
+      if (MOCK_EVENT_FLOW && isSetupMissing(message)) {
         toast(`${message} Showing a sample instead.`, { duration: 6000 });
         setJobId(SAMPLE_EVENT_ID);
       } else {
-        toast.error(message);
+        toast.error(isSetupMissing(message) ? `Not set up on the server yet: ${message}` : message, { duration: 8000 });
       }
     } finally {
       setPhase(null);
@@ -723,6 +752,7 @@ export function EventCampaignSetup({
   const peopleCount = picked.reduce((n, g) => n + g.people, 0);
   const ready = job && (job.status === "ready" || job.status === "done");
   const days = daysToGo(job?.event_date);
+  const seq = sequenceSummary(plan, isSample);
   const defaultName = job ? `${job.event_name}${job.booth ? ` · booth ${job.booth}` : ""}` : "";
 
   if (launched && job) {
@@ -811,12 +841,14 @@ export function EventCampaignSetup({
                     </Button>
                   </form>
                 </Panel>
-                <p className="text-center text-xs text-muted-foreground">
+                {MOCK_EVENT_FLOW ? (
+                  <p className="text-center text-xs text-muted-foreground">
                     Just looking?{" "}
                     <button type="button" className="font-medium text-primary hover:underline" onClick={() => setJobId(SAMPLE_EVENT_ID)}>
                       See a sample event
                     </button>
                   </p>
+                ) : null}
                 {reusable.length ? (
                   <Panel title="Or pick an event you already searched">
                     <div className="space-y-2">
@@ -965,7 +997,7 @@ export function EventCampaignSetup({
                       </span>
                     </p>
                     <p className="truncate text-xs text-white/60">
-                      {FINAL_STEPS.length} steps across email and LinkedIn, timed to the event. Echo books demos into your booth schedule.
+                      {seq.short}, timed to the event. Echo books demos into your booth schedule.
                     </p>
                   </div>
                 </div>
@@ -1017,7 +1049,7 @@ export function EventCampaignSetup({
                   </div>
                 </div>
 
-                <SequenceSection n={2} plan={plan} setPlan={setPlan} writing={writing} onRewrite={() => void writeSequence()} />
+                <SequenceSection n={2} plan={plan} setPlan={setPlan} writing={writing} onRewrite={() => void writeSequence()} seq={seq} />
 
                 {/* Send from */}
                 <div className="rounded-2xl border border-gray-200/80 bg-white p-5 dark:border-border dark:bg-card">
@@ -1110,7 +1142,7 @@ export function EventCampaignSetup({
                       ["Who", picked.map((g) => g.name).join(", ") || "—"],
                       ["People reached", `${peopleCount} people`],
                       ["Run mode", mode === "autopilot" ? "Full autopilot" : "Review first"],
-                      ["Sequence", `${FINAL_STEPS.length} steps · email + LinkedIn`],
+                      ["Sequence", seq.short],
                       ["Send from", `${mailboxIds.length} mailbox${mailboxIds.length === 1 ? "" : "es"}`],
                       ["Budget", budget.max_total_credits ? `${budget.max_total_credits} credits` : "No limit"],
                     ].map(([k, v]) => (
