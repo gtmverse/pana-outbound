@@ -410,6 +410,31 @@ class ApiTests(AutopilotTestBase):
         self.assertEqual(rows[str(self.campaign.id)]["source_website"], "https://acme.io/")
         self.assertEqual(rows[str(manual.id)]["source_website"], "")
 
+    def test_suggested_segment_keeps_its_website(self):
+        from importlib import import_module
+
+        from django.apps import apps as django_apps
+
+        from apps.outbound.models import CompanyProfile
+        from apps.outbound.services.campaign_builder import _suggested_from
+
+        CompanyProfile.objects.update_or_create(workspace=self.workspace, defaults={"website_url": "https://gtmverse.com/"})
+        self.icp.source = ICP.Source.WEBSITE_AI
+        self.icp.save(update_fields=["source"])
+        self.assertEqual(_suggested_from(self.workspace, self.icp), "https://gtmverse.com/")
+
+        # Segments created before the field existed are filled in by the migration.
+        manual_icp = ICP.objects.create(workspace=self.workspace, name="Typed in", source=ICP.Source.USER)
+        manual = AutopilotCampaign.objects.create(workspace=self.workspace, name="By hand", icp=manual_icp)
+        backfill = import_module("apps.outbound.migrations.0006_campaign_source_website").backfill_source_website
+        backfill(django_apps, None)
+        self.campaign.refresh_from_db()
+        manual.refresh_from_db()
+        self.assertEqual(self.campaign.source_website, "https://gtmverse.com/")
+        self.assertEqual(manual.source_website, "")
+        rows = {r["id"]: r for r in self.client.get(f"{self.base}/campaigns/").json()}
+        self.assertEqual(rows[str(self.campaign.id)]["source_website"], "https://gtmverse.com/")
+
     def test_other_workspace_cannot_read_campaign(self):
         stranger = User.objects.create_user(email="x@test.com", password="secret123")
         self.client.force_authenticate(stranger)

@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  Globe,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -35,6 +36,7 @@ import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { useAccess } from "@/lib/permissions";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
+import { websiteHost } from "@/lib/segmentGroups";
 import {
   CAMPAIGN_STATUS_LABEL,
   EMPTY_BUDGET,
@@ -299,6 +301,18 @@ function SegmentDetailPage() {
                   </span>
                   {campaign.fit_score}% fit
                 </span>
+              ) : null}
+              {websiteHost(campaign.source_website) ? (
+                <a
+                  href={`https://${websiteHost(campaign.source_website)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="The website this segment was suggested from"
+                  className="inline-flex items-center gap-1 hover:text-gray-900 hover:underline dark:hover:text-foreground"
+                >
+                  <Globe className="h-3.5 w-3.5" aria-hidden />
+                  From {websiteHost(campaign.source_website)}
+                </a>
               ) : null}
               <span>{describeBudget(campaign.budget)}</span>
               {campaign.auto_created ? (

@@ -141,7 +141,9 @@ class CampaignSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_source_website(self, obj):
-        """The website whose run created this segment ("" for segments made by hand)."""
+        """The website this segment was suggested from ("" for segments made by hand)."""
+        if obj.source_website:
+            return obj.source_website
         jobs = sorted(obj.autostart_jobs.all(), key=lambda j: j.started_at)
         return next((j.website_url for j in jobs if j.website_url), "")
 
