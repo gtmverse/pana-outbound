@@ -115,7 +115,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section>
+    <section className="flex h-full flex-col">
       <div className="mb-2.5 flex items-end justify-between gap-3">
         <div className="flex items-start gap-2">
           {agent ? <AgentAvatar id={agent} size="xs" className="mt-0.5" /> : null}
@@ -314,7 +314,6 @@ function SegmentDetailPage() {
                   From {websiteHost(campaign.source_website)}
                 </a>
               ) : null}
-              <span>{describeBudget(campaign.budget)}</span>
               {campaign.auto_created ? (
                 <span className="inline-flex items-center gap-1">
                   <AgentAvatar id="atlas" size="xs" /> Opened by Atlas
@@ -366,19 +365,29 @@ function SegmentDetailPage() {
         ) : null}
 
         {campaign.status === "paused" && campaign.pause_reason ? (
-          <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
-            <AgentAvatar id="atlas" size="sm" />
-            <span>
-              <span className="font-semibold">Atlas paused this segment:</span> {campaign.pause_reason}
-            </span>
-          </div>
+          /by (the )?user/i.test(campaign.pause_reason) ? (
+            <div className="mt-5 flex items-center gap-2.5 rounded-2xl border border-gray-200/80 bg-white px-4 py-3 text-sm text-gray-700 dark:border-border dark:bg-card dark:text-foreground">
+              <Pause className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+              <span>
+                <span className="font-semibold text-gray-950 dark:text-foreground">You paused this segment.</span>{" "}
+                Nothing new is found or sent until you resume it.
+              </span>
+            </div>
+          ) : (
+            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
+              <AgentAvatar id="atlas" size="sm" />
+              <span>
+                <span className="font-semibold">Atlas paused this segment:</span> {campaign.pause_reason}
+              </span>
+            </div>
+          )
         ) : null}
 
         {/* Funnel */}
         <div className={cn(card, "mt-6 flex flex-wrap items-stretch gap-y-3 px-2 py-3")}>
           {funnel.map((f, i) => (
             <div key={f.label} className="flex min-w-[110px] flex-1 items-center">
-              <div className="flex-1 px-3">
+              <div className="flex-1 px-3 py-1">
                 <p className={cn(label, "flex items-center gap-1.5")}>
                   <AgentAvatar id={f.agent} size="xs" />
                   {f.label}
@@ -391,7 +400,7 @@ function SegmentDetailPage() {
                 >
                   {f.value.toLocaleString()}
                 </p>
-                {f.hint ? <p className="text-[11px] text-muted-foreground">{f.hint}</p> : null}
+                <p className="h-4 text-[11px] leading-4 text-muted-foreground">{f.hint ?? ""}</p>
               </div>
               {i < funnel.length - 1 ? <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gray-300" /> : null}
             </div>
@@ -421,7 +430,7 @@ function SegmentDetailPage() {
                 )
               }
             >
-              <div className={cn(card, "p-5")}>
+              <div className={cn(card, "flex-1 p-5")}>
                 {editingBudget ? (
                   <>
                     <BudgetFields value={budgetDraft} onChange={setBudgetDraft} />
@@ -435,7 +444,7 @@ function SegmentDetailPage() {
                     </div>
                   </>
                 ) : (
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4">
                     <div>
                       <dt className={label}>Mode</dt>
                       <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-foreground">
@@ -471,6 +480,27 @@ function SegmentDetailPage() {
                         )}
                       </dd>
                     </div>
+                    <div className="col-span-2">
+                      <dt className={label}>Budget</dt>
+                      <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-foreground">
+                        {describeBudget(campaign.budget)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={label}>Suggested from</dt>
+                      <dd className="mt-1 truncate text-sm font-medium text-gray-900 dark:text-foreground">
+                        {websiteHost(campaign.source_website) || "Made by you"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={label}>Created</dt>
+                      <dd
+                        className="mt-1 text-sm font-medium text-gray-900 dark:text-foreground"
+                        title={new Date(campaign.created_at).toLocaleString()}
+                      >
+                        {new Date(campaign.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                      </dd>
+                    </div>
                   </dl>
                 )}
               </div>
@@ -478,7 +508,7 @@ function SegmentDetailPage() {
           </div>
 
           <Section title="Forecast" hint="From your balance and sending capacity.">
-            <div className={cn(card, "p-5")}>
+            <div className={cn(card, "flex-1 p-5")}>
               {estimate ? (
                 <dl className="space-y-3 text-sm">
                   {[
@@ -694,7 +724,16 @@ function SegmentDetailPage() {
                                   {STAGE_LABEL[l.stage] ?? l.stage}
                                 </span>
                                 <p className={cn("mt-0.5 text-[11px]", AGENTS[owner].text)}>{AGENTS[owner].name}</p>
-                                {l.error ? <p className="mt-1 max-w-[16rem] text-[11px] text-red-600">{l.error}</p> : null}
+                                {l.error ? (
+                                  <p
+                                    className={cn(
+                                      "mt-1 max-w-[16rem] text-[11px]",
+                                      l.stage === "skipped" ? "text-muted-foreground" : "text-red-600",
+                                    )}
+                                  >
+                                    {l.error}
+                                  </p>
+                                ) : null}
                               </td>
                               <td className="px-3 py-4 text-right tabular-nums text-muted-foreground">
                                 {formatCredits(l.credits_spent)}
