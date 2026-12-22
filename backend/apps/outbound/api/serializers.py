@@ -128,6 +128,7 @@ class CampaignSerializer(serializers.ModelSerializer):
     mailbox_ids = serializers.SerializerMethodField()
     budget = serializers.SerializerMethodField()
     stats = serializers.SerializerMethodField()
+    source_website = serializers.SerializerMethodField()
 
     class Meta:
         model = AutopilotCampaign
@@ -135,9 +136,14 @@ class CampaignSerializer(serializers.ModelSerializer):
             "id", "name", "icp", "icp_name", "status", "pause_reason", "mode",
             "mailbox_ids", "email_sequence", "budget", "stats", "review_batch_size",
             "review_approved", "performance", "capacity_weight", "auto_created", "fit_score",
-            "last_run_at", "created_at", "updated_at",
+            "source_website", "last_run_at", "created_at", "updated_at",
         ]
         read_only_fields = fields
+
+    def get_source_website(self, obj):
+        """The website whose run created this segment ("" for segments made by hand)."""
+        jobs = sorted(obj.autostart_jobs.all(), key=lambda j: j.started_at)
+        return next((j.website_url for j in jobs if j.website_url), "")
 
     def get_mailbox_ids(self, obj):
         return [str(m.id) for m in obj.mailboxes.all()]

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand-logo";
+import { SidebarSegmentGroups } from "@/components/sidebar-segment-groups";
 import {
   Sidebar,
   SidebarContent,
@@ -262,10 +263,6 @@ export default function LayoutSidebar() {
     { shouldRetryOnError: false, refreshInterval: 60000 },
   );
   const allCampaigns = listResults(campaignsData).filter((c) => c.status !== "stopped");
-  const campaignCount = allCampaigns.length;
-  const recentSegments = [...allCampaigns]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-    .slice(0, 5);
 
   const { data: creditBalance } = useSWR(
     workspaceId ? ["workspace-credits", workspaceId] : null,
@@ -527,47 +524,14 @@ export default function LayoutSidebar() {
                   <SidebarMenu className="gap-1">
                     {renderItem({ id: "segments", label: "Segments", icon: Target, path: segmentsPath })}
                   </SidebarMenu>
-                  {!collapsed && recentSegments.length ? (
-                    <ul className="ml-[26px] mt-1 space-y-0.5 border-l border-black/[0.07] pl-3 dark:border-white/10">
-                      {recentSegments.map((c) => {
-                        const href = w(`/autopilot/${c.id}`);
-                        const on = rel === `/autopilot/${c.id}`;
-                        return (
-                          <li key={c.id}>
-                            <Link
-                              href={href}
-                              onClick={(e) => handleNavClick(e, href)}
-                              title={c.name}
-                              className={cn(
-                                "flex items-center gap-2 rounded-full px-2.5 py-1.5 text-[13px] transition-colors",
-                                on
-                                  ? "bg-white font-medium text-gray-950 shadow-sm dark:bg-sidebar-accent dark:text-white"
-                                  : "text-gray-500 hover:bg-white/70 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-sidebar-accent dark:hover:text-white",
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  "h-1.5 w-1.5 shrink-0 rounded-full",
-                                  c.status === "active" ? "bg-emerald-500" : c.status === "paused" ? "bg-amber-500" : "bg-gray-300",
-                                )}
-                              />
-                              <span className="truncate">{c.name}</span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                      {campaignCount > recentSegments.length ? (
-                        <li>
-                          <Link
-                            href={segmentsPath}
-                            onClick={(e) => handleNavClick(e, segmentsPath)}
-                            className="block px-2.5 py-1 text-[12px] font-medium text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                          >
-                            View all {campaignCount}
-                          </Link>
-                        </li>
-                      ) : null}
-                    </ul>
+                  {!collapsed ? (
+                    <SidebarSegmentGroups
+                      segments={allCampaigns}
+                      segmentHref={(id) => w(`/autopilot/${id}`)}
+                      activeSegmentId={rel.startsWith("/autopilot/") ? rel.split("/")[2] || null : null}
+                      allHref={segmentsPath}
+                      onNavigate={handleNavClick}
+                    />
                   ) : null}
                 </SidebarGroupContent>
               ) : null}
