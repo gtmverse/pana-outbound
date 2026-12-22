@@ -311,7 +311,7 @@ def _campaigns(workspace_id):
     return (
         AutopilotCampaign.objects.filter(workspace_id=workspace_id)
         .select_related("icp", "email_sequence")
-        .prefetch_related("mailboxes")
+        .prefetch_related("mailboxes", "autostart_jobs")
     )
 
 

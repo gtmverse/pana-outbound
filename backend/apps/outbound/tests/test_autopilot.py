@@ -400,6 +400,16 @@ class ApiTests(AutopilotTestBase):
         resp = self.client.get(f"{self.base}/campaigns/{self.campaign.id}/estimate/")
         self.assertEqual(resp.json()["daily_capacity"], 10)
 
+    def test_campaign_list_reports_source_website(self):
+        from apps.outbound.models import AutostartJob
+
+        manual = AutopilotCampaign.objects.create(workspace=self.workspace, name="By hand", icp=self.icp)
+        job = AutostartJob.objects.create(workspace=self.workspace, website_url="https://acme.io/")
+        job.campaigns.add(self.campaign)
+        rows = {r["id"]: r for r in self.client.get(f"{self.base}/campaigns/").json()}
+        self.assertEqual(rows[str(self.campaign.id)]["source_website"], "https://acme.io/")
+        self.assertEqual(rows[str(manual.id)]["source_website"], "")
+
     def test_other_workspace_cannot_read_campaign(self):
         stranger = User.objects.create_user(email="x@test.com", password="secret123")
         self.client.force_authenticate(stranger)

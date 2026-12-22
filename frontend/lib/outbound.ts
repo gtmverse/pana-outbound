@@ -110,6 +110,8 @@ export type Campaign = {
   capacity_weight?: number | string;
   auto_created?: boolean;
   fit_score?: number | null;
+  /** Website whose run created the segment; "" when made by hand. */
+  source_website?: string;
   created_at: string;
   updated_at: string;
 };
