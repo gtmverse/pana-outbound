@@ -14,7 +14,7 @@ export default function DomainAccessDeclinedEmail({
       <BTitle>Your access request wasn't approved</BTitle>
       <BText>
         Your request to join <strong style={{ color: '#0a0a0a' }}>{workspace_name}</strong> on
-        Pana Space wasn't approved at this time.
+        thalir wasn't approved at this time.
       </BText>
       <Section style={{ backgroundColor: '#f5f5f5', borderRadius: '5px', padding: '14px 16px', margin: '14px 0' }}>
         <Text style={{ fontSize: '13px', color: '#555', lineHeight: '1.9', margin: 0 }}>

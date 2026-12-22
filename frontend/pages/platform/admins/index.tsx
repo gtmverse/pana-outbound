@@ -1,4 +1,4 @@
-// @ts-nocheck
+f// @ts-nocheck
 import { useState } from "react";
 import useSWR, { mutate } from "swr";
 import { Loader2 } from "lucide-react";

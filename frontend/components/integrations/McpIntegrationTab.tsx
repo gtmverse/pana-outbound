@@ -255,7 +255,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
         <div>
           <h2 className="text-base font-semibold text-gray-900">MCP</h2>
           <p className="mt-1 text-sm text-gray-500">
-            Connect Claude or ChatGPT to Pana Outbound to ask about your prospects, campaigns and pipeline.{" "}
+            Connect Claude or ChatGPT to thalir to ask about your prospects, campaigns and pipeline.{" "}
             <a
               href="https://modelcontextprotocol.io"
               target="_blank"
@@ -376,7 +376,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
               <Step number={3}>
                 <p>
                   In the modal, enter a <span className="font-medium text-gray-900">Name</span> (e.g.{" "}
-                  <code className={codeClass}>Pana Outbound</code>) and paste your personal connector URL into{" "}
+                  <code className={codeClass}>thalir</code>) and paste your personal connector URL into{" "}
                   <span className="font-medium text-gray-900">MCP server URL</span>:
                 </p>
                 <CopyField value={personalServerUrl} label="Connector URL" />
@@ -412,7 +412,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
               </Step>
               <Step number={3}>
                 <p>
-                  Restart <span className="font-medium text-gray-900">Claude Desktop</span> to load the Pana
+                  Restart <span className="font-medium text-gray-900">Claude Desktop</span> to load the thalir
                   Outbound tools.
                 </p>
               </Step>
@@ -446,7 +446,7 @@ export default function McpIntegrationTab({ workspaceId }: McpIntegrationTabProp
               <Step number={3}>
                 <p>
                   In the modal, enter a <span className="font-medium text-gray-900">Name</span> (e.g.{" "}
-                  <code className={codeClass}>Pana Outbound</code>), select{" "}
+                  <code className={codeClass}>thalir</code>), select{" "}
                   <span className="font-medium text-gray-900">Server URL</span> under Connection, and paste your connector URL:
                 </p>
                 <CopyField value={personalServerUrl} label="Connector URL" />

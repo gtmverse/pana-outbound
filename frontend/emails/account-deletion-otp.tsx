@@ -10,7 +10,7 @@ export default function AccountDeletionOtpEmail({
   code = '482 916',
 }: AccountDeletionOtpEmailProps) {
   return (
-    <BareboneLayout preview="Confirm your Pana Space account deletion — verification code inside.">
+    <BareboneLayout preview="Confirm your thalir account deletion — verification code inside.">
       <BTitle>Confirm account deletion</BTitle>
       <BInfoBox variant="warning">
         ⚠️ <strong>This action is permanent.</strong> Deleting your account removes all events, leads, and data. This cannot be undone.

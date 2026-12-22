@@ -63,7 +63,7 @@ export const LEDGER_LABELS: Record<string, string> = {
   lead_enrich_phone: "Revealed a phone number",
   stripe_credit_pack: "Bought credits",
   welcome_grant: "Welcome credits",
-  manual_grant: "Credits added by Pana",
+  manual_grant: "Credits added by thalir",
   plan_grant: "Monthly credits",
   plan_expire: "Monthly credits expired",
 };

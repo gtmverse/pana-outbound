@@ -10,6 +10,9 @@ import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { HeaderProvider, useHeader } from "@/lib/HeaderContext";
 import { cn } from "@/lib/utils";
 import { isRecordDetailPath } from "@/lib/record-detail-ui";
+import { SettingsModal, useSettingsLinkInterceptor } from "@/components/settings/settings-modal";
+import { rememberAppPath } from "@/lib/settingsModal";
+import { AgentPanelProvider, AgentSidePanel } from "@/components/agent-panel";
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -19,6 +22,12 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const router = useRouter();
   const [pageTitle, setPageTitle] = useState("Home");
   const [showHeader, setShowHeader] = useState(true);
+  const interceptSettingsLinks = useSettingsLinkInterceptor();
+
+  // Settings URLs reopen as a popup over the last page the user was on.
+  useEffect(() => {
+    if (router.isReady) rememberAppPath(router.asPath);
+  }, [router.isReady, router.asPath]);
   const isLeadFormPage =
     router.pathname === "/w/[workspaceId]/leads/create" ||
     router.pathname === "/w/[workspaceId]/leads/edit/[id]";
@@ -121,7 +130,11 @@ export default function MainLayout({ children }: MainLayoutProps) {
       <InboxReplyNotifier />
       <WorkspaceRouteGuard>
         <SidebarProvider>
-          <div className="flex h-screen overflow-hidden bg-background text-foreground w-full">
+          <AgentPanelProvider>
+          <div
+            className="flex h-screen overflow-hidden bg-background text-foreground w-full"
+            onClickCapture={interceptSettingsLinks}
+          >
             <LayoutSidebar />
 
             <SidebarInset className="flex-1 flex flex-col min-w-0 bg-background text-foreground">
@@ -154,7 +167,10 @@ export default function MainLayout({ children }: MainLayoutProps) {
                 </div>
               </main>
             </SidebarInset>
+            <AgentSidePanel />
+            <SettingsModal />
           </div>
+          </AgentPanelProvider>
         </SidebarProvider>
       </WorkspaceRouteGuard>
     </HeaderProvider>

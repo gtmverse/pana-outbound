@@ -25,6 +25,7 @@ import {
   GoogleButton,
   PasswordInput,
   authInputClass,
+  authLinkClass,
   authPrimaryButtonClass,
 } from "@/components/auth/AuthShell";
 import {
@@ -173,11 +174,11 @@ export default function Login() {
           <GoogleButton onClick={handleGoogleSignIn}>
             Google
           </GoogleButton>
-          <AuthDivider />
+          <AuthDivider label="or sign in with email" />
         </>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <AuthField label="Work email" htmlFor="email">
           <Input
             id="email"
@@ -192,18 +193,7 @@ export default function Login() {
           />
         </AuthField>
 
-        <AuthField
-          label="Password"
-          htmlFor="password"
-          action={
-            <Link
-              href="/forgot-password"
-              className="text-[14px] font-medium text-[#111] underline decoration-[#bdbdb9] underline-offset-4 transition-colors hover:decoration-[#111]"
-            >
-              Forgot?
-            </Link>
-          }
-        >
+        <AuthField label="Password" htmlFor="password">
           <PasswordInput
             id="password"
             name="password"
@@ -215,11 +205,17 @@ export default function Login() {
           />
         </AuthField>
 
+        <div className="-mt-1 flex justify-end">
+          <Link href="/forgot-password" className={cn(authLinkClass, "text-[12px]")}>
+            Forgot password?
+          </Link>
+        </div>
+
         <AuthError>{error}</AuthError>
 
         <button
           type="submit"
-          className={cn(authPrimaryButtonClass, "mt-1")}
+          className={authPrimaryButtonClass}
           disabled={loading}
         >
           {loading ? (
@@ -232,19 +228,16 @@ export default function Login() {
         </button>
       </form>
 
-      <p className="mt-6 text-center text-[14px] text-[#6b6b67]">
+      <p className="mt-6 text-center text-[13px] text-[#6b6e68]">
         New to {BRAND_NAME}?{" "}
-        <Link
-          href="/signup"
-          className="font-medium text-[#111] underline decoration-[#bdbdb9] underline-offset-4 transition-colors hover:decoration-[#111]"
-        >
-          Sign up
+        <Link href="/signup" className={authLinkClass}>
+          Create account
         </Link>
       </p>
 
       <AuthFooterLinks
         links={[
-          ["Terms and Conditions", "https://www.pana.space/terms-and-conditions"],
+          ["Terms of Use", "https://www.pana.space/terms-and-conditions"],
           ["Privacy Policy", "https://www.pana.space/privacy-policy"],
         ]}
       />

@@ -63,33 +63,32 @@ describe('Signup Page', () => {
 
   it('should render signup form with core fields', () => {
     render(<Signup />);
-    expect(screen.getByPlaceholderText('Enter your full name')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Work Email')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Company name')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Password')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Confirm Password')).toBeInTheDocument();
-    expect(screen.getByText('Create Account')).toBeInTheDocument();
+    expect(screen.getByLabelText('Full name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Work email')).toBeInTheDocument();
+    expect(screen.getByLabelText('Company name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /create account/i })).toBeInTheDocument();
   });
 
-  it('should validate password match', async () => {
+  it('should reject a password shorter than 8 characters', async () => {
     render(<Signup />);
 
-    fireEvent.change(screen.getByPlaceholderText('Enter your full name'), {
+    fireEvent.change(screen.getByLabelText('Full name'), {
       target: { value: 'John Doe' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Work Email'), {
+    fireEvent.change(screen.getByLabelText('Work email'), {
       target: { value: 'john@example.com' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Password'), {
-      target: { value: 'password123' },
+    fireEvent.change(screen.getByLabelText('Company name'), {
+      target: { value: 'Acme Corp' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Confirm Password'), {
-      target: { value: 'different' },
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'short' },
     });
-    fireEvent.click(screen.getByText('Create Account'));
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Passwords do not match')).toBeInTheDocument();
+      expect(screen.getByText('Password must be at least 8 characters')).toBeInTheDocument();
     });
 
     expect(apiClient.signup).not.toHaveBeenCalled();
@@ -105,22 +104,19 @@ describe('Signup Page', () => {
 
     render(<Signup />);
 
-    fireEvent.change(screen.getByPlaceholderText('Enter your full name'), {
+    fireEvent.change(screen.getByLabelText('Full name'), {
       target: { value: 'John Doe' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Work Email'), {
+    fireEvent.change(screen.getByLabelText('Work email'), {
       target: { value: 'john@example.com' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Company name'), {
+    fireEvent.change(screen.getByLabelText('Company name'), {
       target: { value: 'Acme Corp' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Password'), {
+    fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'password123' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Confirm Password'), {
-      target: { value: 'password123' },
-    });
-    fireEvent.click(screen.getByText('Create Account'));
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
 
     await waitFor(() => {
       expect(apiClient.signup).toHaveBeenCalledWith({
@@ -170,22 +166,19 @@ describe('Signup Page', () => {
     apiClient.signup.mockRejectedValue(exists);
 
     render(<Signup />);
-    fireEvent.change(screen.getByPlaceholderText('Enter your full name'), {
+    fireEvent.change(screen.getByLabelText('Full name'), {
       target: { value: 'Arun' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Work Email'), {
+    fireEvent.change(screen.getByLabelText('Work email'), {
       target: { value: 'arunpravin@gridapps.ai' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Company name'), {
+    fireEvent.change(screen.getByLabelText('Company name'), {
       target: { value: 'Gridapps' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Password'), {
+    fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'password123' },
     });
-    fireEvent.change(screen.getByPlaceholderText('Confirm Password'), {
-      target: { value: 'password123' },
-    });
-    fireEvent.click(screen.getByText('Create Account'));
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
@@ -204,10 +197,10 @@ describe('Signup Page', () => {
 
     render(<Signup />);
 
-    fireEvent.change(screen.getByPlaceholderText('Work Email'), {
+    fireEvent.change(screen.getByLabelText('Work email'), {
       target: { value: 'user@acme.com' },
     });
-    fireEvent.blur(screen.getByPlaceholderText('Work Email'));
+    fireEvent.blur(screen.getByLabelText('Work email'));
 
     await waitFor(() => {
       expect(apiClient.signupEligibility).toHaveBeenCalledWith({

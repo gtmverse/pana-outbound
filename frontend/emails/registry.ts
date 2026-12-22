@@ -64,11 +64,11 @@ function s(props: Props, key: string, fallback = ''): string {
 export const EMAIL_REGISTRY: Record<EmailTemplateId, EmailRegistryEntry> = {
   welcome: {
     component: WelcomeEmail as ComponentType<Props>,
-    subject: (p) => `Welcome to Pana Space, ${s(p, 'name', 'there')}!`,
+    subject: (p) => `Welcome to thalir, ${s(p, 'name', 'there')}!`,
   },
   password_reset: {
     component: PasswordResetEmail as ComponentType<Props>,
-    subject: 'Reset your Pana Space password',
+    subject: 'Reset your thalir password',
   },
   account_deletion_otp: {
     component: AccountDeletionOtpEmail as ComponentType<Props>,
@@ -88,12 +88,12 @@ export const EMAIL_REGISTRY: Record<EmailTemplateId, EmailRegistryEntry> = {
   },
   workspace_invite: {
     component: WorkspaceInviteEmail as ComponentType<Props>,
-    subject: (p) => `Invitation: Join ${s(p, 'workspace_name', 'your workspace')} on Pana Space`,
+    subject: (p) => `Invitation: Join ${s(p, 'workspace_name', 'your workspace')} on thalir`,
   },
   domain_access_request: {
     component: DomainAccessRequestEmail as ComponentType<Props>,
     subject: (p) =>
-      `Access request: join Pana Space (${s(p, 'workspace_name', 'workspace')})`,
+      `Access request: join thalir (${s(p, 'workspace_name', 'workspace')})`,
   },
   domain_access_declined: {
     component: DomainAccessDeclinedEmail as ComponentType<Props>,

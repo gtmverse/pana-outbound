@@ -2,11 +2,6 @@ export type ThemeMode = "light" | "dark" | "system";
 
 const THEME_STORAGE_KEY = "pana_theme";
 
-export function getSystemTheme(): "light" | "dark" {
-  if (typeof window === "undefined") return "light";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 export function getStoredTheme(): ThemeMode {
   if (typeof window === "undefined") return "system";
   try {
@@ -18,7 +13,9 @@ export function getStoredTheme(): ThemeMode {
 
 export function applyTheme(mode: ThemeMode) {
   if (typeof document === "undefined") return;
-  const resolved = mode === "system" ? getSystemTheme() : mode;
+  // thalir is light by default: only an explicit "dark" choice turns dark mode
+  // on. "system" (and no stored choice) stays light whatever the OS says.
+  const resolved = mode === "dark" ? "dark" : "light";
   const root = document.documentElement;
   if (resolved === "dark") {
     root.classList.add("dark");

@@ -11,6 +11,9 @@ from apps.linkedin_campaigns.models import (
     LinkedInUnsubscribe,
 )
 
+# Longest gap allowed between two actions on one LinkedIn account (24 hours).
+MAX_ACTION_DELAY_MINUTES = 1440
+
 
 class LinkedInConnectionSerializer(serializers.ModelSerializer):
     available_sending_capacity = serializers.SerializerMethodField()
@@ -321,6 +324,24 @@ class LinkedInSequenceWriteSerializer(serializers.ModelSerializer):
             if not isinstance(value, list) or not all(isinstance(x, int) and 0 <= x <= 6 for x in value):
                 raise serializers.ValidationError('send_weekdays must be a list of integers [0..6].')
         return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if 'min_delay_minutes' not in attrs and 'max_delay_minutes' not in attrs:
+            return attrs
+        lo = attrs.get('min_delay_minutes', getattr(self.instance, 'min_delay_minutes', 10))
+        hi = attrs.get('max_delay_minutes', getattr(self.instance, 'max_delay_minutes', 25))
+        if lo < 1:
+            raise serializers.ValidationError({'min_delay_minutes': 'Minimum delay must be at least 1 minute.'})
+        if hi > MAX_ACTION_DELAY_MINUTES:
+            raise serializers.ValidationError(
+                {'max_delay_minutes': f'Maximum delay cannot exceed {MAX_ACTION_DELAY_MINUTES} minutes.'}
+            )
+        if lo > hi:
+            raise serializers.ValidationError(
+                {'max_delay_minutes': 'Maximum delay must be at least the minimum delay.'}
+            )
+        return attrs
 
 
     def validate_sender_pool(self, value):

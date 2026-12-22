@@ -17,11 +17,11 @@ export default function WorkspaceInviteEmail({
   invitee_email   = 'you@example.com',
 }: WorkspaceInviteEmailProps) {
   return (
-    <StudioLayout preview={`${invited_by_name} has invited you to join ${workspace_name} on Pana Space.`} eyebrow="Workspace">
+    <StudioLayout preview={`${invited_by_name} has invited you to join ${workspace_name} on thalir.`} eyebrow="Workspace">
       <STitle>You've been invited</STitle>
       <SText>
         <strong style={{ color: '#000' }}>{invited_by_name}</strong> has invited you to join
-        their workspace on Pana Space.
+        their workspace on thalir.
       </SText>
       <SWsCard name={workspace_name} role={role} email={`Invitation sent to ${invitee_email}`} />
       <SPrimaryButton href={invite_link}>Accept invitation →</SPrimaryButton>

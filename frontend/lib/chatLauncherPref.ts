@@ -13,9 +13,10 @@ const CHANGE_EVENT = "pana:chat-launcher-change";
 const OPEN_EVENT = "pana:chat-open";
 const MODES: ChatLauncherMode[] = ["expanded", "collapsed", "hidden"];
 
+/** Support chat is off unless NEXT_PUBLIC_FRESHCHAT_ENABLED is "true" (the agent panel replaces it). */
 export function isFreshchatEnabled() {
   const flag = (process.env.NEXT_PUBLIC_FRESHCHAT_ENABLED || "").trim().toLowerCase();
-  return !(flag === "false" || flag === "0" || flag === "no");
+  return flag === "true" || flag === "1" || flag === "yes";
 }
 
 function readMode(): ChatLauncherMode {

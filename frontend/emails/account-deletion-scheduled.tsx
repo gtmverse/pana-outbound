@@ -11,9 +11,9 @@ export default function AccountDeletionScheduledEmail({
   cancel_link  = 'https://app.pana.space/cancel-deletion?token=SAMPLE',
 }: AccountDeletionScheduledEmailProps) {
   return (
-    <BareboneLayout preview="Your Pana Space account is scheduled for deletion — you have 7 days to cancel.">
+    <BareboneLayout preview="Your thalir account is scheduled for deletion — you have 7 days to cancel.">
       <BTitle>Your account is scheduled for deletion</BTitle>
-      <BText>Your Pana Space account will be permanently deleted on:</BText>
+      <BText>Your thalir account will be permanently deleted on:</BText>
       <BDateBlock date={scheduled_at} />
       <BText>
         After this date, all your account data — events, leads, team members, and settings —

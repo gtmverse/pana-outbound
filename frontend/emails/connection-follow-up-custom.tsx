@@ -42,7 +42,7 @@ export default function ConnectionFollowUpCustomEmail({
       <BDivider />
       <Text style={{ fontSize: '12px', color: '#9ca3af', margin: 0, lineHeight: '1.7' }}>
         Sent on behalf of {member_name}
-        {company_name ? ` · ${company_name}` : ''} · via Pana Space. Reply to reach {member_name}{' '}
+        {company_name ? ` · ${company_name}` : ''} · via thalir. Reply to reach {member_name}{' '}
         directly.
       </Text>
     </BareboneLayout>

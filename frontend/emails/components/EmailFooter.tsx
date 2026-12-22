@@ -23,7 +23,7 @@ export function EmailFooter({ linkColor = '#999' }: EmailFooterProps) {
       >
         © {year} {BRAND.companyLegalName} All rights reserved.
         <br />
-        Pana Space ·{' '}
+        thalir ·{' '}
         <Link href={BRAND.privacyUrl} style={{ color: linkColor, textDecoration: 'none' }}>
           Privacy
         </Link>
