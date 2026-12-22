@@ -62,6 +62,14 @@ def _budget_value(budget: dict, key: str):
     return Decimal(str(value)) if "credits" in key else value
 
 
+def _suggested_from(workspace, icp: ICP) -> str:
+    """The website a suggested segment came from: the one analyzed for this workspace."""
+    if icp.source != ICP.Source.WEBSITE_AI:
+        return ""
+    site = CompanyProfile.objects.filter(workspace_id=workspace.id).values_list("website_url", flat=True).first()
+    return (site or "")[:500]
+
+
 def auto_create_campaign(
     *,
     workspace,
@@ -138,6 +146,7 @@ def auto_create_campaign(
             max_leads_per_day=_budget_value(budget, "max_leads_per_day"),
             end_date=_budget_value(budget, "end_date"),
             auto_created=auto_created,
+            source_website=_suggested_from(workspace, icp),
             created_by=user,
         )
         if mailboxes:

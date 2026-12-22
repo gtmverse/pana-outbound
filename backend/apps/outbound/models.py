@@ -200,6 +200,9 @@ class AutopilotCampaign(models.Model):
     capacity_weight = models.DecimalField(max_digits=5, decimal_places=2, default=1)
     # Created by the one-step autostart flow (vs. the manual setup wizard).
     auto_created = models.BooleanField(default=False)
+    # The website the segment was suggested from ("" for segments made by hand).
+    # Kept on the segment: the workspace's profile changes when another site is analyzed.
+    source_website = models.URLField(max_length=500, blank=True, default="")
     mailboxes = models.ManyToManyField(
         "email_campaigns.MailboxConnection",
         blank=True,
