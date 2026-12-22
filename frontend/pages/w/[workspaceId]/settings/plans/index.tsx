@@ -368,7 +368,7 @@ export default function PlansPage() {
                 </p>
               </div>
               <Button variant="outline" asChild>
-                <a href={`mailto:${SALES_EMAIL}?subject=Pana%20Outbound%20Enterprise`}>Talk to us</a>
+                <a href={`mailto:${SALES_EMAIL}?subject=thalir%20Outbound%20Enterprise`}>Talk to us</a>
               </Button>
             </section>
           </div>

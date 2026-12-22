@@ -2,7 +2,7 @@
  * The agent's home: what it is doing, what it needs from you, and a command box
  * to steer it in plain language. Replaces the old KPI-grid dashboard.
  */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import toast from "react-hot-toast";
@@ -45,6 +45,7 @@ import {
 } from "@/components/outbound/agent";
 import {
   AGENTS,
+  AGENT_ORDER,
   AgentAvatar,
   STATUS_DOT,
   STATUS_LABEL,
@@ -94,42 +95,85 @@ const SUGGESTIONS = [
 
 type Turn = { id: number; text: string; result?: AgentCommandResult; error?: string };
 
-// The conversation survives closing the ⌘K dialog or leaving the page.
+// One conversation per workspace, shared by every place the command box shows
+// (the Home console and the side panel), and kept while the user moves around.
+const MAX_TURNS = 30;
+const EMPTY_TURNS: Turn[] = [];
 const conversations = new Map<string, Turn[]>();
+const listeners = new Set<() => void>();
+
+/** Start a fresh conversation for this workspace (every open console follows). */
+export function clearConversation(workspaceId: string) {
+  updateConversation(workspaceId, () => EMPTY_TURNS);
+}
+
+function updateConversation(workspaceId: string, update: (t: Turn[]) => Turn[]) {
+  conversations.set(workspaceId, update(conversations.get(workspaceId) ?? EMPTY_TURNS).slice(-MAX_TURNS));
+  listeners.forEach((l) => l());
+}
+
+function subscribeConversations(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function useConversation(workspaceId: string): Turn[] {
+  return useSyncExternalStore(
+    subscribeConversations,
+    () => conversations.get(workspaceId) ?? EMPTY_TURNS,
+    () => EMPTY_TURNS,
+  );
+}
 
 export function AgentCommand({
   workspaceId,
   onChanged,
   autoFocus,
   hideSuggestions,
+  visibleTurns = 3,
+  variant = "inline",
 }: {
   workspaceId: string;
   onChanged: () => void;
   autoFocus?: boolean;
   hideSuggestions?: boolean;
+  /** How many recent exchanges to show (the side panel shows them all). */
+  visibleTurns?: number;
+  /** "panel": fills its container, the thread scrolls above an input pinned at the bottom. */
+  variant?: "inline" | "panel";
 }) {
   const [text, setText] = useState("");
-  const [turns, setTurnsState] = useState<Turn[]>(() => conversations.get(workspaceId) ?? []);
-  const setTurns = (update: (t: Turn[]) => Turn[]) =>
-    setTurnsState((prev) => {
-      const next = update(prev);
-      conversations.set(workspaceId, next);
-      return next;
-    });
-  const [busy, setBusy] = useState(false);
+  const allTurns = useConversation(workspaceId);
+  const turns = allTurns.slice(-visibleTurns);
+  const setTurns = (update: (t: Turn[]) => Turn[]) => updateConversation(workspaceId, update);
+  // Busy while any message in this workspace's conversation is still waiting.
+  const busy = allTurns.some((t) => !t.result && !t.error);
   const canCommand = useAccess().can("segments", "edit");
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow the message box with what is typed, up to its max height.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+  const threadEndRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
   }, [autoFocus]);
+  useEffect(() => {
+    if (variant === "panel") threadEndRef.current?.scrollIntoView({ block: "end" });
+  }, [variant, allTurns]);
 
   const send = async (raw: string) => {
     const value = raw.trim();
     if (!value || busy) return;
     const id = Date.now();
-    setTurns((t) => [...t.slice(-2), { id, text: value }]);
+    setTurns((t) => [...t, { id, text: value }]);
     setText("");
-    setBusy(true);
     try {
       const result = await outbound.agentCommand(workspaceId, value);
       setTurns((t) => t.map((x) => (x.id === id ? { ...x, result } : x)));
@@ -137,7 +181,6 @@ export function AgentCommand({
     } catch (err) {
       setTurns((t) => t.map((x) => (x.id === id ? { ...x, error: errorMessage(err, "The agent couldn't do that. Try again.") } : x)));
     } finally {
-      setBusy(false);
       inputRef.current?.focus();
     }
   };
@@ -155,8 +198,40 @@ export function AgentCommand({
     void send(text);
   };
 
+  const panel = variant === "panel";
   return (
-    <div>
+    <div className={panel ? "flex h-full min-h-0 flex-col" : undefined}>
+      <div className={panel ? "min-h-0 flex-1 overflow-y-auto px-4 pt-4" : undefined}>
+      {panel && turns.length === 0 ? (
+        <div className="flex min-h-full flex-col justify-end pb-5">
+          <div className="flex -space-x-1.5">
+            {AGENT_ORDER.map((id) => (
+              <AgentAvatar key={id} id={id} size="sm" />
+            ))}
+          </div>
+          <p className="mt-3.5 text-base font-semibold tracking-tight text-gray-950 dark:text-foreground">
+            What should the team do?
+          </p>
+          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+            Ask how things are going, or tell the agents what to change. Atlas plans it and hands the work on.
+          </p>
+          <ul className="mt-4 space-y-2">
+            {SUGGESTIONS.map((s) => (
+              <li key={s}>
+                <button
+                  type="button"
+                  onClick={() => void send(s)}
+                  disabled={busy}
+                  className="group/s flex w-full items-center gap-3 rounded-xl border border-black/[0.06] bg-white px-4 py-2.5 text-left text-[13px] text-gray-700 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all hover:-translate-y-px hover:border-black/[0.1] hover:text-gray-950 hover:shadow-sm disabled:opacity-60 dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:text-foreground"
+                >
+                  <span className="min-w-0 flex-1">{s}</span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gray-300 transition-all group-hover/s:translate-x-0.5 group-hover/s:text-gray-600" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {turns.length > 0 ? (
         <ul className="mb-3 space-y-3">
           {turns.map((t) => (
@@ -217,7 +292,10 @@ export function AgentCommand({
           ))}
         </ul>
       ) : null}
+      <div ref={threadEndRef} />
+      </div>
 
+      <div className={panel ? "shrink-0 px-4 pb-4 pt-2" : undefined}>
       <form
         onSubmit={onSubmit}
         className="group relative rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow focus-within:border-primary/40 focus-within:shadow-md focus-within:ring-4 focus-within:ring-primary/10 dark:border-border dark:bg-card"
@@ -233,19 +311,30 @@ export function AgentCommand({
               void send(text);
             }
           }}
-          placeholder="Message your team: ask a question or tell them what to change…"
-          className="block max-h-40 min-h-[52px] w-full resize-none bg-transparent px-4 py-3.5 pr-14 text-sm outline-none placeholder:text-gray-400"
+          placeholder={panel ? "Ask or tell the team anything…" : "Message your team: ask a question or tell them what to change…"}
+          className={cn(
+            "block max-h-40 w-full resize-none overflow-y-auto bg-transparent text-sm leading-5 outline-none placeholder:text-gray-400",
+            panel ? "min-h-[48px] py-3.5 pl-4 pr-12" : "min-h-[52px] px-4 py-3.5 pr-14",
+          )}
         />
         <button
           type="submit"
           disabled={!text.trim() || busy}
           aria-label="Send to agent"
-          className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-xl bg-gray-900 text-white transition-all hover:bg-gray-700 disabled:bg-gray-200 disabled:text-gray-400 dark:bg-white dark:text-gray-900 dark:disabled:bg-muted"
+          className={cn(
+            "absolute flex h-8 w-8 items-center justify-center rounded-xl bg-gray-900 text-white transition-all hover:bg-gray-700 disabled:bg-gray-200 disabled:text-gray-400 dark:bg-white dark:text-gray-900 dark:disabled:bg-muted",
+            panel ? "bottom-2 right-2" : "bottom-2.5 right-2.5",
+          )}
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
         </button>
       </form>
-      {turns.length === 0 && !hideSuggestions ? (
+      {panel ? (
+        <p className="mt-2 text-center text-[11px] text-gray-400">
+          Enter to send · Shift + Enter for a new line · 1 credit per message
+        </p>
+      ) : null}
+      {turns.length === 0 && !hideSuggestions && !panel ? (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {SUGGESTIONS.map((s) => (
             <button
@@ -260,6 +349,7 @@ export function AgentCommand({
           ))}
         </div>
       ) : null}
+      </div>
     </div>
   );
 }

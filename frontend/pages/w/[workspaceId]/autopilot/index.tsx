@@ -3,13 +3,13 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ChevronRight, Loader2, Pause, Play, Plus, Rocket, Target } from "lucide-react";
+import { ArrowRight, ChevronRight, Loader2, Pause, Play, Plus, Rocket, Target } from "lucide-react";
 import MainLayout from "@/components/main-layout";
 import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
 import { describeBudget } from "@/components/outbound/outbound-ui";
 import { PerformanceBadge } from "@/components/outbound/agent";
-import { AgentAvatar } from "@/components/outbound/agents";
+import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents";
 import { useHeader } from "@/lib/HeaderContext";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { useAccess } from "@/lib/permissions";
@@ -46,6 +46,18 @@ function rate(sent: number, replied: number): number | null {
   return sent > 0 ? (replied / sent) * 100 : null;
 }
 
+const PIPELINE: { id: AgentId; job: string }[] = [
+  { id: "atlas", job: "Picks who to target" },
+  { id: "scout", job: "Finds the people" },
+  { id: "quill", job: "Writes each email" },
+  { id: "relay", job: "Sends within budget" },
+];
+
+const primaryPill =
+  "inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-b from-[#3f8f43] to-[#1d4a27] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(29,74,39,0.9)] transition-transform hover:-translate-y-px";
+const secondaryPill =
+  "inline-flex h-11 items-center gap-2 rounded-full border border-black/[0.08] bg-white px-5 text-sm font-semibold text-gray-900 shadow-sm transition-colors hover:bg-gray-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-white dark:hover:bg-white/[0.08]";
+
 function SegmentsPage() {
   const workspaceId = useWorkspaceId();
   const router = useRouter();
@@ -66,7 +78,7 @@ function SegmentsPage() {
   useEffect(() => {
     if (!workspaceId || !canCreate) return;
     setActions(
-      <Button asChild size="sm" className="gap-1.5">
+      <Button asChild size="sm" className="gap-1.5 rounded-full px-4">
         <Link href={workspacePath(workspaceId, "/autopilot/setup")}>
           <Plus className="h-4 w-4" /> New segment
         </Link>
@@ -99,29 +111,53 @@ function SegmentsPage() {
 
   if (!campaigns.length) {
     return (
-      <div className="flex min-h-full flex-col items-center justify-center bg-[#fbfbfc] px-6 py-24 text-center dark:bg-background">
-        <Target className="h-8 w-8 text-gray-300 dark:text-gray-600" aria-hidden />
-        <h2 className="mt-4 text-base font-semibold text-gray-900 dark:text-foreground">No segments yet</h2>
-        <p className="mt-1 max-w-md text-sm text-gray-500">
-          Give the team your website and Atlas picks who to target. Scout finds the people, Quill writes the emails and
-          Relay sends them within your budget.
-        </p>
-        {canCreate ? (
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button asChild className="gap-1.5">
-            <Link href={workspacePath(workspaceId, "/home")}>
-              <Rocket className="h-4 w-4" /> Brief the team
-            </Link>
-          </Button>
-          <Button asChild variant="outline" className="gap-1.5">
-            <Link href={workspacePath(workspaceId, "/autopilot/setup")}>
-              <Plus className="h-4 w-4" /> Set up manually
-            </Link>
-          </Button>
+      <div className="flex min-h-full items-center justify-center bg-[#f6f7f5] px-4 py-12 dark:bg-background sm:px-8">
+        <div className="relative w-full max-w-3xl overflow-hidden rounded-[28px] border border-black/[0.06] bg-white px-6 py-12 text-center shadow-[0_1px_2px_rgba(16,24,16,0.04),0_24px_60px_-32px_rgba(16,24,16,0.25)] dark:border-white/[0.08] dark:bg-card sm:px-12">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(200,240,74,0.28),transparent_70%)] dark:bg-[radial-gradient(60%_100%_at_50%_0%,rgba(200,240,74,0.12),transparent_70%)]"
+          />
+          <div className="relative">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-[20px] bg-gradient-to-b from-[#3f8f43] to-[#1d4a27] text-[#c8f04a] shadow-[0_16px_32px_-14px_rgba(29,74,39,0.9)]">
+              <Target className="h-7 w-7" aria-hidden />
+            </span>
+            <h2 className="mt-6 text-2xl font-semibold tracking-[-0.02em] text-gray-950 dark:text-foreground sm:text-[28px]">
+              No segments yet
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-[15px] leading-relaxed text-gray-500 dark:text-muted-foreground">
+              Brief the team with your website. They decide who to target and start working on it within your budget.
+            </p>
+
+            <ol className="mx-auto mt-8 grid max-w-2xl grid-cols-2 gap-3 text-left sm:grid-cols-4">
+              {PIPELINE.map((step, i) => (
+                <li
+                  key={step.id}
+                  className="relative rounded-2xl border border-black/[0.06] bg-[#f6f7f5] p-3 dark:border-white/[0.06] dark:bg-white/[0.03]"
+                >
+                  <div className="flex items-center justify-between">
+                    <AgentAvatar id={step.id} size="sm" />
+                    <span className="text-[11px] font-medium tabular-nums text-gray-400">0{i + 1}</span>
+                  </div>
+                  <p className="mt-3 text-[13px] font-semibold text-gray-950 dark:text-foreground">{AGENTS[step.id].name}</p>
+                  <p className="text-[12px] leading-snug text-gray-500 dark:text-muted-foreground">{step.job}</p>
+                </li>
+              ))}
+            </ol>
+
+            {canCreate ? (
+              <div className="mt-8 flex flex-wrap justify-center gap-2.5">
+                <Link href={workspacePath(workspaceId, "/home")} className={primaryPill}>
+                  <Rocket className="h-4 w-4" /> Brief the team <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link href={workspacePath(workspaceId, "/autopilot/setup")} className={secondaryPill}>
+                  <Plus className="h-4 w-4" /> Set up manually
+                </Link>
+              </div>
+            ) : (
+              <p className="mt-8 text-xs text-gray-400">An admin or member can start the first segment.</p>
+            )}
+          </div>
         </div>
-        ) : (
-          <p className="mt-4 text-xs text-gray-400">An admin or member can start the first segment.</p>
-        )}
       </div>
     );
   }
@@ -141,13 +177,13 @@ function SegmentsPage() {
   const rows = campaigns.filter((c) => current.match(c.status));
 
   return (
-    <div className="min-h-full bg-[#fbfbfc] dark:bg-background">
+    <div className="min-h-full bg-[#f6f7f5] dark:bg-background">
       <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8">
         {/* Intro */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">Segments</h1>
+              <h1 className="text-2xl font-semibold tracking-[-0.02em] text-gray-950 dark:text-foreground sm:text-[28px]">Segments</h1>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               Each segment is a group of buyers the team works on. Scout finds the people, Quill writes, Relay sends, and
@@ -169,7 +205,7 @@ function SegmentsPage() {
             },
             { label: "Meetings", value: totals.meetings.toLocaleString() },
           ].map((s) => (
-            <div key={s.label} className="rounded-2xl border border-gray-200/80 bg-white px-4 py-3 dark:border-border dark:bg-card">
+            <div key={s.label} className="rounded-[20px] border border-black/[0.06] bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,16,0.04)] dark:border-white/[0.08] dark:bg-card">
               <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">{s.label}</p>
               <p className="mt-0.5 flex items-baseline gap-1.5">
                 <span className="text-2xl font-semibold tabular-nums tracking-tight text-gray-950 dark:text-foreground">{s.value}</span>
@@ -189,10 +225,10 @@ function SegmentsPage() {
                 type="button"
                 onClick={() => setFilter(f.key)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors",
                   filter === f.key
-                    ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
-                    : "text-gray-600 hover:bg-white hover:shadow-sm dark:text-muted-foreground dark:hover:bg-card",
+                    ? "bg-white text-gray-950 shadow-[0_1px_2px_rgba(16,24,16,0.05),0_6px_16px_-10px_rgba(16,24,16,0.25)] dark:bg-white/[0.1] dark:text-white"
+                    : "text-gray-500 hover:bg-white/70 hover:text-gray-900 dark:text-muted-foreground dark:hover:bg-white/[0.06]",
                 )}
               >
                 {f.label}
@@ -203,7 +239,7 @@ function SegmentsPage() {
         </div>
 
         {/* Table */}
-        <div className="mt-3 overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-border dark:bg-card">
+        <div className="mt-3 overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(16,24,16,0.04),0_18px_40px_-28px_rgba(16,24,16,0.25)] dark:border-white/[0.08] dark:bg-card">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] text-sm">
               <thead>
@@ -237,7 +273,7 @@ function SegmentsPage() {
                       <tr
                         key={c.id}
                         onClick={() => router.push(href)}
-                        className="group cursor-pointer transition-colors hover:bg-gray-50/70 dark:hover:bg-muted/30"
+                        className="group cursor-pointer transition-colors hover:bg-[#f6f7f5] dark:hover:bg-white/[0.03]"
                       >
                         <td className="px-5 py-4">
                           <Link
@@ -298,7 +334,7 @@ function SegmentsPage() {
                             <span className="w-5 text-right tabular-nums text-gray-700 dark:text-foreground">{replied}</span>
                             <span className="h-1.5 w-14 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
                               <span
-                                className="block h-1.5 rounded-full bg-emerald-500"
+                                className="block h-1.5 rounded-full bg-gradient-to-r from-[#3f8f43] to-[#8fcf4f]"
                                 style={{ width: `${Math.min(100, (r ?? 0) * 5)}%` }}
                               />
                             </span>

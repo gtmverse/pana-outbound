@@ -45,28 +45,60 @@ const STEPS: { id: Step; label: string }[] = [
 
 type IcpMode = "suggested" | "describe" | "manual";
 
-function Stepper({ current }: { current: Step }) {
+function Stepper({
+  current,
+  skipped,
+  onSelect,
+}: {
+  current: Step;
+  skipped: ReadonlySet<Step>;
+  onSelect: (step: Step) => void;
+}) {
   const idx = STEPS.findIndex((s) => s.id === current);
   return (
     <ol className="flex flex-wrap items-center gap-2 text-xs">
-      {STEPS.map((s, i) => (
-        <li key={s.id} className="flex items-center gap-2">
-          <span
-            className={cn(
-              "flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold",
-              i < idx && "border-primary bg-primary text-primary-foreground",
-              i === idx && "border-primary text-primary",
-              i > idx && "border-gray-200 text-gray-400",
+      {STEPS.map((s, i) => {
+        const done = i < idx;
+        const isSkipped = done && skipped.has(s.id);
+        const content = (
+          <>
+            <span
+              className={cn(
+                "flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold",
+                done && !isSkipped && "border-primary bg-primary text-primary-foreground",
+                isSkipped && "border-amber-400 bg-amber-50 text-amber-600 dark:bg-amber-950/40",
+                i === idx && "border-primary text-primary",
+                i > idx && "border-gray-200 text-gray-400",
+              )}
+            >
+              {isSkipped ? "!" : done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+            </span>
+            <span className={cn("font-medium", i === idx ? "text-gray-900 dark:text-foreground" : "text-gray-500")}>
+              {s.label}
+            </span>
+          </>
+        );
+        return (
+          <li key={s.id} className="flex items-center gap-2">
+            {done ? (
+              <button
+                type="button"
+                onClick={() => onSelect(s.id)}
+                title={isSkipped ? `${s.label}: skipped` : `Back to ${s.label}`}
+                aria-label={isSkipped ? `${s.label}, skipped. Go back to this step` : `Go back to ${s.label}`}
+                className="group flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&>span:last-child]:group-hover:text-gray-900 dark:[&>span:last-child]:group-hover:text-foreground"
+              >
+                {content}
+              </button>
+            ) : (
+              <span className="flex items-center gap-2" aria-current={i === idx ? "step" : undefined}>
+                {content}
+              </span>
             )}
-          >
-            {i < idx ? <Check className="h-3.5 w-3.5" /> : i + 1}
-          </span>
-          <span className={cn("font-medium", i === idx ? "text-gray-900 dark:text-foreground" : "text-gray-500")}>
-            {s.label}
-          </span>
-          {i < STEPS.length - 1 ? <span className="mx-1 h-px w-6 bg-gray-200" /> : null}
-        </li>
-      ))}
+            {i < STEPS.length - 1 ? <span className="mx-1 h-px w-6 bg-gray-200" /> : null}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -92,6 +124,9 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
   const router = useRouter();
   const workspaceId = useWorkspaceId();
   const [step, setStep] = useState<Step>("website");
+  // Steps passed with "Skip"; the stepper marks them "!" instead of a tick.
+  const [skipped, setSkipped] = useState<ReadonlySet<Step>>(() => new Set());
+  const clearSkipped = () => setSkipped(new Set());
 
   // --- website / profile
   const { data: savedProfile, mutate: mutateProfile } = useSWR(
@@ -127,6 +162,7 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
           setProfile(p);
           void mutateProfile(p, false);
           void mutateIcps();
+          clearSkipped();
           setStep("profile");
         } else if (p.status === "failed") {
           setAnalyzing(false);
@@ -171,6 +207,7 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
       const saved = await outbound.saveCompanyProfile(workspaceId, profile);
       setProfile(saved);
       void mutateProfile(saved, false);
+      clearSkipped();
       setStep("icp");
     } catch (err) {
       toast.error(errorMessage(err, "Could not save the company profile"));
@@ -327,7 +364,7 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
           </Button>
           <h1 className="text-sm font-semibold text-gray-900 dark:text-foreground">Set up an autopilot campaign</h1>
         </div>
-        <Stepper current={step} />
+        <Stepper current={step} skipped={skipped} onSelect={(s) => setStep(s === "profile" && !profile ? "website" : s)} />
       </div>
 
       <div className="mx-auto max-w-3xl space-y-5 px-6 py-8">
@@ -361,7 +398,14 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
             ) : null}
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-4 text-xs text-gray-500">
               {savedProfile?.status === "ready" ? (
-                <Button variant="outline" size="sm" onClick={() => setStep("profile")}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    clearSkipped();
+                    setStep("profile");
+                  }}
+                >
                   Use saved profile
                 </Button>
               ) : null}
@@ -384,6 +428,7 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
                     },
                   );
                   setIcpMode("describe");
+                  if (savedProfile?.status !== "ready") setSkipped(new Set<Step>(["website", "profile"]));
                   setStep("icp");
                 }}
               >

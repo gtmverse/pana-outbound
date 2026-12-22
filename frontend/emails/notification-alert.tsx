@@ -61,7 +61,7 @@ export default function NotificationAlertEmail({
           </Text>
         </Section>
       ) : null}
-      <SPrimaryButton href={action_url}>View in Pana →</SPrimaryButton>
+      <SPrimaryButton href={action_url}>View in thalir →</SPrimaryButton>
       <SDivider />
       <Text style={{ fontSize: '11px', color: '#bbb', margin: 0, lineHeight: '1.7' }}>
         You received this because email notifications are enabled for {category_label.toLowerCase()}{' '}

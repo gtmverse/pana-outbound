@@ -26,6 +26,7 @@ import apiClient from "@/lib/apiClient";
 import useSWR, { mutate } from "swr";
 import toast from "react-hot-toast";
 import { workspacePath } from "@/lib/workspacePath";
+import { settingsCleanUrl } from "@/lib/settingsModal";
 import { SettingsEntityPageHeader } from "@/components/settings/settings-entity-ui";
 import { IntegrationInfoDialog } from "@/components/integrations/IntegrationInfoDialog";
 import { CrmSyncDialog } from "@/components/integrations/CrmSyncDialog";
@@ -295,57 +296,57 @@ export default function IntegrationsPage() {
     if (router.query.mailbox === "connected") {
       toast.success("Mailbox connected successfully!");
       mutate(`/mailbox-connections-${ws}`);
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.mailbox === "error") {
       toast.error("Failed to connect mailbox");
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
 
     if (router.query.calendly === "connected") {
       toast.success("Calendly connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.calendly === "already_connected") {
       toast.error(
         "Calendly is already connected for this workspace. Disconnect it first to connect a different account.",
       );
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
 
     if (router.query.google_calendar === "connected") {
       toast.success("Google Calendar connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.hubspot === "connected") {
       toast.success("HubSpot connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.hubspot === "error") {
       toast.error(
         oauthConnectErrorMessage(router.query, "hubspot", "Failed to connect HubSpot"),
       );
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.attio === "connected") {
       toast.success("Attio connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.attio === "error") {
       toast.error(
         oauthConnectErrorMessage(router.query, "attio", "Failed to connect Attio"),
       );
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.pipedrive === "connected") {
       toast.success("Pipedrive connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.pipedrive === "error") {
       toast.error(
@@ -355,12 +356,12 @@ export default function IntegrationsPage() {
           "Failed to connect Pipedrive",
         ),
       );
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.salesforce === "connected") {
       toast.success("Salesforce connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.salesforce === "error") {
       toast.error(
@@ -370,12 +371,12 @@ export default function IntegrationsPage() {
           "Failed to connect Salesforce",
         ),
       );
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["google-calendar"] === "connected") {
       toast.success("Google Calendar connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["google-calendar"] === "error") {
       toast.error(
@@ -385,27 +386,27 @@ export default function IntegrationsPage() {
           "Failed to connect Google Calendar",
         ),
       );
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.slack === "connected") {
       toast.success("Slack connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.slack === "error") {
       toast.error("Failed to connect Slack");
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["zoho-crm"] === "connected") {
       toast.success("Zoho CRM connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.teams === "connected") {
       toast.success("Teams connected successfully!");
       mutateIntegrations();
       setTeamsSelectorOpen(true);
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["zoho-crm"] === "error") {
       toast.error(
@@ -415,12 +416,12 @@ export default function IntegrationsPage() {
           "Failed to connect Zoho CRM",
         ),
       );
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["microsoft-dynamics-365"] === "connected") {
       toast.success("Microsoft Dynamics 365 connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["microsoft-dynamics-365"] === "error") {
       toast.error(
@@ -430,29 +431,29 @@ export default function IntegrationsPage() {
           "Failed to connect Microsoft Dynamics 365",
         ),
       );
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query.teams === "error") {
       toast.error("Failed to connect Teams");
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["microsoft-calendar"] === "connected" || router.query.microsoft_calendar === "connected") {
       toast.success("Microsoft Calendar connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["microsoft-calendar"] === "error" || router.query.microsoft_calendar === "error") {
       toast.error("Failed to connect Microsoft Calendar");
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["microsoft-calendar"] === "connected" || router.query.microsoft_calendar === "connected") {
       toast.success("Microsoft Calendar connected successfully!");
       mutateIntegrations();
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
     if (router.query["microsoft-calendar"] === "error" || router.query.microsoft_calendar === "error") {
       toast.error("Failed to connect Microsoft Calendar");
-      router.replace(integrationsPath, undefined, { shallow: true });
+      router.replace(settingsCleanUrl(router, integrationsPath), undefined, { shallow: true });
     }
   }, [
     router.query,
@@ -1420,7 +1421,7 @@ export default function IntegrationsPage() {
         name: "MCP (Model Context Protocol)",
         provider: "MCP",
         description:
-          "Connect Claude Desktop and ChatGPT to interact with your Pana Outbound workspace, prospects and campaigns.",
+          "Connect Claude Desktop and ChatGPT to interact with your thalir workspace, prospects and campaigns.",
         icon: "⚡",
         logoUrl: "",
         category: "mcp",
@@ -2156,7 +2157,7 @@ export default function IntegrationsPage() {
         <div className="shrink-0">
           <SettingsEntityPageHeader
             title="Integrations"
-            subtitle="Mailboxes the team sends from, and the tools Pana Outbound connects to."
+            subtitle="Mailboxes the team sends from, and the tools thalir connects to."
           />
         </div>
 

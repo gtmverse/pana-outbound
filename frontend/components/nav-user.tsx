@@ -10,7 +10,6 @@ import {
   ChevronsUpDown,
   LifeBuoy,
   LogOut,
-  MessageCircle,
   Moon,
   Settings,
   Shield,
@@ -45,12 +44,9 @@ import apiClient from "../lib/apiClient";
 import { clearLastWorkspaceId, setLastWorkspaceId } from "@/lib/lastWorkspace";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Switch } from "@/components/ui/switch";
 import {
   isFreshchatEnabled,
   openSupportChat,
-  setChatLauncherMode,
-  useChatLauncherMode,
 } from "@/lib/chatLauncherPref";
 import {
   queryStringFromAsPath,
@@ -85,7 +81,6 @@ export function NavUser({ user, variant = "sidebar" }: NavUserProps) {
   const [loading, setLoading] = useState(false);
   const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const chatLauncherMode = useChatLauncherMode();
   const supportChatEnabled = isFreshchatEnabled();
 
   const { data: userData } = useSWR("user-profile", () => apiClient.getMe());
@@ -365,18 +360,6 @@ export function NavUser({ user, variant = "sidebar" }: NavUserProps) {
           </div>
           {supportChatEnabled && (
             <>
-              {/* Plain row like dark mode: flipping it keeps the menu open */}
-              <div className="flex items-center justify-between gap-2 py-1.5 pl-2.5 pr-1.5 text-xs">
-                <label htmlFor="support-chat-toggle" className="flex cursor-pointer items-center gap-2">
-                  <MessageCircle className="h-4 w-4 text-gray-500" />
-                  Show chat button
-                </label>
-                <Switch
-                  id="support-chat-toggle"
-                  checked={chatLauncherMode !== "hidden"}
-                  onCheckedChange={(checked) => setChatLauncherMode(checked ? "expanded" : "hidden")}
-                />
-              </div>
               <DropdownMenuItem
                 onClick={() => openSupportChat()}
                 className="cursor-pointer py-1.5 px-2.5 text-xs gap-2"

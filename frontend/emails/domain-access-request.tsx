@@ -24,7 +24,7 @@ export default function DomainAccessRequestEmail({
   ];
 
   return (
-    <StudioLayout preview={`${requester_name} has requested access to ${workspace_name} on Pana Space.`} eyebrow="Workspace">
+    <StudioLayout preview={`${requester_name} has requested access to ${workspace_name} on thalir.`} eyebrow="Workspace">
       <STitle>Someone wants to join your workspace</STitle>
       <SText>
         A new user has requested access to{' '}

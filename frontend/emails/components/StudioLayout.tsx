@@ -27,7 +27,7 @@ export function StudioLayout({
   eyebrow,
   danger = false,
   logoSrc = BRAND.logoWhiteUrl,
-  logoAlt = 'Pana Space',
+  logoAlt = 'thalir',
   logoWidth = 140,
   logoHeight = 24,
   children,

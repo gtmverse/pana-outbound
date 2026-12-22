@@ -168,7 +168,7 @@ function IntegrationInfoBody({ content }: { content: IntegrationInfoContent }) {
               </Section>
             ) : null}
 
-            <Section title="Disconnect in Pana">
+            <Section title="Disconnect in thalir">
               <NumberedList items={content.disconnectSteps} />
             </Section>
 

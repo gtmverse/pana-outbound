@@ -1778,7 +1778,7 @@ export default function ScheduleDemoModal({
                   ) : hubspotPages.length === 0 ? (
                     <p className="px-3 py-6 text-center text-sm text-gray-500">
                       No HubSpot scheduling pages found. If pages exist in
-                      HubSpot Meetings, reconnect HubSpot so Pana can read
+                      HubSpot Meetings, reconnect HubSpot so thalir can read
                       them.
                     </p>
                   ) : filteredHubspotPages.length === 0 ? (

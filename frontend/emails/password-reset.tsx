@@ -9,10 +9,10 @@ export default function PasswordResetEmail({
   reset_link = 'https://app.pana.space/reset-password?token=SAMPLE',
 }: PasswordResetEmailProps) {
   return (
-    <BareboneLayout preview="Reset your Pana Space password — link expires in 1 hour.">
+    <BareboneLayout preview="Reset your thalir password — link expires in 1 hour.">
       <BTitle>Reset your password</BTitle>
       <BText>
-        We received a request to reset the password on your Pana Space account.
+        We received a request to reset the password on your thalir account.
         Click the button below to choose a new one.
       </BText>
       <BInfoBox variant="info">

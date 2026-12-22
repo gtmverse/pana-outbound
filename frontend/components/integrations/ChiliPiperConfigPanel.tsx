@@ -358,7 +358,7 @@ export function ChiliPiperConfigPanel({ workspaceId, canManage, currentUserEmail
 
         <div className="space-y-2">
           <div className="hidden grid-cols-[1fr_auto_1fr_auto] gap-2 px-1 text-xs font-medium uppercase tracking-wide text-gray-400 sm:grid">
-            <span>Pana Outbound field</span>
+            <span>thalir field</span>
             <span />
             <span>Chili Piper field</span>
             <span className="w-8" />

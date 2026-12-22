@@ -2,7 +2,7 @@
  * The automatic flow: website in → agent running.
  * AutostartHero (input) → AgentProgress (live pipeline) → AgentDashboard.
  */
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import toast from "react-hot-toast";
@@ -11,7 +11,6 @@ import {
   Check,
   CircleAlert,
   CreditCard,
-  Globe,
   Loader2,
   Mail,
   Pause,
@@ -28,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Panel, StatTile } from "@/components/outbound/outbound-ui";
 import { AGENTS, AgentAvatar, stepAgent } from "@/components/outbound/agents";
+import { AutostartHero, normalizeUrl } from "@/components/outbound/autostart-hero";
 import apiClient from "@/lib/apiClient";
 import { BRAND_NAME } from "@/lib/brand";
 import { startMailboxOAuthConnect } from "@/lib/mailboxConnect";
@@ -140,177 +140,7 @@ export function PerformanceBadge({
 /* 1. Hero: "Enter your website"                                       */
 /* ------------------------------------------------------------------ */
 
-function normalizeUrl(raw: string): string {
-  const v = raw.trim();
-  if (!v) return "";
-  return /^https?:\/\//i.test(v) ? v : `https://${v}`;
-}
-
-export function AutostartHero({
-  workspaceId,
-  onStarted,
-  initialWebsite = "",
-  initialDescription = "",
-  restart = false,
-}: {
-  workspaceId: string;
-  onStarted: (job: AutostartJob) => void;
-  initialWebsite?: string;
-  initialDescription?: string;
-  /** Replace a previous (failed or running) run instead of being rejected. */
-  restart?: boolean;
-}) {
-  const [noWebsite, setNoWebsite] = useState(!initialWebsite && !!initialDescription);
-  const [website, setWebsite] = useState(initialWebsite);
-  const [description, setDescription] = useState(initialDescription);
-  const [booking, setBooking] = useState("");
-  const [showBooking, setShowBooking] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
-  // Website typed on the marketing page before sign-up.
-  useEffect(() => {
-    if (initialWebsite) return;
-    try {
-      const stored = sessionStorage.getItem("autostart_website");
-      if (stored) setWebsite(stored);
-    } catch {
-      /* storage unavailable */
-    }
-  }, [initialWebsite]);
-
-  const canStart = useAccess().can("segments", "create");
-  const canSubmit = canStart && (noWebsite ? description.trim().length >= 20 : website.trim().includes("."));
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!canSubmit || submitting) return;
-    setSubmitting(true);
-    try {
-      const job = await outbound.startAutostart(workspaceId, {
-        ...(noWebsite ? { description: description.trim() } : { website_url: normalizeUrl(website) }),
-        ...(booking.trim() ? { booking_url: normalizeUrl(booking) } : {}),
-        ...(restart ? { restart: true } : {}),
-      });
-      try {
-        sessionStorage.removeItem("autostart_website");
-      } catch {
-        /* storage unavailable */
-      }
-      onStarted(job);
-    } catch (err) {
-      toast.error(errorMessage(err, "Could not start the agent. Try again."));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-4 py-12">
-      <div className="w-full max-w-2xl text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
-          <Sparkles className="h-3.5 w-3.5" /> Your AI outbound agent
-        </span>
-        <h1 className="mt-5 text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] text-gray-900 sm:text-[44px] dark:text-foreground">
-          {noWebsite ? "What do you sell?" : "What do you sell? Enter your website."}
-        </h1>
-        <p className="mx-auto mt-3 max-w-xl text-[15px] leading-relaxed text-gray-500">
-          The agent learns your business, picks who buys it, finds those people, writes each a personal
-          email, sends from your mailbox and handles the replies.
-        </p>
-
-        {!canStart ? (
-          <p className="mx-auto mt-6 max-w-md rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-muted-foreground dark:border-border dark:bg-card">
-            You have view-only access. An admin or member can brief the team.
-          </p>
-        ) : null}
-        <form onSubmit={submit} className="mx-auto mt-8 max-w-xl text-left">
-          {noWebsite ? (
-            <div className="space-y-2">
-              <Label htmlFor="autostart-description">Describe what you sell and who buys it</Label>
-              <Textarea
-                id="autostart-description"
-                autoFocus
-                rows={5}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="We help independent dental clinics in the UK fill empty appointment slots with an SMS reminder service. Buyers are practice owners and practice managers."
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative flex-1">
-                <Globe className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <Input
-                  autoFocus
-                  aria-label="Your website"
-                  value={website}
-                  onChange={(e) => setWebsite(e.target.value)}
-                  placeholder="yourcompany.com"
-                  className="h-12 rounded-xl pl-10 text-[15px]"
-                  inputMode="url"
-                  autoComplete="url"
-                />
-              </div>
-              <Button type="submit" disabled={!canSubmit || submitting} className="h-12 rounded-xl px-6 text-[15px]">
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Find my clients <ArrowRight className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
-
-          {showBooking ? (
-            <div className="mt-4 space-y-2">
-              <Label htmlFor="autostart-booking">Booking link (Calendly, Cal.com) — optional</Label>
-              <Input
-                id="autostart-booking"
-                value={booking}
-                onChange={(e) => setBooking(e.target.value)}
-                placeholder="calendly.com/you/intro"
-                inputMode="url"
-              />
-              <p className="text-xs text-gray-500">The agent offers this link when a prospect wants to meet.</p>
-            </div>
-          ) : null}
-
-          {noWebsite ? (
-            <Button type="submit" disabled={!canSubmit || submitting} className="mt-4 h-12 w-full rounded-xl text-[15px]">
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Find my clients <ArrowRight className="h-4 w-4" />
-            </Button>
-          ) : null}
-
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
-            <button
-              type="button"
-              className="text-gray-500 underline-offset-4 hover:text-gray-900 hover:underline"
-              onClick={() => setNoWebsite((v) => !v)}
-            >
-              {noWebsite ? "I have a website" : "I don't have a website"}
-            </button>
-            {showBooking ? null : (
-              <button
-                type="button"
-                className="text-gray-500 underline-offset-4 hover:text-gray-900 hover:underline"
-                onClick={() => setShowBooking(true)}
-              >
-                Add a booking link
-              </button>
-            )}
-          </div>
-        </form>
-
-        <ol className="mx-auto mt-12 grid max-w-2xl grid-cols-1 gap-3 text-left sm:grid-cols-5">
-          {AUTOSTART_STEPS.map((s, i) => (
-            <li key={s.key} className="rounded-xl border border-gray-200 bg-white px-3 py-3 dark:border-border dark:bg-card">
-              <p className="text-[11px] font-medium text-gray-400">Step {i + 1}</p>
-              <p className="mt-0.5 text-[13px] font-medium leading-snug text-gray-800 dark:text-foreground">{s.label}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </div>
-  );
-}
+export { AutostartHero };
 
 /* ------------------------------------------------------------------ */
 /* 2. Live pipeline                                                    */

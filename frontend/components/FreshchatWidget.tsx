@@ -60,7 +60,7 @@ export function FreshchatWidget() {
         // We draw our own launcher (below); the window keeps a calm, branded header.
         headerProperty: {
           hideChatButton: true,
-          appName: "Pana Support",
+          appName: "thalir Support",
           // Under /images/ (public): the chat iframe has no session, so other paths redirect to login.
           // PNG, because Freshchat doesn't render SVG avatars.
           appLogo: `${window.location.origin}/images/pana-chat-logo.png`,

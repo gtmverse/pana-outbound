@@ -41,7 +41,7 @@ export const PROMPTS_DATA: PromptItem[] = [
     category: "Pipeline",
     title: "Outbound pipeline summary",
     description:
-      "Ask Pana for a snapshot of your outbound pipeline: prospects contacted, replies, meetings booked and where deals stall.",
+      "Ask thalir for a snapshot of your outbound pipeline: prospects contacted, replies, meetings booked and where deals stall.",
     promptText:
       "Summarise our outbound pipeline between [Start Date] and [End Date]. Report prospects contacted, reply rate, positive replies, meetings booked and meetings held. Highlight the biggest drop-off between stages and suggest one change to improve it.",
     placeholders: ["[Start Date]", "[End Date]"],
@@ -113,12 +113,12 @@ const CATEGORIES: PromptCategory[] = [
 ];
 
 const formatForClaude = (prompt: PromptItem, text: string) =>
-  `Human: Using your connected Pana Outbound MCP server tools (${(prompt.suggestedTools || []).join(
+  `Human: Using your connected thalir MCP server tools (${(prompt.suggestedTools || []).join(
     ", "
   )}), please execute the following task:\n\n${text}`;
 
 const formatForChatGPT = (text: string) =>
-  `Using the Pana Outbound MCP integration, please execute the following request:\n\n${text}`;
+  `Using the thalir MCP integration, please execute the following request:\n\n${text}`;
 
 async function copyText(text: string, message: string) {
   try {

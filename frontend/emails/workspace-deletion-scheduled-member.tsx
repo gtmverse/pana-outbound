@@ -27,7 +27,7 @@ export default function WorkspaceDeletionScheduledMemberEmail({
         and cannot be recovered.
       </BInfoBox>
       <BText>
-        Your personal Pana Space account is unaffected. If you believe this is a mistake,
+        Your personal thalir account is unaffected. If you believe this is a mistake,
         contact the workspace owner or reach out to{' '}
         <Link href={`mailto:${BRAND.supportEmail}`} style={{ color: '#888' }}>{BRAND.supportEmail}</Link>.
       </BText>

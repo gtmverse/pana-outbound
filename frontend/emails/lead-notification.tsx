@@ -66,7 +66,7 @@ export default function LeadNotificationEmail({
   secondary_label = '',
   secondary_url = '',
   closing = '',
-  sign_off = 'Team Pana Outbound',
+  sign_off = 'Team thalir',
   settings_url = 'https://events.pana.space/settings/notifications',
 }: LeadNotificationEmailProps) {
   const rows = (Array.isArray(details) ? details : []).filter(
@@ -129,7 +129,7 @@ export default function LeadNotificationEmail({
 LeadNotificationEmail.PreviewProps = {
   recipient_name: 'Priya',
   workspace_name: 'Acme Events',
-  intro: 'You’ve been assigned a new lead in your workspace Acme Events on Pana Outbound.',
+  intro: 'You’ve been assigned a new lead in your workspace Acme Events on thalir.',
   details: [
     { label: 'Lead Name', value: 'Taylor Johnson' },
     { label: 'Event', value: 'SaaStr Annual 2026' },
@@ -137,11 +137,11 @@ LeadNotificationEmail.PreviewProps = {
   ],
   paragraphs: [
     'Want to make sure you follow up with Taylor Johnson on time?',
-    'You can set follow-up reminders on Pana Outbound for you or your teammates, and get timely alerts whenever the next conversation is due.',
+    'You can set follow-up reminders on thalir for you or your teammates, and get timely alerts whenever the next conversation is due.',
   ],
   primary_label: 'View lead',
   primary_url: 'https://events.pana.space/events/ws/leads/taylor-johnson',
   secondary_label: 'Set a follow-up reminder',
   secondary_url: 'https://events.pana.space/events/ws/leads/taylor-johnson?focus=follow-up',
-  sign_off: 'Team Pana Outbound',
+  sign_off: 'Team thalir',
 } as LeadNotificationEmailProps;

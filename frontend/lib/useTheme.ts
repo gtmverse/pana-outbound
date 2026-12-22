@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
-import { ThemeMode, getStoredTheme, applyTheme, getSystemTheme } from "./theme";
+import { ThemeMode, getStoredTheme, applyTheme } from "./theme";
 
+/**
+ * Light by default. Dark mode only when the user picks it explicitly; the OS
+ * colour-scheme preference is ignored ("system" resolves to light).
+ */
 export function useTheme() {
-  const [theme, setThemeState] = useState<ThemeMode>("system");
-  const [systemDark, setSystemDark] = useState<boolean>(false);
+  const [theme, setThemeState] = useState<ThemeMode>("light");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -11,9 +14,6 @@ export function useTheme() {
     const stored = getStoredTheme();
     setThemeState(stored);
     applyTheme(stored);
-
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    setSystemDark(media.matches);
 
     const handleThemeEvent = (e: CustomEvent<ThemeMode>) => {
       if (e.detail) {
@@ -31,27 +31,9 @@ export function useTheme() {
 
     window.addEventListener("pana-theme-change" as any, handleThemeEvent);
     window.addEventListener("storage", handleStorage);
-
-    const listener = (event: MediaQueryListEvent) => {
-      setSystemDark(event.matches);
-      if (getStoredTheme() === "system") {
-        applyTheme("system");
-      }
-    };
-    if (media.addEventListener) {
-      media.addEventListener("change", listener);
-    } else {
-      media.addListener(listener);
-    }
-
     return () => {
       window.removeEventListener("pana-theme-change" as any, handleThemeEvent);
       window.removeEventListener("storage", handleStorage);
-      if (media.removeEventListener) {
-        media.removeEventListener("change", listener);
-      } else {
-        media.removeListener(listener);
-      }
     };
   }, []);
 
@@ -68,12 +50,8 @@ export function useTheme() {
     }
   };
 
-  const resolvedTheme =
-    !mounted
-      ? "light"
-      : theme === "system"
-      ? (systemDark ? "dark" : "light")
-      : theme;
+  const resolvedTheme: "light" | "dark" =
+    mounted && theme === "dark" ? "dark" : "light";
 
   return {
     theme,

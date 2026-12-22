@@ -31,7 +31,11 @@ import {
 } from "@/components/campaigns/CombinedSequenceFlowCanvas";
 import { LinkedInAccountSelector } from "@/components/linkedin-campaigns/LinkedInAccountSelector";
 import { SequenceMailboxPool } from "@/components/email-campaigns/SequenceMailboxPool";
-import { LinkedInSequenceSendSchedule } from "@/components/linkedin-campaigns/LinkedInSequenceSendSchedule";
+import {
+  DEFAULT_MAX_DELAY_MINUTES,
+  DEFAULT_MIN_DELAY_MINUTES,
+  LinkedInSequenceSendSchedule,
+} from "@/components/linkedin-campaigns/LinkedInSequenceSendSchedule";
 import { LinkedInSequenceEntryPanel } from "@/components/linkedin-campaigns/LinkedInSequenceEntryPanel";
 import { buildSequenceGraphPayload } from "@/lib/linkedinSequenceGraph";
 import { cn } from "@/lib/utils";
@@ -74,6 +78,8 @@ function CreateCombinedCampaignContent() {
   const [sendWeekdays, setSendWeekdays] = useState([0, 1, 2, 3, 4]);
   const [timezoneStr, setTimezoneStr] = useState("Asia/Kolkata");
   const [endDate, setEndDate] = useState("");
+  const [minDelayMinutes, setMinDelayMinutes] = useState(DEFAULT_MIN_DELAY_MINUTES);
+  const [maxDelayMinutes, setMaxDelayMinutes] = useState(DEFAULT_MAX_DELAY_MINUTES);
 
   const [saving, setSaving] = useState(false);
   const [launching, setLaunching] = useState(false);
@@ -192,6 +198,8 @@ function CreateCombinedCampaignContent() {
       timezone: timezoneStr || "Asia/Kolkata",
       start_date: startDate || null,
       end_date: endDate || null,
+      min_delay_minutes: minDelayMinutes,
+      max_delay_minutes: maxDelayMinutes,
       stop_on_reply: Boolean(stopOnReply),
       dag_graph: {
         ...dagGraphPayload,
@@ -382,6 +390,8 @@ function CreateCombinedCampaignContent() {
                   sendWeekdays={sendWeekdays}
                   startDate={startDate}
                   endDate={endDate}
+                  minDelayMinutes={minDelayMinutes}
+                  maxDelayMinutes={maxDelayMinutes}
                   canManage={true}
                   onChange={(patch) => {
                     if (patch.timezone !== undefined) setTimezoneStr(patch.timezone);
@@ -390,6 +400,8 @@ function CreateCombinedCampaignContent() {
                     if (patch.send_weekdays !== undefined) setSendWeekdays(patch.send_weekdays);
                     if (patch.start_date !== undefined) setStartDate(patch.start_date);
                     if (patch.end_date !== undefined) setEndDate(patch.end_date ? patch.end_date.split("T")[0] : "");
+                    if (patch.min_delay_minutes !== undefined) setMinDelayMinutes(patch.min_delay_minutes);
+                    if (patch.max_delay_minutes !== undefined) setMaxDelayMinutes(patch.max_delay_minutes);
                   }}
                 />
 

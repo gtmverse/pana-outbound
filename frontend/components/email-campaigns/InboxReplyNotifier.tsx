@@ -49,7 +49,7 @@ function showDesktopNotification(ws, fresh, router) {
       : `${fresh.length} new replies in your inbox`;
   const body =
     fresh.length === 1
-      ? first.snippet || first.subject || "Open Pana Outbound to answer."
+      ? first.snippet || first.subject || "Open thalir to answer."
       : fresh
           .slice(0, 3)
           .map(leadName)

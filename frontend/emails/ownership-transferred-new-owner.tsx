@@ -15,7 +15,7 @@ export default function OwnershipTransferredNewOwnerEmail({
   settings_link        = 'https://app.pana.space/settings/workspace',
 }: OwnershipTransferredNewOwnerEmailProps) {
   return (
-    <StudioLayout preview={`You're now the owner of ${workspace_name} on Pana Space.`} eyebrow="Workspace">
+    <StudioLayout preview={`You're now the owner of ${workspace_name} on thalir.`} eyebrow="Workspace">
       <STitle>You're the new owner of {workspace_name}</STitle>
       <SText>
         <strong style={{ color: '#000' }}>{previous_owner_name}</strong> ({previous_owner_email}) has

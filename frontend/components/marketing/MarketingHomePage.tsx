@@ -18,7 +18,7 @@ export default function MarketingHomePage() {
         <meta property="og:description" content={BRAND_DESCRIPTION} />
         <meta name="twitter:card" content="summary_large_image" />
       </Head>
-      <div className="min-h-screen bg-white antialiased">
+      <div className="card-light-scope min-h-screen bg-[#f6f7f5] text-[#111] antialiased [color-scheme:light]">
         <MarketingNav />
         <main>
           <MarketingHero />

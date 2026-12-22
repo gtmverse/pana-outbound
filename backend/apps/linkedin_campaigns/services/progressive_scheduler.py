@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import timezone as dt_timezone
 import logging
+import random
 import zoneinfo
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -135,6 +136,25 @@ def _window_interval_seconds(
     return max(30.0, window_seconds / max(1, daily_limit))
 
 
+def sequence_delay_range_seconds(sequence) -> tuple[float, float] | None:
+    """The sequence's min/max delay between actions on one account, in seconds.
+
+    None when no range is set (max 0), which keeps the even spread of the
+    send window over the daily limit.
+    """
+    lo = int(getattr(sequence, 'min_delay_minutes', 0) or 0)
+    hi = int(getattr(sequence, 'max_delay_minutes', 0) or 0)
+    if hi <= 0:
+        return None
+    lo, hi = sorted((max(0, lo), hi))
+    return lo * 60.0, hi * 60.0
+
+
+def random_gap_seconds(delay_range: tuple[float, float], rng: random.Random | None = None) -> float:
+    lo, hi = delay_range
+    return max(30.0, (rng or random).uniform(lo, hi))
+
+
 def _fit_slot_to_window(
     slot: datetime,
     win_start: time,
@@ -248,6 +268,10 @@ def get_next_slot_for_account(
     candidates = [t for t in (latest_pending, latest_dispatched) if t is not None]
     latest = max(candidates) if candidates else None
 
+    delay_range = sequence_delay_range_seconds(sequence)
+    if delay_range is not None:
+        interval_seconds = random_gap_seconds(delay_range)
+
     if latest is None:
         slot = earliest_eligible
     else:
@@ -273,7 +297,14 @@ def calculate_progressive_timestamps(
     account_offset_index: int = 0,
     base_datetime: datetime | None = None,
     reserved_by_day: dict[date, int] | None = None,
+    delay_range: tuple[float, float] | None = None,
+    rng: random.Random | None = None,
 ) -> list[datetime]:
+    """Send times for `count` actions on one account.
+
+    With `delay_range` (min, max seconds) consecutive actions are a random gap
+    apart; without it they are spread evenly across each day's window.
+    """
     if count <= 0:
         return []
 
@@ -334,6 +365,22 @@ def calculate_progressive_timestamps(
             )
             continue
 
+        if delay_range is not None:
+            # Each action follows the one before it by a random gap in the
+            # sequence's delay range; whatever doesn't fit before the window
+            # closes moves to the next send day.
+            cursor = effective_start
+            placed = 0
+            while placed < day_actions and cursor < day_win_end:
+                timestamps.append(cursor.astimezone(dt_timezone.utc))
+                placed += 1
+                cursor = cursor + timedelta(seconds=random_gap_seconds(delay_range, rng))
+            actions_remaining -= placed
+            day_cursor = get_next_valid_send_day(
+                day_cursor + timedelta(days=1), allowed_weekdays, start_date
+            )
+            continue
+
         slot_duration = total_seconds / max(1, day_actions)
 
         for i in range(day_actions):
@@ -377,15 +424,19 @@ def reschedule_sequence_enrollments_progressively(
     action_type: str | None = None,
     base_datetime: datetime | None = None,
     preserve_scheduled_after: datetime | None = None,
+    exclude_statuses: tuple[str, ...] = (),
+    skip_in_flight: bool = False,
 ) -> int:
     allowed_weekdays = parse_allowed_weekdays(sequence)
 
     qs = LinkedInSequenceEnrollment.objects.filter(
         sequence=sequence,
-        status__in=DISPATCHABLE_ENROLLMENT_STATUSES,
+        status__in=[s for s in DISPATCHABLE_ENROLLMENT_STATUSES if s not in exclude_statuses],
     ).select_related('lead', 'sender_connection', 'current_step').order_by(
         F('next_send_at').asc(nulls_last=True), 'enrolled_at', 'id',
     )
+    if skip_in_flight:
+        qs = qs.filter(is_processing=False)
 
     from apps.linkedin_campaigns.services.sender_pool import normalize_action_type, raw_action_types_for
 
@@ -450,6 +501,7 @@ def reschedule_sequence_enrollments_progressively(
             account_offset_index=account_idx,
             base_datetime=base_datetime,
             reserved_by_day=reserved,
+            delay_range=sequence_delay_range_seconds(sequence),
         )
 
         for i, enr in enumerate(enr_list):
