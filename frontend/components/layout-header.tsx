@@ -92,7 +92,7 @@ export default function LayoutHeader({ title: defaultTitle = "" }) {
       </div>
 
       {/* Ask your agent (⌘K) */}
-      <div className="flex flex-1 items-center justify-center max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl mx-4">
+      <div className="flex min-w-0 flex-1 items-center justify-center max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl mx-4">
         <AskAgentBar />
       </div>
 

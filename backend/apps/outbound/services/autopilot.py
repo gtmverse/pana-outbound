@@ -28,7 +28,7 @@ from apps.email_campaigns.models import (
     SequenceStatus,
 )
 from apps.outbound.models import AutopilotCampaign, CampaignLead, CompanyProfile
-from apps.outbound.services import agent_runs, ai, apollo_sourcing, credits
+from apps.outbound.services import agent_runs, ai, apollo_sourcing, credits, event_prospects
 from apps.outbound.services.campaign_builder import profile_payload
 
 logger = logging.getLogger(__name__)
@@ -342,6 +342,31 @@ def _write_emails(
     return draft.opener.strip(), {"sequence_id": str(campaign.email_sequence_id), "steps": steps}
 
 
+def is_event_lead(cl: CampaignLead) -> bool:
+    return cl.apollo_person_id.startswith("li:")
+
+
+def _event_lead_fields(campaign: AutopilotCampaign, cl: CampaignLead) -> dict:
+    """upsert_lead extras for people found at an event: source, event tag, where found."""
+    if not campaign.event_job_id:
+        return {}
+    from apps.outbound.services.event_prospects import event_tag
+
+    job = campaign.event_job
+    preview = cl.preview or {}
+    return {
+        "source": "event_linkedin",
+        "tags": [event_tag(job)],
+        "raw_extra": {"event_linkedin": {
+            "event_prospect_job_id": str(job.id),
+            "event_name": job.event_name,
+            "hashtag": preview.get("hashtag") or "",
+            "post_url": preview.get("post_url") or "",
+        }},
+        "linkedin_url": preview.get("linkedin_url") or "",
+    }
+
+
 def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dict, *, new: bool = False) -> CampaignLead:
     """Unlock a found person (paid), verify the email and write the opener.
 
@@ -360,7 +385,11 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
             cl.delete()  # not processed; may be picked up after a top-up
         raise
     try:
-        full = apollo_sourcing.unlock_person(apollo_id, workspace_id=campaign.workspace_id)
+        if is_event_lead(cl):
+            # Event people are known by LinkedIn profile, not by an Apollo id.
+            full = event_prospects.apollo_match(campaign.workspace_id, cl.preview or {})
+        else:
+            full = apollo_sourcing.unlock_person(apollo_id, workspace_id=campaign.workspace_id)
     except apollo_sourcing.ApolloUnavailable as exc:
         credits.release(reservation)
         if exc.billing:
@@ -388,15 +417,33 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
 
     account = apollo_sourcing.upsert_account(campaign.workspace_id, full.get("organization") or {})
     lead = apollo_sourcing.upsert_lead(
-        campaign.workspace_id, full, account=account, user=campaign.created_by
+        campaign.workspace_id, full, account=account, user=campaign.created_by, **_event_lead_fields(campaign, cl)
     )
     cl.lead = lead
     cl.stage = Stage.VERIFIED
     cl.error = ""
     cl.save(update_fields=["lead", "stage", "error", "credits_spent", "updated_at"])
+    return draft_for_lead(campaign, cl, lead, profile, prospect_facts(full))
 
-    # Quill writes the whole sequence for this person (paid). A failure here
-    # still sends the segment's shared emails, just without the personal touch.
+
+def lead_facts(lead) -> dict:
+    """What Quill knows about a person already in the workspace (no Apollo record)."""
+    return {
+        "name": lead.display_name or " ".join(x for x in (lead.first_name, lead.last_name) if x),
+        "title": lead.job_title,
+        "company": lead.company,
+        "company_industry": lead.industry,
+        "company_size": lead.employee_count,
+        "location": ", ".join(p for p in (lead.city, lead.country) if p),
+    }
+
+
+def draft_for_lead(campaign: AutopilotCampaign, cl: CampaignLead, lead, profile: dict, prospect: dict) -> CampaignLead:
+    """Quill writes the whole sequence for this person (paid). A failure here
+    still sends the segment's shared emails, just without the personal touch."""
+    if (cl.preview or {}).get("post_url"):
+        # Event people: the opener can mention what they posted about the event.
+        prospect = {**prospect, "posted_about_event": True, "event_hashtag": cl.preview.get("hashtag") or ""}
     opener = ""
     written: dict = {}
     try:
@@ -406,15 +453,14 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
     except credits.InsufficientCredits:
         res = None
     if res:
-        org = full.get("organization") or {}
-        who = " ".join(x for x in (full.get("first_name"), full.get("last_name")) if x) or full.get("name") or "a prospect"
+        who = prospect.get("name") or "a prospect"
+        company = prospect.get("company")
         quill = agent_runs.start(
             campaign.workspace_id, "quill", "Writing emails",
-            detail=f"Writing emails for {who}" + (f" at {org.get('name')}" if org.get("name") else ""),
+            detail=f"Writing emails for {who}" + (f" at {company}" if company else ""),
             total=1, campaign=campaign,
         )
         try:
-            prospect = prospect_facts(full)
             opener, written = _write_emails(campaign, profile, prospect)
             _add_spend(campaign, cl, credits.confirm(res))
             agent_runs.close(quill, result=f"Wrote {who}'s emails" if written else f"Wrote an opener for {who}")
@@ -533,7 +579,10 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
         campaign.workspace_id, "scout", "Finding prospects",
         detail=f'for "{campaign.name}"', total=quota, campaign=campaign,
     ) as scout:
-        _source(campaign, icp, profile, quota, hold, result, scout)
+        if campaign.event_job_id:
+            _source_event(campaign, profile, quota, hold, result, scout)
+        else:
+            _source(campaign, icp, profile, quota, hold, result, scout)
         scout.finish(
             f"Found {result.processed} prospect{'s' if result.processed != 1 else ''}"
             + (f", skipped {result.skipped}" if result.skipped else "")
@@ -592,6 +641,48 @@ def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> N
             _after_unlock(campaign, cl, hold, result)
         if result.stopped:
             break
+
+
+def _source_event(campaign, profile, quota, hold, result: TickResult, scout) -> None:
+    """Event campaigns: work through the queued people (Scout's pass).
+
+    Each one is matched in Apollo by LinkedIn URL (paid), then drafted and
+    enrolled like a search result. When the queue is empty the ICP is marked
+    exhausted, which completes the campaign once everyone has been emailed.
+    """
+    if not _retry_locked(campaign, profile, quota, hold, result, scout):
+        return
+    for cl in campaign.campaign_leads.filter(stage=Stage.SOURCED).order_by("created_at"):
+        if result.processed >= quota:
+            return
+        preview = cl.preview or {}
+        scout.step(f"Looking up {preview.get('name') or 'a prospect'}", done=result.processed)
+        try:
+            known = event_prospects.existing_lead(campaign.workspace_id, {"handle": cl.apollo_person_id[3:]})
+            if known is not None and known.email:
+                # Picked for this event and already a prospect (e.g. added from the
+                # Events page): email them without paying Apollo again.
+                event_prospects.add_tag(known, event_prospects.event_tag(campaign.event_job))
+                cl.lead, cl.stage, cl.error = known, Stage.VERIFIED, ""
+                cl.save(update_fields=["lead", "stage", "error", "updated_at"])
+                draft_for_lead(campaign, cl, known, profile, lead_facts(known))
+            else:
+                unlock_and_draft(campaign, cl, profile)
+        except credits.InsufficientCredits:
+            if campaign.status == AutopilotCampaign.Status.ACTIVE:
+                pause(campaign, PAUSE_OUT_OF_CREDITS)
+            result.stopped = "out_of_credits"
+            return
+        except apollo_sourcing.ApolloUnavailable as exc:
+            result.stopped = PAUSE_APOLLO_BILLING if exc.billing else PAUSE_APOLLO
+            return
+        if cl.stage == Stage.FAILED:
+            cl.error = "Apollo has no record for this LinkedIn profile."
+            cl.save(update_fields=["error", "updated_at"])
+        _after_unlock(campaign, cl, hold, result)
+    if not campaign.campaign_leads.filter(stage__in=(Stage.SOURCED, Stage.LOCKED)).exists():
+        campaign.icp.is_exhausted = True
+        campaign.icp.save(update_fields=["is_exhausted", "updated_at"])
 
 
 def _after_unlock(campaign, cl, hold, result: TickResult) -> None:

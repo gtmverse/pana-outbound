@@ -250,6 +250,87 @@ export const AUTOSTART_STEPS: { key: AutostartStepKey; label: string }[] = [
   { key: "send", label: "Sending and handling replies" },
 ];
 
+/* ---------- Event prospecting: hashtags → LinkedIn posts → Apollo → prospects ---------- */
+
+export type EventDetails = {
+  event_name: string;
+  event_description?: string;
+  event_url?: string;
+  event_date?: string;
+  event_location?: string;
+};
+
+export type EventRole = "attending" | "exhibiting" | "sponsoring" | "speaking";
+
+export type EventPersonStatus = "pending" | "queued" | "added" | "existing" | "not_found" | "no_credits" | "failed";
+
+export type EventPerson = {
+  id: number;
+  name: string;
+  headline: string;
+  company_guess?: string;
+  profile_url: string;
+  handle: string;
+  post_url: string;
+  post_text?: string;
+  hashtag: string;
+  engagement: number;
+  /** Group id, "" when AI left the person out. */
+  group: string;
+  status: EventPersonStatus;
+  lead_id?: string;
+  email?: string;
+  title?: string;
+  company?: string;
+};
+
+export type EventGroup = {
+  id: string;
+  name: string;
+  description: string;
+  who: string;
+  goal: string;
+  people: number;
+  companies: number;
+};
+
+export type EventStep = {
+  key: "search" | "group" | "enrich" | "save";
+  label: string;
+  status: "pending" | "running" | "done" | "failed";
+  detail?: string;
+};
+
+export type EventJobStatus = "searching" | "ready" | "adding" | "done" | "failed";
+
+export type EventProspectJob = EventDetails & {
+  id: string;
+  status: EventJobStatus;
+  error?: string;
+  event_role: EventRole;
+  booth: string;
+  hashtags: string[];
+  max_people: number;
+  posts_found: number;
+  people_found: number;
+  prospects_added: number;
+  groups: EventGroup[];
+  steps: EventStep[];
+  campaign_ids: string[];
+  people?: EventPerson[];
+  started_at: string;
+  finished_at?: string | null;
+};
+
+export type EventSequenceStep = { delay_days: number; subject: string; body: string };
+
+export type EventStartInput = EventDetails & {
+  event_role?: EventRole;
+  booth?: string;
+  hashtags: string[];
+  max_people?: number;
+};
+
 /* ---------- Overview (agent dashboard) ---------- */
 
 export type SegmentPerformance = "learning" | "scaling" | "working" | "underperforming";
@@ -422,9 +503,18 @@ export type UpcomingEmail = {
   segment: { id: string; name: string } | null;
 };
 
+/** Emails Quill wrote that aren't scheduled yet, and why. */
+export type DraftedSequence = {
+  segment: { id: string; name: string };
+  blocker: "mailbox" | "segment" | "approval" | "next_run";
+  to: string;
+  emails: { step: number; delay_days: number; subject: string; body_html: string }[];
+};
+
 export type ProspectEmails = {
   messages: ProspectEmail[];
   upcoming: UpcomingEmail[];
+  drafts?: DraftedSequence[];
   summary: { sent: number; opened: number; replies: number; answered: number; by_you?: number };
 };
 
@@ -643,6 +733,33 @@ export const outbound = {
   },
   startAutostart: (ws: string, data: AutostartInput): Promise<AutostartJob> =>
     apiClient.post(`${base(ws)}/autostart/`, data),
+
+  suggestEventHashtags: (ws: string, event: EventDetails): Promise<{ hashtags: string[] }> =>
+    apiClient.post(`${base(ws)}/events/hashtags/`, event),
+  readEventPage: (ws: string, event_url: string): Promise<Required<EventDetails> & { hashtags: string[] }> =>
+    apiClient.post(`${base(ws)}/events/read/`, { event_url }),
+  listEventJobs: (ws: string): Promise<{ results: EventProspectJob[] }> =>
+    apiClient.get(`${base(ws)}/events/`),
+  getEventJob: (ws: string, id: string): Promise<EventProspectJob> =>
+    apiClient.get(`${base(ws)}/events/${id}/`),
+  startEventJob: (ws: string, data: EventStartInput): Promise<EventProspectJob> =>
+    apiClient.post(`${base(ws)}/events/`, data),
+  addEventProspects: (ws: string, id: string, group_ids: string[]): Promise<EventProspectJob> =>
+    apiClient.post(`${base(ws)}/events/${id}/add-prospects/`, { group_ids }),
+  draftEventSequence: (ws: string, id: string, group_ids: string[]): Promise<{ steps: EventSequenceStep[] }> =>
+    apiClient.post(`${base(ws)}/events/${id}/sequence/`, { group_ids }),
+  createEventCampaign: (
+    ws: string,
+    id: string,
+    data: {
+      group_ids: string[];
+      steps: EventSequenceStep[];
+      mailbox_ids: string[];
+      mode: CampaignMode;
+      budget: CampaignBudget;
+      name?: string;
+    },
+  ): Promise<Campaign> => apiClient.post(`${base(ws)}/events/${id}/campaign/`, data),
   getOverview: async (ws: string): Promise<Overview | null> => {
     try {
       return await apiClient.get(`${base(ws)}/overview/`);

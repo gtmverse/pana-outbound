@@ -5,11 +5,26 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
+import Link from "next/link";
+import { useRouter } from "next/router";
 import toast from "react-hot-toast";
-import { ArrowUp, CalendarCheck, Globe, Loader2, PenLine, Sparkles, X, type LucideIcon } from "lucide-react";
+import {
+  ArrowUp,
+  CalendarCheck,
+  CalendarDays,
+  Globe,
+  Loader2,
+  PenLine,
+  Sparkles,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { AGENTS, AGENT_ORDER, AgentAvatar, type AgentId } from "@/components/outbound/agents";
+import { useAgentPanel } from "@/components/agent-panel";
+import { CampaignStartHero } from "@/components/outbound/campaign-start-hero";
 import { useAccess } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { workspacePath } from "@/lib/workspacePath";
 import { errorMessage, outbound, type AutostartJob } from "@/lib/outbound";
 
 export function normalizeUrl(raw: string): string {
@@ -114,6 +129,45 @@ function ActionCard({
   );
 }
 
+type HeroMode = "website" | "event";
+
+function ModeToggle({ mode, onChange }: { mode: HeroMode; onChange: (m: HeroMode) => void }) {
+  const item = (m: HeroMode, Icon: LucideIcon, label: ReactNode) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={mode === m}
+      onClick={() => onChange(m)}
+      className={cn(
+        "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium transition-all",
+        mode === m
+          ? "bg-[#0f1a12] text-white shadow-[0_6px_14px_-8px_rgba(15,26,18,0.8)] dark:bg-[#c8f04a] dark:text-[#0f1a12]"
+          : "text-gray-600 hover:text-gray-900 dark:text-muted-foreground dark:hover:text-foreground",
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </button>
+  );
+  return (
+    <div
+      role="tablist"
+      aria-label="What should the team start from?"
+      className="inline-flex items-center gap-1 rounded-full border border-white bg-white/90 p-1 shadow-[0_1px_2px_rgba(16,24,16,0.04)] backdrop-blur dark:border-border dark:bg-card/80"
+    >
+      {item("website", Globe, "From my website")}
+      {item(
+        "event",
+        CalendarDays,
+        <>
+          Around an event
+          <span className="rounded-full bg-[#c8f04a] px-1.5 py-px text-[10px] font-bold tracking-wide text-[#0f1a12]">NEW</span>
+        </>,
+      )}
+    </div>
+  );
+}
+
 function Chip({
   icon: Icon,
   children,
@@ -131,7 +185,7 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors",
+        "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium transition-colors",
         active
           ? "border-[#3f8f43]/30 bg-[#eef8e2] text-[#24552a] dark:bg-[#3f8f43]/15 dark:text-[#c8f04a]"
           : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted",
@@ -143,9 +197,26 @@ function Chip({
   );
 }
 
-function TeamRail({ ready, submitting, canStart }: { ready: boolean; submitting: boolean; canStart: boolean }) {
+function TeamRail({
+  ready,
+  submitting,
+  canStart,
+  label = "Find my clients",
+}: {
+  ready: boolean;
+  submitting: boolean;
+  canStart: boolean;
+  label?: string;
+}) {
+  // The docked agent panel takes 380px, so the rail needs a wider window to fit beside the hero.
+  const { open: panelOpen } = useAgentPanel();
   return (
-    <aside className="hidden w-[320px] shrink-0 flex-col rounded-[24px] border border-white bg-white/90 p-5 shadow-[0_1px_2px_rgba(16,24,16,0.04),0_24px_48px_-28px_rgba(16,40,20,0.25)] backdrop-blur xl:flex dark:border-border dark:bg-card/80">
+    <aside
+      className={cn(
+        "hidden w-[320px] shrink-0 flex-col rounded-[24px] border border-white bg-white/90 p-5 shadow-[0_1px_2px_rgba(16,24,16,0.04),0_24px_48px_-28px_rgba(16,40,20,0.25)] backdrop-blur dark:border-border dark:bg-card/80",
+        panelOpen ? "min-[1760px]:flex" : "xl:flex",
+      )}
+    >
       <div className="flex items-center justify-between">
         <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-gray-900 dark:text-foreground">Your team</h2>
         <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-600 dark:bg-muted dark:text-muted-foreground">
@@ -185,7 +256,7 @@ function TeamRail({ ready, submitting, canStart }: { ready: boolean; submitting:
         className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0f1a12] text-[14px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(15,26,18,0.7)] transition-all hover:bg-[#1a2b1e] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
       >
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-[#c8f04a]" />}
-        Find my clients
+        {label}
       </button>
     </aside>
   );
@@ -208,9 +279,16 @@ export function AutostartHero({
   restart?: boolean;
 }) {
   const { data: session } = useSession();
+  const router = useRouter();
+  const [mode, setMode] = useState<HeroMode>("website");
+  const [eventUrl, setEventUrl] = useState("");
+  const eventRef = useRef<HTMLInputElement>(null);
+  const isEvent = mode === "event" && !restart;
   const firstName = (session?.user?.name || "").trim().split(/\s+/)[0] || "";
 
   const [noWebsite, setNoWebsite] = useState(!initialWebsite && !!initialDescription);
+  // Event typed straight into this composer (name or page), next to website / describe.
+  const [eventInline, setEventInline] = useState(false);
   const [website, setWebsite] = useState(initialWebsite);
   const [description, setDescription] = useState(initialDescription);
   const [booking, setBooking] = useState("");
@@ -232,16 +310,29 @@ export function AutostartHero({
   }, [initialWebsite]);
 
   const canStart = useAccess().can("segments", "create");
-  const ready = noWebsite ? description.trim().length >= 20 : website.trim().includes(".");
+  const ready = isEvent
+    ? eventUrl.trim().includes(".")
+    : eventInline
+      ? eventUrl.trim().length >= 3
+      : noWebsite
+      ? description.trim().length >= 20
+      : website.trim().includes(".");
   const canSubmit = canStart && ready;
 
   const chooseWebsite = () => {
     setNoWebsite(false);
+    setEventInline(false);
     requestAnimationFrame(() => websiteRef.current?.focus());
   };
   const chooseDescription = () => {
     setNoWebsite(true);
+    setEventInline(false);
     requestAnimationFrame(() => descriptionRef.current?.focus());
+  };
+  const chooseEvent = () => {
+    setEventInline(true);
+    setNoWebsite(false);
+    requestAnimationFrame(() => eventRef.current?.focus());
   };
   const toggleBooking = () => {
     setShowBooking((v) => {
@@ -250,9 +341,26 @@ export function AutostartHero({
     });
   };
 
+  const chooseMode = (m: HeroMode) => {
+    setMode(m);
+    requestAnimationFrame(() => (m === "event" ? eventRef.current : websiteRef.current)?.focus());
+  };
+  const eventSetup = (url?: string) =>
+    workspacePath(
+      workspaceId,
+      `/autopilot/setup?source=event${
+        url?.trim() ? `&url=${encodeURIComponent(/\s/.test(url.trim()) || !url.includes(".") ? url.trim() : normalizeUrl(url))}` : ""
+      }`,
+    );
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!canSubmit || submitting) return;
+    if (isEvent || eventInline) {
+      setSubmitting(true);
+      void router.push(eventSetup(eventUrl)).finally(() => setSubmitting(false));
+      return;
+    }
     setSubmitting(true);
     try {
       const job = await outbound.startAutostart(workspaceId, {
@@ -278,6 +386,28 @@ export function AutostartHero({
     ? "Change the website or description and the team starts over."
     : "What do you sell? Enter your website and your team gets to work.";
 
+  // "Around an event": the dark start card with the event steps underneath.
+  if (isEvent) {
+    return (
+      <div className="mx-auto w-full max-w-[1040px] px-4 py-8 sm:px-6">
+        <CampaignStartHero
+          mode="event"
+          onModeChange={chooseMode}
+          value={eventUrl}
+          onChange={setEventUrl}
+          onSubmit={() => void router.push(eventSetup(eventUrl))}
+          busy={submitting}
+          links={
+            <>
+              <Link href={eventSetup()}>Search events by name</Link>
+              <Link href={workspacePath(workspaceId, "/leads?import=1")}>Upload an attendee list (CSV)</Link>
+            </>
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex min-h-[calc(100vh-4rem)] gap-5 overflow-hidden p-4 sm:p-6">
       {/* Soft backdrop */}
@@ -293,6 +423,11 @@ export function AutostartHero({
       <section className="relative flex min-w-0 flex-1 flex-col">
         <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
           <HeroStar />
+          {!restart ? (
+            <div className="mt-5">
+              <ModeToggle mode={mode} onChange={chooseMode} />
+            </div>
+          ) : null}
           <h1 className="mt-6 text-[36px] font-semibold leading-[1.05] tracking-[-0.035em] text-gray-900 sm:text-[52px] dark:text-foreground">
             {title}
           </h1>
@@ -304,12 +439,13 @@ export function AutostartHero({
             </p>
           ) : null}
 
-          <div className="mt-10 grid w-full max-w-[760px] grid-cols-1 gap-3 sm:grid-cols-3">
+          {/* Columns follow the space actually available (sidebar and agent panel included), not the window width. */}
+          <div className="mt-10 grid w-full max-w-[1000px] grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
             <ActionCard
               icon={Globe}
               title="Enter your website"
               body="Atlas reads it to learn what you sell"
-              active={!noWebsite}
+              active={!noWebsite && !eventInline}
               onClick={chooseWebsite}
               disabled={!canStart}
             />
@@ -319,6 +455,14 @@ export function AutostartHero({
               body="No website? Tell the team in a few lines"
               active={noWebsite}
               onClick={chooseDescription}
+              disabled={!canStart}
+            />
+            <ActionCard
+              icon={CalendarDays}
+              title="Going to an event?"
+              body="Type the event name and the team finds who's going"
+              active={eventInline}
+              onClick={chooseEvent}
               disabled={!canStart}
             />
             <ActionCard
@@ -339,8 +483,23 @@ export function AutostartHero({
           className="mx-auto w-full max-w-[880px] rounded-[24px] border border-white bg-white/95 p-3 shadow-[0_1px_2px_rgba(16,24,16,0.04),0_20px_40px_-24px_rgba(16,40,20,0.3)] backdrop-blur dark:border-border dark:bg-card/90"
         >
           <div className="flex items-start gap-2.5 px-2 pt-1.5">
-            <Sparkles className="mt-[11px] h-4 w-4 shrink-0 text-[#3f8f43] dark:text-[#c8f04a]" />
-            {noWebsite ? (
+            {eventInline ? (
+              <CalendarDays className="mt-[11px] h-4 w-4 shrink-0 text-[#3f8f43] dark:text-[#c8f04a]" />
+            ) : (
+              <Sparkles className="mt-[11px] h-4 w-4 shrink-0 text-[#3f8f43] dark:text-[#c8f04a]" />
+            )}
+            {eventInline ? (
+              <input
+                ref={eventRef}
+                autoFocus
+                aria-label="Event name or page"
+                value={eventUrl}
+                onChange={(e) => setEventUrl(e.target.value)}
+                disabled={!canStart}
+                placeholder="Event name or page, e.g. Field Marketing Forum 2027"
+                className="h-10 w-full bg-transparent text-[15px] text-gray-900 outline-none placeholder:text-gray-400 dark:text-foreground"
+              />
+            ) : noWebsite ? (
               <textarea
                 ref={descriptionRef}
                 aria-label="Describe what you sell and who buys it"
@@ -393,12 +552,15 @@ export function AutostartHero({
             </div>
           ) : null}
 
-          <div className="mt-3 flex items-center gap-2">
-            <Chip icon={Globe} active={!noWebsite} onClick={chooseWebsite}>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Chip icon={Globe} active={!noWebsite && !eventInline} onClick={chooseWebsite}>
               Website
             </Chip>
             <Chip icon={PenLine} active={noWebsite} onClick={chooseDescription}>
               Describe instead
+            </Chip>
+            <Chip icon={CalendarDays} active={eventInline} onClick={chooseEvent}>
+              Event
             </Chip>
             <Chip icon={CalendarCheck} active={showBooking} onClick={toggleBooking}>
               Booking link
@@ -411,7 +573,7 @@ export function AutostartHero({
             <button
               type="submit"
               disabled={!canSubmit || submitting}
-              aria-label="Find my clients"
+              aria-label={eventInline ? "Find people there" : "Find my clients"}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0f1a12] text-white shadow-[0_8px_18px_-8px_rgba(15,26,18,0.8)] transition-all hover:bg-[#1a2b1e] active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 dark:bg-[#c8f04a] dark:text-[#0f1a12]"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" strokeWidth={2.25} />}
@@ -420,7 +582,7 @@ export function AutostartHero({
         </form>
       </section>
 
-      <TeamRail ready={ready} submitting={submitting} canStart={canStart} />
+      <TeamRail ready={ready} submitting={submitting} canStart={canStart} label={eventInline ? "Find people there" : "Find my clients"} />
     </div>
   );
 }

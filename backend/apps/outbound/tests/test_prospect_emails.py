@@ -42,6 +42,23 @@ class ProspectEmailsTests(ReplyAgentBase):
         self.assertNotIn("{lead_first_name}", data["upcoming"][0]["body_html"])
         self.assertTrue(data["upcoming"][0]["to"])
 
+    def test_written_emails_show_before_any_mailbox_is_connected(self):
+        from apps.email_campaigns.models import MailboxConnection, SequenceEnrollment
+        from apps.outbound.models import CampaignLead
+
+        SequenceEnrollment.objects.filter(lead=self.lead).delete()
+        MailboxConnection.objects.filter(workspace=self.workspace).update(status="disconnected")
+        CampaignLead.objects.update_or_create(
+            campaign=self.campaign, lead=self.lead, defaults={"stage": "drafted", "apollo_person_id": "apx"},
+        )
+        data = self.client_for().get(self.url()).json()
+        self.assertEqual(data["messages"], [])
+        self.assertEqual(len(data["drafts"]), 1)
+        draft = data["drafts"][0]
+        self.assertEqual(draft["blocker"], "mailbox")
+        self.assertEqual([e["step"] for e in draft["emails"]], [1, 2, 3])
+        self.assertNotIn("{lead_first_name}", draft["emails"][0]["body_html"])
+
     def test_other_workspace_lead_is_404(self):
         import uuid
 

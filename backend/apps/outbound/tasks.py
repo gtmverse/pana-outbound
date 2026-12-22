@@ -80,3 +80,21 @@ def run_autostart(job_id: str) -> dict:
 
     job = run(job_id)
     return {"status": job.status if job else "not_found"}
+
+
+@shared_task(name="apps.outbound.tasks.run_event_search", time_limit=3600, soft_time_limit=3540)
+def run_event_search(job_id: str) -> dict:
+    """Event hashtags -> LinkedIn posts (Apify) -> people -> who-to-meet groups."""
+    from apps.outbound.services.event_prospects import run_search
+
+    job = run_search(job_id)
+    return {"status": job.status if job else "not_found", "people": job.people_found if job else 0}
+
+
+@shared_task(name="apps.outbound.tasks.run_event_add_prospects", time_limit=3600, soft_time_limit=3540)
+def run_event_add_prospects(job_id: str) -> dict:
+    """Picked event groups -> Apollo match -> prospects."""
+    from apps.outbound.services.event_prospects import run_add_prospects
+
+    job = run_add_prospects(job_id)
+    return {"status": job.status if job else "not_found", "added": job.prospects_added if job else 0}
