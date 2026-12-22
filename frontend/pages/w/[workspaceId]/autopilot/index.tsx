@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ArrowRight, ChevronRight, Loader2, Pause, Play, Plus, Rocket, Target } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Globe, Loader2, Pause, PenLine, Play, Plus, Rocket, Target } from "lucide-react";
 import MainLayout from "@/components/main-layout";
 import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
@@ -15,6 +15,7 @@ import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { useAccess } from "@/lib/permissions";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
+import { groupSegmentsByWebsite, MANUAL_GROUP_KEY } from "@/lib/segmentGroups";
 import {
   CAMPAIGN_STATUS_LABEL,
   errorMessage,
@@ -46,6 +47,28 @@ function rate(sent: number, replied: number): number | null {
   return sent > 0 ? (replied / sent) * 100 : null;
 }
 
+const COLLAPSED_KEY = "segments:collapsed-groups";
+
+/** "Paused by user." is the backend's note for a manual pause: say it plainly. */
+function pauseNote(reason: string): { text: string; byYou: boolean } {
+  const m = reason.match(/^paused by (the )?(user|you)\.?(?::\s*(.*))?$/i);
+  if (m) return { text: m[3] ? `Paused by you: ${m[3]}` : "Paused by you", byYou: true };
+  return { text: reason, byYou: false };
+}
+
+function sumStats(list: Campaign[]) {
+  return list.reduce(
+    (t, c) => ({
+      found: t.found + (c.stats?.sourced ?? 0),
+      sent: t.sent + (c.stats?.sent ?? 0),
+      replied: t.replied + (c.stats?.replied ?? 0),
+      meetings: t.meetings + (c.stats?.meetings ?? 0),
+      credits: t.credits + (Number(c.stats?.credits_spent) || 0),
+    }),
+    { found: 0, sent: 0, replied: 0, meetings: 0, credits: 0 },
+  );
+}
+
 const PIPELINE: { id: AgentId; job: string }[] = [
   { id: "atlas", job: "Picks who to target" },
   { id: "scout", job: "Finds the people" },
@@ -64,6 +87,30 @@ function SegmentsPage() {
   const { setActions, clearHeader } = useHeader();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || "[]");
+      if (Array.isArray(saved)) setCollapsed(new Set(saved.filter((k) => typeof k === "string")));
+    } catch {
+      /* ignore a bad saved value */
+    }
+  }, []);
+
+  const toggleGroup = (key: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      try {
+        localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+      } catch {
+        /* storage may be unavailable */
+      }
+      return next;
+    });
+  };
 
   const { data, error, isLoading, mutate } = useSWR(
     workspaceId ? ["outbound-campaigns", workspaceId] : null,
@@ -162,19 +209,123 @@ function SegmentsPage() {
     );
   }
 
-  const totals = campaigns.reduce(
-    (t, c) => ({
-      found: t.found + (c.stats?.sourced ?? 0),
-      sent: t.sent + (c.stats?.sent ?? 0),
-      replied: t.replied + (c.stats?.replied ?? 0),
-      meetings: t.meetings + (c.stats?.meetings ?? 0),
-    }),
-    { found: 0, sent: 0, replied: 0, meetings: 0 },
-  );
+  const totals = sumStats(campaigns);
   const live = campaigns.filter((c) => c.status === "active").length;
   const overallRate = rate(totals.sent, totals.replied);
   const current = FILTERS.find((f) => f.key === filter)!;
   const rows = campaigns.filter((c) => current.match(c.status));
+  const groups = groupSegmentsByWebsite(rows);
+
+  const renderRow = (c: Campaign) => {
+    const href = workspacePath(workspaceId, `/autopilot/${c.id}`);
+    const sent = c.stats?.sent ?? 0;
+    const replied = c.stats?.replied ?? 0;
+    const r = rate(sent, replied);
+    const busy = busyId === c.id;
+    const canToggle = c.status !== "completed" && c.status !== "stopped";
+    const note = c.status === "paused" && c.pause_reason ? pauseNote(c.pause_reason) : null;
+    return (
+      <tr
+        key={c.id}
+        onClick={() => router.push(href)}
+        className="group cursor-pointer transition-colors hover:bg-[#f6f7f5] dark:hover:bg-white/[0.03]"
+      >
+        <td className="py-4 pl-12 pr-5">
+          <Link
+            href={href}
+            onClick={(e) => e.stopPropagation()}
+            className="font-semibold text-gray-950 group-hover:text-primary dark:text-foreground"
+          >
+            {c.name}
+          </Link>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {typeof c.fit_score === "number" ? (
+              <span className="inline-flex items-center gap-1.5" title="How well this segment fits your offer">
+                <span className="h-1 w-12 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
+                  <span className="block h-1 rounded-full bg-primary" style={{ width: `${c.fit_score}%` }} />
+                </span>
+                {c.fit_score}% fit
+              </span>
+            ) : null}
+            <span>{describeBudget(c.budget)}</span>
+            {c.auto_created ? (
+              <span className="inline-flex items-center gap-1">
+                <AgentAvatar id="atlas" size="xs" /> Opened by Atlas
+              </span>
+            ) : null}
+          </div>
+        </td>
+        <td className="px-3 py-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-foreground">
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  STATUS_DOT[c.status] ?? "bg-gray-300",
+                  c.status === "active" && "animate-pulse",
+                )}
+              />
+              {c.status === "active" ? "Live" : CAMPAIGN_STATUS_LABEL[c.status] ?? c.status}
+            </span>
+            {c.status === "active" && c.performance ? (
+              <PerformanceBadge performance={c.performance} status={c.status} />
+            ) : null}
+          </div>
+          {note ? (
+            <p
+              className={cn(
+                "mt-1 max-w-[14rem] truncate text-[11px]",
+                note.byYou ? "text-muted-foreground" : "text-amber-700",
+              )}
+              title={note.text}
+            >
+              {note.text}
+            </p>
+          ) : null}
+        </td>
+        <td className="px-3 py-4 text-right tabular-nums text-gray-700 dark:text-foreground">
+          {(c.stats?.sourced ?? 0).toLocaleString()}
+        </td>
+        <td className="px-3 py-4 text-right tabular-nums text-gray-700 dark:text-foreground">{sent.toLocaleString()}</td>
+        <td className="px-3 py-4">
+          <div className="flex items-center gap-2">
+            <span className="w-5 text-right tabular-nums text-gray-700 dark:text-foreground">{replied}</span>
+            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
+              <span
+                className="block h-1.5 rounded-full bg-gradient-to-r from-[#3f8f43] to-[#8fcf4f]"
+                style={{ width: `${Math.min(100, (r ?? 0) * 5)}%` }}
+              />
+            </span>
+            <span className="w-9 text-[11px] tabular-nums text-muted-foreground">{r !== null ? `${r.toFixed(1)}%` : "—"}</span>
+          </div>
+        </td>
+        <td className="px-3 py-4 text-right tabular-nums text-gray-700 dark:text-foreground">{c.stats?.meetings ?? 0}</td>
+        <td className="px-3 py-4 text-right tabular-nums text-muted-foreground">{formatCredits(c.stats?.credits_spent)}</td>
+        <td className="px-5 py-4">
+          <div className="flex items-center justify-end gap-1">
+            {canToggle && canChange ? (
+              <button
+                type="button"
+                onClick={(e) => void toggle(e, c)}
+                disabled={busy}
+                title={c.status === "active" ? "Pause" : c.status === "draft" ? "Launch" : "Resume"}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white hover:text-gray-900 hover:shadow-sm disabled:opacity-50 dark:hover:bg-card"
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : c.status === "active" ? (
+                  <Pause className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+              </button>
+            ) : null}
+            <ChevronRight className="h-4 w-4 text-gray-300 transition-transform group-hover:translate-x-0.5 group-hover:text-gray-500" />
+          </div>
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <div className="min-h-full bg-[#f6f7f5] dark:bg-background">
@@ -254,128 +405,86 @@ function SegmentsPage() {
                   <th className="w-24 px-5 py-3" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-border">
-                {rows.length === 0 ? (
+              {rows.length === 0 ? (
+                <tbody>
                   <tr>
                     <td colSpan={8} className="px-5 py-10 text-center text-sm text-muted-foreground">
                       No {current.label.toLowerCase()} segments.
                     </td>
                   </tr>
-                ) : (
-                  rows.map((c) => {
-                    const href = workspacePath(workspaceId, `/autopilot/${c.id}`);
-                    const sent = c.stats?.sent ?? 0;
-                    const replied = c.stats?.replied ?? 0;
-                    const r = rate(sent, replied);
-                    const busy = busyId === c.id;
-                    const canToggle = c.status !== "completed" && c.status !== "stopped";
-                    return (
+                </tbody>
+              ) : (
+                groups.map((g) => {
+                  const open = !collapsed.has(g.key);
+                  const t = sumStats(g.segments);
+                  const gr = rate(t.sent, t.replied);
+                  const liveHere = g.segments.filter((c) => c.status === "active").length;
+                  const manual = g.key === MANUAL_GROUP_KEY;
+                  return (
+                    <tbody key={g.key} className="divide-y divide-gray-100 border-b border-gray-100 last:border-b-0 dark:divide-border dark:border-border">
                       <tr
-                        key={c.id}
-                        onClick={() => router.push(href)}
-                        className="group cursor-pointer transition-colors hover:bg-[#f6f7f5] dark:hover:bg-white/[0.03]"
+                        onClick={() => toggleGroup(g.key)}
+                        aria-expanded={open}
+                        className="cursor-pointer bg-[#fafaf8] text-[13px] transition-colors hover:bg-[#f3f4f1] dark:bg-white/[0.02] dark:hover:bg-white/[0.04]"
                       >
-                        <td className="px-5 py-4">
-                          <Link
-                            href={href}
-                            onClick={(e) => e.stopPropagation()}
-                            className="font-semibold text-gray-950 group-hover:text-primary dark:text-foreground"
-                          >
-                            {c.name}
-                          </Link>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                            {typeof c.fit_score === "number" ? (
-                              <span className="inline-flex items-center gap-1.5" title="How well this segment fits your offer">
-                                <span className="h-1 w-12 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
-                                  <span
-                                    className="block h-1 rounded-full bg-primary"
-                                    style={{ width: `${c.fit_score}%` }}
-                                  />
-                                </span>
-                                {c.fit_score}% fit
-                              </span>
-                            ) : null}
-                            <span>{describeBudget(c.budget)}</span>
-                            {c.auto_created ? (
-                              <span className="inline-flex items-center gap-1">
-                                <AgentAvatar id="atlas" size="xs" /> Opened by Atlas
-                              </span>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className="px-3 py-4">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-foreground">
-                              <span
-                                className={cn(
-                                  "h-1.5 w-1.5 rounded-full",
-                                  STATUS_DOT[c.status] ?? "bg-gray-300",
-                                  c.status === "active" && "animate-pulse",
-                                )}
-                              />
-                              {c.status === "active" ? "Live" : CAMPAIGN_STATUS_LABEL[c.status] ?? c.status}
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <ChevronDown
+                              className={cn("h-4 w-4 shrink-0 text-gray-400 transition-transform", !open && "-rotate-90")}
+                            />
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/[0.06] bg-white text-gray-500 dark:border-white/10 dark:bg-white/[0.04]">
+                              {manual ? <PenLine className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
                             </span>
-                            {c.status === "active" && c.performance ? (
-                              <PerformanceBadge performance={c.performance} status={c.status} />
-                            ) : null}
-                          </div>
-                          {c.status === "paused" && c.pause_reason ? (
-                            <p className="mt-1 max-w-[14rem] truncate text-[11px] text-amber-700" title={c.pause_reason}>
-                              {c.pause_reason}
-                            </p>
-                          ) : null}
-                        </td>
-                        <td className="px-3 py-4 text-right tabular-nums text-gray-700 dark:text-foreground">
-                          {(c.stats?.sourced ?? 0).toLocaleString()}
-                        </td>
-                        <td className="px-3 py-4 text-right tabular-nums text-gray-700 dark:text-foreground">{sent.toLocaleString()}</td>
-                        <td className="px-3 py-4">
-                          <div className="flex items-center gap-2">
-                            <span className="w-5 text-right tabular-nums text-gray-700 dark:text-foreground">{replied}</span>
-                            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
-                              <span
-                                className="block h-1.5 rounded-full bg-gradient-to-r from-[#3f8f43] to-[#8fcf4f]"
-                                style={{ width: `${Math.min(100, (r ?? 0) * 5)}%` }}
-                              />
+                            <span className="font-semibold text-gray-950 dark:text-foreground">{g.label}</span>
+                            <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[11px] font-medium tabular-nums text-gray-500 dark:bg-white/[0.08]">
+                              {g.segments.length} {g.segments.length === 1 ? "segment" : "segments"}
                             </span>
-                            <span className="text-[11px] tabular-nums text-muted-foreground">
-                              {r !== null ? `${r.toFixed(1)}%` : "—"}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-3 py-4 text-right tabular-nums text-gray-700 dark:text-foreground">
-                          {c.stats?.meetings ?? 0}
-                        </td>
-                        <td className="px-3 py-4 text-right tabular-nums text-muted-foreground">
-                          {formatCredits(c.stats?.credits_spent)}
-                        </td>
-                        <td className="px-5 py-4">
-                          <div className="flex items-center justify-end gap-1">
-                            {canToggle && canChange ? (
-                              <button
-                                type="button"
-                                onClick={(e) => void toggle(e, c)}
-                                disabled={busy}
-                                title={c.status === "active" ? "Pause" : c.status === "draft" ? "Launch" : "Resume"}
-                                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white hover:text-gray-900 hover:shadow-sm disabled:opacity-50 dark:hover:bg-card"
+                            {!manual ? (
+                              <a
+                                href={`https://${g.label}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-[11px] text-gray-400 underline-offset-2 hover:text-gray-700 hover:underline"
                               >
-                                {busy ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : c.status === "active" ? (
-                                  <Pause className="h-4 w-4" />
-                                ) : (
-                                  <Play className="h-4 w-4" />
-                                )}
-                              </button>
+                                Visit
+                              </a>
                             ) : null}
-                            <ChevronRight className="h-4 w-4 text-gray-300 transition-transform group-hover:translate-x-0.5 group-hover:text-gray-500" />
                           </div>
                         </td>
+                        <td className="px-3 py-3 text-xs text-muted-foreground">
+                          {liveHere > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {liveHere} live
+                            </span>
+                          ) : (
+                            "None live"
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-right font-medium tabular-nums text-gray-900 dark:text-foreground">
+                          {t.found.toLocaleString()}
+                        </td>
+                        <td className="px-3 py-3 text-right font-medium tabular-nums text-gray-900 dark:text-foreground">
+                          {t.sent.toLocaleString()}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-center gap-2">
+                            <span className="w-5 text-right font-medium tabular-nums text-gray-900 dark:text-foreground">{t.replied}</span>
+                            <span className="w-14" />
+                            <span className="w-9 text-[11px] tabular-nums text-muted-foreground">
+                              {gr !== null ? `${gr.toFixed(1)}%` : "—"}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-right font-medium tabular-nums text-gray-900 dark:text-foreground">{t.meetings}</td>
+                        <td className="px-3 py-3 text-right tabular-nums text-muted-foreground">{formatCredits(t.credits)}</td>
+                        <td className="px-5 py-3" />
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
+                      {open ? g.segments.map(renderRow) : null}
+                    </tbody>
+                  );
+                })
+              )}
             </table>
           </div>
         </div>
