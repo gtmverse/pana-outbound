@@ -10,7 +10,7 @@ export const SAMPLE_EVENT_ID = "sample";
  * UI-first mode: the whole event flow runs on the mock data below and never
  * calls the backend, OpenAI, Apify or Apollo. Set to false to use the real API.
  */
-export const MOCK_EVENT_FLOW = true;
+export const MOCK_EVENT_FLOW = false;
 
 export const MOCK_MAILBOXES = [
   { id: "mock-mailbox-1", email_address: "you@yourcompany.com", provider: "gmail", status: "connected" },

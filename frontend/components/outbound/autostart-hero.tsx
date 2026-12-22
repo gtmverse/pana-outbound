@@ -185,7 +185,7 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors",
+        "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium transition-colors",
         active
           ? "border-[#3f8f43]/30 bg-[#eef8e2] text-[#24552a] dark:bg-[#3f8f43]/15 dark:text-[#c8f04a]"
           : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted",
@@ -552,7 +552,7 @@ export function AutostartHero({
             </div>
           ) : null}
 
-          <div className="mt-3 flex items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <Chip icon={Globe} active={!noWebsite && !eventInline} onClick={chooseWebsite}>
               Website
             </Chip>

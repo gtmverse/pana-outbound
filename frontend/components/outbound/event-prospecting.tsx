@@ -285,12 +285,12 @@ export function WhoToMeet({
       {hashtagCard}
       <div className="overflow-hidden rounded-2xl bg-[#0f1a12] p-1.5">
         <div className="flex items-center justify-between gap-3 px-3.5 py-3 text-white">
-          <div className="flex min-w-0 items-start gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10">
               <Users className="h-4 w-4 text-[#c8f04a]" />
             </span>
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-sm font-semibold">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
                 People to meet at this event
                 <span className="rounded-full bg-[#c8f04a] px-1.5 py-px text-[10px] font-bold text-[#0f1a12]">AI</span>
               </p>
