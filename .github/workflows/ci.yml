@@ -77,7 +77,12 @@ jobs:
         run: pip install -r requirements.txt pip-audit
 
       - name: pip-audit
-        run: pip-audit -r requirements.txt --desc on
+        # CVE-2026-137940 (Pillow ImageMath INT32_MIN / -1 crash): no fixed Pillow
+        # release yet (13.0.0 is the latest). The app never imports Pillow;
+        # reportlab needs it, and only qrcode calls ImageMath, on QR images we
+        # generate ourselves, never on uploaded TIFFs. Drop this ignore once
+        # Pillow ships a fix, and bump the pin then.
+        run: pip-audit -r requirements.txt --desc on --ignore-vuln CVE-2026-137940
 
       - name: Generate FERNET_KEY
         run: |
