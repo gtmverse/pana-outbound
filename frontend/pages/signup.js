@@ -4,18 +4,22 @@ import { useRouter } from "next/router";
 import { signIn, signOut, useSession } from "next-auth/react";
 import toast from "react-hot-toast";
 import { Input } from "@/components/ui/input";
+import { ArrowRight } from "lucide-react";
 import {
+  AuthCreditsBadge,
   AuthDivider,
   AuthError,
+  AuthField,
   AuthHeader,
   AuthShell,
-  AuthTabs,
   AuthLegal,
   GoogleButton,
   PasswordInput,
   authInputClass,
+  authLinkClass,
   authPrimaryButtonClass,
 } from "@/components/auth/AuthShell";
+import { WELCOME_CREDITS } from "@/lib/pricingPlans";
 import apiClient from "../lib/apiClient";
 import {
   isSignupPageAllowed,
@@ -42,7 +46,6 @@ export default function Signup() {
     email: "",
     company_name: "",
     password: "",
-    confirm_password: "",
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -212,12 +215,6 @@ export default function Signup() {
     setError("");
     setLoading(true);
 
-    if (formData.password !== formData.confirm_password) {
-      setError("Passwords do not match");
-      setLoading(false);
-      return;
-    }
-
     if (formData.password.length < 8) {
       setError("Password must be at least 8 characters");
       setLoading(false);
@@ -346,8 +343,6 @@ export default function Signup() {
 
   return (
     <AuthShell side="signup">
-      <AuthTabs active="signup" signinHref={signinHref} />
-
       {token && loadingInvite && !inviteDetails && !inviteError ? (
         <div
           className="mb-6 flex w-full items-center justify-center gap-2 py-4 text-sm text-[#6f6f6f]"
@@ -413,13 +408,14 @@ export default function Signup() {
             ? inviteDetails.user_exists
               ? "Sign in instead, or create only if this isn’t your account."
               : "Create your account to join."
-            : "Put your outbound on autopilot."
+            : "Put your outbound on autopilot"
         }
         subtitle={
           inviteDetails
             ? `Sign up to join ${inviteDetails.workspace_name} and start collaborating.`
-            : "Enter your website and the agent finds, emails and follows up with your buyers."
+            : "Create your account and add your website."
         }
+        badge={inviteDetails ? null : <AuthCreditsBadge credits={WELCOME_CREDITS} />}
       />
 
       {googleAuthEnabled ? (
@@ -428,13 +424,13 @@ export default function Signup() {
             onClick={handleGoogleSignIn}
             disabled={!!domainBlockedInfo && !inviteDetails}
           >
-            Continue with Google
+            Google
           </GoogleButton>
-          <AuthDivider />
+          <AuthDivider label="or sign up with email" />
         </>
       ) : null}
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         {!inviteDetails && domainBlockedInfo ? (
           <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
             <p className="font-medium">
@@ -466,72 +462,62 @@ export default function Signup() {
           </div>
         ) : null}
 
-        <Input
-          id="name"
-          name="name"
-          autoComplete="name"
-          aria-label="Full name"
-          placeholder="Enter your full name"
-          required
-          value={formData.name}
-          onChange={handleChange}
-          className={authInputClass}
-        />
-
-        <Input
-          id="email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          aria-label="Work email"
-          placeholder="Work Email"
-          required
-          value={formData.email}
-          onChange={handleChange}
-          onBlur={handleEmailBlur}
-          readOnly={!!inviteDetails}
-          className={`${authInputClass} ${inviteDetails ? "cursor-not-allowed bg-[#f7f7f5] text-[#6b6b67]" : ""}`}
-        />
-
-        {!inviteDetails ? (
+        <AuthField label="Full name" htmlFor="name">
           <Input
-            id="company_name"
-            name="company_name"
-            autoComplete="organization"
-            aria-label="Company name"
-            placeholder="Company name"
+            id="name"
+            name="name"
+            autoComplete="name"
+            placeholder="Your full name"
             required
-            value={formData.company_name}
+            value={formData.name}
             onChange={handleChange}
             className={authInputClass}
           />
+        </AuthField>
+
+        <AuthField label="Work email" htmlFor="email">
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@company.com"
+            required
+            value={formData.email}
+            onChange={handleChange}
+            onBlur={handleEmailBlur}
+            readOnly={!!inviteDetails}
+            className={`${authInputClass} ${inviteDetails ? "cursor-not-allowed bg-[#f3f4f1] text-[#6b6e68]" : ""}`}
+          />
+        </AuthField>
+
+        {!inviteDetails ? (
+          <AuthField label="Company name" htmlFor="company_name">
+            <Input
+              id="company_name"
+              name="company_name"
+              autoComplete="organization"
+              placeholder="Your company"
+              required
+              value={formData.company_name}
+              onChange={handleChange}
+              className={authInputClass}
+            />
+          </AuthField>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <AuthField label="Password" htmlFor="password">
           <PasswordInput
             id="password"
             name="password"
             autoComplete="new-password"
             minLength={8}
-            aria-label="Password"
-            placeholder="Password"
+            placeholder="At least 8 characters"
             required
             value={formData.password}
             onChange={handleChange}
           />
-          <PasswordInput
-            id="confirm_password"
-            name="confirm_password"
-            autoComplete="new-password"
-            minLength={8}
-            aria-label="Confirm password"
-            placeholder="Confirm Password"
-            required
-            value={formData.confirm_password}
-            onChange={handleChange}
-          />
-        </div>
-        <p className="-mt-1 text-xs text-[#9a9a96]">At least 8 characters.</p>
+        </AuthField>
 
         <AuthError>{error}</AuthError>
 
@@ -544,16 +530,19 @@ export default function Signup() {
             (!!domainBlockedInfo && !inviteDetails && !accessRequestSent)
           }
         >
-          {loading ? "Creating account..." : "Create Account"}
+          {loading ? (
+            "Creating account..."
+          ) : (
+            <>
+              Create account <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
+            </>
+          )}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-[#77776f]">
+      <p className="mt-6 text-center text-[13px] text-[#6b6e68]">
         Already have an account?{" "}
-        <Link
-          href={signinHref}
-          className="font-medium text-[#111] underline decoration-[#d6d6d3] underline-offset-4 hover:decoration-[#111]"
-        >
+        <Link href={signinHref} className={authLinkClass}>
           Sign in
         </Link>
       </p>

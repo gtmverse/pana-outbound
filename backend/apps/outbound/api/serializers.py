@@ -49,6 +49,39 @@ class AnalyzeSerializer(serializers.Serializer):
     website_url = serializers.CharField(max_length=500)
 
 
+class EventDetailsSerializer(serializers.Serializer):
+    event_name = serializers.CharField(max_length=255)
+    event_description = serializers.CharField(max_length=4000, required=False, allow_blank=True)
+    event_url = serializers.URLField(max_length=500, required=False, allow_blank=True)
+    event_date = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    event_location = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+
+class EventProspectStartSerializer(EventDetailsSerializer):
+    event_role = serializers.ChoiceField(choices=["attending", "exhibiting", "sponsoring", "speaking"], required=False)
+    booth = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    hashtags = serializers.ListField(child=serializers.CharField(max_length=100), allow_empty=False, max_length=20)
+    max_people = serializers.IntegerField(required=False, min_value=1, max_value=1000)
+
+
+class EventGroupsSerializer(serializers.Serializer):
+    group_ids = serializers.ListField(child=serializers.CharField(max_length=20), allow_empty=False, max_length=20)
+
+
+class EventSequenceStepSerializer(serializers.Serializer):
+    delay_days = serializers.IntegerField(min_value=0, max_value=60)
+    subject = serializers.CharField(max_length=500)
+    body = serializers.CharField(max_length=10000)
+
+
+class EventCampaignSerializer(EventGroupsSerializer):
+    steps = EventSequenceStepSerializer(many=True, allow_empty=False)
+    mailbox_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=False)
+    mode = serializers.ChoiceField(choices=["review_first", "autopilot"], default="review_first")
+    budget = serializers.DictField(required=False)
+    name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+
 class AutostartSerializer(serializers.Serializer):
     website_url = serializers.CharField(max_length=500, required=False, allow_blank=True)
     description = serializers.CharField(max_length=4000, required=False, allow_blank=True)
@@ -128,6 +161,7 @@ class CampaignSerializer(serializers.ModelSerializer):
     mailbox_ids = serializers.SerializerMethodField()
     budget = serializers.SerializerMethodField()
     stats = serializers.SerializerMethodField()
+    source_website = serializers.SerializerMethodField()
 
     class Meta:
         model = AutopilotCampaign
@@ -135,9 +169,16 @@ class CampaignSerializer(serializers.ModelSerializer):
             "id", "name", "icp", "icp_name", "status", "pause_reason", "mode",
             "mailbox_ids", "email_sequence", "budget", "stats", "review_batch_size",
             "review_approved", "performance", "capacity_weight", "auto_created", "fit_score",
-            "last_run_at", "created_at", "updated_at",
+            "source_website", "last_run_at", "created_at", "updated_at",
         ]
         read_only_fields = fields
+
+    def get_source_website(self, obj):
+        """The website this segment was suggested from ("" for segments made by hand)."""
+        if obj.source_website:
+            return obj.source_website
+        jobs = sorted(obj.autostart_jobs.all(), key=lambda j: j.started_at)
+        return next((j.website_url for j in jobs if j.website_url), "")
 
     def get_mailbox_ids(self, obj):
         return [str(m.id) for m in obj.mailboxes.all()]

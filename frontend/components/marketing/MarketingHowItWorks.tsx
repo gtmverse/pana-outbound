@@ -1,38 +1,52 @@
-const STEPS = [
+import { CalendarCheck, Globe, Mail, type LucideIcon } from "lucide-react";
+
+const STEPS: { icon: LucideIcon; title: string; description: string }[] = [
   {
-    step: "01",
+    icon: Globe,
     title: "Enter your website",
-    description: "The agent reads it, learns what you sell and proposes the segments most likely to buy.",
+    description: "Atlas reads it, learns what you sell and proposes the segments most likely to buy.",
   },
   {
-    step: "02",
+    icon: Mail,
     title: "Connect your mailbox",
     description: "Gmail or Outlook. Emails go out from your address, within safe daily limits.",
   },
   {
-    step: "03",
+    icon: CalendarCheck,
     title: "Get replies and meetings",
-    description: "The agent answers interested prospects, offers your booking link and stops when someone says no.",
+    description: "Echo answers interested prospects, offers your booking link and stops when someone says no.",
   },
 ];
 
 export function MarketingHowItWorks() {
   return (
-    <section id="how-it-works" className="bg-white py-20 sm:py-24">
+    <section id="how-it-works" className="scroll-mt-20 py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl">How it works</h2>
-          <p className="mt-4 text-base text-zinc-600">Three steps from you. Everything else runs by itself.</p>
+          <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-[#3f8f43]">How it works</p>
+          <h2 className="mt-3 text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#111] sm:text-[44px]">
+            Three steps from you.
+            <br />
+            <span className="text-[#6b6e68]">Everything else runs by itself.</span>
+          </h2>
         </div>
-        <div className="mt-14 grid gap-8 md:grid-cols-3">
-          {STEPS.map(({ step, title, description }) => (
-            <div key={step} className="relative rounded-2xl border border-zinc-100 p-6">
-              <span className="text-4xl font-bold text-amber-200">{step}</span>
-              <h3 className="mt-4 text-lg font-semibold text-zinc-900">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600">{description}</p>
-            </div>
+        <ol className="mt-14 grid gap-4 md:grid-cols-3">
+          {STEPS.map(({ icon: Icon, title, description }, i) => (
+            <li
+              key={title}
+              className="relative rounded-[22px] border border-white bg-white p-6 shadow-[0_1px_2px_rgba(16,24,16,0.04),0_20px_40px_-28px_rgba(16,40,20,0.3)]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f1fbd9] via-[#dff3b8] to-[#b9dfb2] text-[#2f6b35] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_14px_-6px_rgba(63,143,67,0.45)]">
+                  <Icon className="h-5 w-5" strokeWidth={1.9} />
+                </span>
+                <span className="font-mono text-[12px] text-[#a0a39d]">0{i + 1}</span>
+              </div>
+              <h3 className="mt-8 text-[17px] font-semibold text-[#111]">{title}</h3>
+              <p className="mt-2 text-[14px] leading-relaxed text-[#6b6e68]">{description}</p>
+            </li>
           ))}
-        </div>
+        </ol>
       </div>
     </section>
   );

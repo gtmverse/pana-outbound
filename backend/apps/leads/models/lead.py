@@ -15,6 +15,7 @@ class Lead(models.Model):
         ('manual', 'Manual Entry'),
         ('apollo', 'Apollo'),
         ('autopilot', 'Autopilot Campaign'),
+        ('event_linkedin', 'Event (LinkedIn)'),
         ('crm', 'CRM Sync'),
         ('demo_booking', 'Demo Booking'),
         ('calendly', 'Calendly'),

@@ -4,10 +4,10 @@ import { BareboneLayout, BTitle, BText, BDivider, BRAND } from './components/Bar
 
 export default function AccountDeletionExecutedEmail() {
   return (
-    <BareboneLayout preview="Your Pana Space account has been permanently deleted.">
+    <BareboneLayout preview="Your thalir account has been permanently deleted.">
       <BTitle>Your account has been deleted</BTitle>
       <BText>
-        Your Pana Space account and all associated data have been permanently deleted as requested.
+        Your thalir account and all associated data have been permanently deleted as requested.
         This includes all events, leads, team settings, and workspace data.
       </BText>
       <BDivider />

@@ -62,6 +62,14 @@ def _budget_value(budget: dict, key: str):
     return Decimal(str(value)) if "credits" in key else value
 
 
+def _suggested_from(workspace, icp: ICP) -> str:
+    """The website a suggested segment came from: the one analyzed for this workspace."""
+    if icp.source != ICP.Source.WEBSITE_AI:
+        return ""
+    site = CompanyProfile.objects.filter(workspace_id=workspace.id).values_list("website_url", flat=True).first()
+    return (site or "")[:500]
+
+
 def auto_create_campaign(
     *,
     workspace,
@@ -73,11 +81,16 @@ def auto_create_campaign(
     user=None,
     auto_created: bool = False,
     allow_no_mailbox: bool = False,
+    steps: list[dict] | None = None,
+    event_job=None,
 ) -> AutopilotCampaign:
     """Write the sequence and create the campaign (status DRAFT).
 
     allow_no_mailbox: the autostart flow builds campaigns before a mailbox is
     connected; they draft sample prospects and start sending once one is.
+    steps: emails already written and reviewed ([{delay_days, subject, body}]);
+    when given, no new sequence is written (and none is charged).
+    event_job: makes this an event campaign (a fixed list instead of a search).
     """
     mailboxes = list(
         MailboxConnection.objects.filter(workspace=workspace, id__in=mailbox_ids or [])
@@ -85,18 +98,28 @@ def auto_create_campaign(
     if not mailboxes and not allow_no_mailbox:
         raise CampaignBuildError("Connect and select at least one mailbox to send from.")
 
-    profile = CompanyProfile.objects.filter(workspace=workspace).first()
-    reservation = credits.reserve(
-        workspace.id, credits.ACTION_SEQUENCE_WRITE, reference=f"icp:{icp.id}"
-    )
-    try:
-        draft = ai.write_sequence(profile_payload(profile), icp_payload(icp))
-        if not draft.steps:
-            raise CampaignBuildError("The AI did not return any emails; try again.")
-    except Exception:
-        credits.release(reservation)
-        raise
-    credits.confirm(reservation, user_id=getattr(user, "id", None))
+    if steps:
+        draft = ai.SequenceDraft(steps=[
+            ai.SequenceStepDraft(
+                delay_days=int(s.get("delay_days") or 0),
+                subject=str(s.get("subject") or ""),
+                body=str(s.get("body") or ""),
+            )
+            for s in steps
+        ])
+    else:
+        profile = CompanyProfile.objects.filter(workspace=workspace).first()
+        reservation = credits.reserve(
+            workspace.id, credits.ACTION_SEQUENCE_WRITE, reference=f"icp:{icp.id}"
+        )
+        try:
+            draft = ai.write_sequence(profile_payload(profile), icp_payload(icp))
+            if not draft.steps:
+                raise CampaignBuildError("The AI did not return any emails; try again.")
+        except Exception:
+            credits.release(reservation)
+            raise
+        credits.confirm(reservation, user_id=getattr(user, "id", None))
 
     budget = budget or {}
     with transaction.atomic():
@@ -140,6 +163,8 @@ def auto_create_campaign(
             max_leads_per_day=_budget_value(budget, "max_leads_per_day"),
             end_date=_budget_value(budget, "end_date"),
             auto_created=auto_created,
+            source_website=_suggested_from(workspace, icp),
+            event_job=event_job,
             created_by=user,
         )
         if mailboxes:

@@ -44,10 +44,10 @@ out/
 build/
 dist/
 
-# Environment
+# Environment (any .env file in any folder; only the .env.example templates are committed)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 .env.sentry-build-plugin
 
 # Local secrets / database dumps (never commit)

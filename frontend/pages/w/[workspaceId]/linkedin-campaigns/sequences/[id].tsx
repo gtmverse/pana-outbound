@@ -34,7 +34,11 @@ import { LinkedInSequenceHistory } from "@/components/linkedin-campaigns/LinkedI
 import { LinkedInAccountAnalytics } from "@/components/linkedin-campaigns/LinkedInAccountAnalytics";
 import { LinkedInStatusBadge } from "@/components/linkedin-campaigns/LinkedInStatusBadge";
 import { LinkedInSequenceEntryPanel } from "@/components/linkedin-campaigns/LinkedInSequenceEntryPanel";
-import { LinkedInSequenceSendSchedule } from "@/components/linkedin-campaigns/LinkedInSequenceSendSchedule";
+import {
+  DEFAULT_MAX_DELAY_MINUTES,
+  DEFAULT_MIN_DELAY_MINUTES,
+  LinkedInSequenceSendSchedule,
+} from "@/components/linkedin-campaigns/LinkedInSequenceSendSchedule";
 import { buildSequenceGraphPayload } from "@/lib/linkedinSequenceGraph";
 import { cn } from "@/lib/utils";
 import { CampaignStepNav } from "@/components/campaigns/CampaignStepNav";
@@ -83,6 +87,8 @@ function LinkedInSequenceContent() {
   const [timezone, setTimezone] = useState("UTC");
   const [stopOnReply, setStopOnReply] = useState(true);
   const [startDate, setStartDate] = useState("");
+  const [minDelayMinutes, setMinDelayMinutes] = useState(DEFAULT_MIN_DELAY_MINUTES);
+  const [maxDelayMinutes, setMaxDelayMinutes] = useState(DEFAULT_MAX_DELAY_MINUTES);
 
   const { data: sequence, mutate, isLoading } = useSWR(
     workspaceId && sequenceId
@@ -147,6 +153,8 @@ function LinkedInSequenceContent() {
           : [0, 1, 2, 3, 4]
       );
       setTimezone(sequence.timezone || "UTC");
+      setMinDelayMinutes(sequence.min_delay_minutes ?? DEFAULT_MIN_DELAY_MINUTES);
+      setMaxDelayMinutes(sequence.max_delay_minutes ?? DEFAULT_MAX_DELAY_MINUTES);
       setStopOnReply(sequence.stop_on_reply !== false);
       setStartDate(sequence.start_date || "");
       if (Array.isArray(sequence.steps)) {
@@ -277,6 +285,8 @@ function LinkedInSequenceContent() {
         send_weekdays: sendWeekdays,
         timezone: timezone || "UTC",
         start_date: startDate || null,
+        min_delay_minutes: minDelayMinutes,
+        max_delay_minutes: maxDelayMinutes,
         stop_on_reply: stopOnReply,
         dag_graph: dagGraphPayload,
       });
@@ -518,6 +528,8 @@ function LinkedInSequenceContent() {
               sendWindowEnd={sendWindowEnd}
               sendWeekdays={sendWeekdays}
               startDate={startDate}
+              minDelayMinutes={minDelayMinutes}
+              maxDelayMinutes={maxDelayMinutes}
               canManage={true}
               onChange={(patch) => {
                 if (patch.timezone !== undefined) setTimezone(patch.timezone);
@@ -525,6 +537,8 @@ function LinkedInSequenceContent() {
                 if (patch.send_window_end !== undefined) setSendWindowEnd(patch.send_window_end);
                 if (patch.send_weekdays !== undefined) setSendWeekdays(patch.send_weekdays);
                 if (patch.start_date !== undefined) setStartDate(patch.start_date);
+                if (patch.min_delay_minutes !== undefined) setMinDelayMinutes(patch.min_delay_minutes);
+                if (patch.max_delay_minutes !== undefined) setMaxDelayMinutes(patch.max_delay_minutes);
               }}
             />
           </div>

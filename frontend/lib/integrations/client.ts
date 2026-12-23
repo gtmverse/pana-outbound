@@ -288,7 +288,7 @@ class IntegrationsClient {
     return this.runConnectionAction(connection.id, "unregister-webhook");
   }
 
-  async sendSlackTestNotification(workspaceId: string, channel: string, message: string = "Test notification from Pana Space") {
+  async sendSlackTestNotification(workspaceId: string, channel: string, message: string = "Test notification from thalir") {
     return apiClient.post(`${platformBase(workspaceId)}/slack/test-notification/`, {
       workspace_id: workspaceId,
       channel,

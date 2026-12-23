@@ -1,4 +1,4 @@
-import { getSession } from "next-auth/react";
+import { getToken } from "next-auth/jwt";
 import { useEffect } from "react";
 import { useRouter } from "next/router";
 import useSWR from "swr";
@@ -47,7 +47,7 @@ export default function Home({ guest }) {
     <div className="flex min-h-screen items-center justify-center bg-white">
       <img
         src="/images/pana-space-icon.svg"
-        alt="Pana Space"
+        alt="thalir"
         className="h-10 w-10 animate-pulse-scale"
       />
 
@@ -78,13 +78,20 @@ export default function Home({ guest }) {
 }
 
 export async function getServerSideProps(context) {
-  const session = await getSession(context);
+  // Read the session cookie directly (like proxy.ts) instead of getSession(),
+  // which fetches NEXTAUTH_URL over HTTP and reports "logged out" whenever the
+  // app runs on a different host/port than NEXTAUTH_URL.
+  const secret = process.env.NEXTAUTH_SECRET;
+  const token =
+    (await getToken({ req: context.req, secret, secureCookie: true })) ||
+    (await getToken({ req: context.req, secret, secureCookie: false }));
 
-  if (!session) {
+  if (!token) {
     return { props: { guest: true } };
   }
 
-  if (!session.user?.is_signup_completed && !session.user?.workspace_onboarding_exempt) {
+  const user = token.user || {};
+  if (!user.is_signup_completed && !user.workspace_onboarding_exempt) {
     return {
       redirect: {
         destination: "/onboarding",

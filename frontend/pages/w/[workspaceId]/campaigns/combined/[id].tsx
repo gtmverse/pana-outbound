@@ -230,6 +230,8 @@ function CombinedCampaignDetailContent() {
               sendWeekdays={sequence.send_weekdays || [0, 1, 2, 3, 4]}
               startDate={sequence.start_date || ""}
               endDate={sequence.end_date ? sequence.end_date.split("T")[0] : ""}
+              minDelayMinutes={sequence.min_delay_minutes ?? undefined}
+              maxDelayMinutes={sequence.max_delay_minutes ?? undefined}
               canManage={true}
               onChange={async (patch) => {
                 await apiClient.patch(`/v1/${workspaceId}/linkedin-sequences/${sequenceId}/`, patch);

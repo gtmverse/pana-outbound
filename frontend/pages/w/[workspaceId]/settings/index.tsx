@@ -1,30 +1,11 @@
-// @ts-nocheck
-import { useEffect } from "react";
-import { useRouter } from "next/router";
+import type { ReactElement } from "react";
 import SettingsLayout from "@/components/settings/settings-layout";
-import { workspacePath } from "@/lib/workspacePath";
 
+/** /settings opens the settings popup at Agent behaviour (see SettingsLayout). */
 export default function SettingsPage() {
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!router.isReady) return;
-    const raw = router.query.workspaceId;
-    const id = Array.isArray(raw) ? raw[0] : raw;
-    if (id && typeof id === "string") {
-      router.replace(workspacePath(id, "/settings/agent"));
-    }
-  }, [router, router.isReady, router.query.workspaceId]);
-
-  return (
-    <SettingsLayout>
-      <div className="flex items-center justify-center h-full">
-        <p className="text-gray-500">Redirecting...</p>
-      </div>
-    </SettingsLayout>
-  );
+  return <SettingsLayout />;
 }
 
-SettingsPage.getLayout = function getLayout(page) {
+SettingsPage.getLayout = function getLayout(page: ReactElement) {
   return page;
 };

@@ -3,8 +3,10 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ArrowLeft, Check, Globe, Loader2, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, Check, Loader2, Sparkles, Users } from "lucide-react";
 import MainLayout from "@/components/main-layout";
+import { EventCampaignSetup } from "@/components/outbound/event-campaign-setup";
+import { CampaignStartHero, type StartMode } from "@/components/outbound/campaign-start-hero";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,28 +47,60 @@ const STEPS: { id: Step; label: string }[] = [
 
 type IcpMode = "suggested" | "describe" | "manual";
 
-function Stepper({ current }: { current: Step }) {
+function Stepper({
+  current,
+  skipped,
+  onSelect,
+}: {
+  current: Step;
+  skipped: ReadonlySet<Step>;
+  onSelect: (step: Step) => void;
+}) {
   const idx = STEPS.findIndex((s) => s.id === current);
   return (
     <ol className="flex flex-wrap items-center gap-2 text-xs">
-      {STEPS.map((s, i) => (
-        <li key={s.id} className="flex items-center gap-2">
-          <span
-            className={cn(
-              "flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold",
-              i < idx && "border-primary bg-primary text-primary-foreground",
-              i === idx && "border-primary text-primary",
-              i > idx && "border-gray-200 text-gray-400",
+      {STEPS.map((s, i) => {
+        const done = i < idx;
+        const isSkipped = done && skipped.has(s.id);
+        const content = (
+          <>
+            <span
+              className={cn(
+                "flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold",
+                done && !isSkipped && "border-primary bg-primary text-primary-foreground",
+                isSkipped && "border-amber-400 bg-amber-50 text-amber-600 dark:bg-amber-950/40",
+                i === idx && "border-primary text-primary",
+                i > idx && "border-gray-200 text-gray-400",
+              )}
+            >
+              {isSkipped ? "!" : done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+            </span>
+            <span className={cn("font-medium", i === idx ? "text-gray-900 dark:text-foreground" : "text-gray-500")}>
+              {s.label}
+            </span>
+          </>
+        );
+        return (
+          <li key={s.id} className="flex items-center gap-2">
+            {done ? (
+              <button
+                type="button"
+                onClick={() => onSelect(s.id)}
+                title={isSkipped ? `${s.label}: skipped` : `Back to ${s.label}`}
+                aria-label={isSkipped ? `${s.label}, skipped. Go back to this step` : `Go back to ${s.label}`}
+                className="group flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&>span:last-child]:group-hover:text-gray-900 dark:[&>span:last-child]:group-hover:text-foreground"
+              >
+                {content}
+              </button>
+            ) : (
+              <span className="flex items-center gap-2" aria-current={i === idx ? "step" : undefined}>
+                {content}
+              </span>
             )}
-          >
-            {i < idx ? <Check className="h-3.5 w-3.5" /> : i + 1}
-          </span>
-          <span className={cn("font-medium", i === idx ? "text-gray-900 dark:text-foreground" : "text-gray-500")}>
-            {s.label}
-          </span>
-          {i < STEPS.length - 1 ? <span className="mx-1 h-px w-6 bg-gray-200" /> : null}
-        </li>
-      ))}
+            {i < STEPS.length - 1 ? <span className="mx-1 h-px w-6 bg-gray-200" /> : null}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -85,13 +119,68 @@ function AutopilotSetupPage() {
       </div>
     );
   }
-  return <SetupFlow canEditCompany={access.can("agent", "edit")} />;
+  return <SetupStart canEditCompany={access.can("agent", "edit")} />;
 }
 
-function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
+/** Website flow by default; the event flow when opened from the home screen's "Around an event". */
+function SetupStart({ canEditCompany }: { canEditCompany: boolean }) {
+  const router = useRouter();
+  const workspaceId = useWorkspaceId();
+  // The event flow, opened from the hero's "Around an event" or a ?source=event link.
+  const [event, setEvent] = useState<{ id?: string; url?: string; groups?: string[] } | null>(null);
+  const [checkedQuery, setCheckedQuery] = useState(false);
+
+  useEffect(() => {
+    if (!router.isReady || checkedQuery) return;
+    const q = router.query;
+    if (typeof q.event === "string" || q.source === "event") {
+      setEvent({
+        id: typeof q.event === "string" ? q.event : undefined,
+        url: typeof q.url === "string" ? q.url : undefined,
+        groups: typeof q.groups === "string" ? q.groups.split(",").filter(Boolean) : undefined,
+      });
+    }
+    setCheckedQuery(true);
+  }, [router.isReady, router.query, checkedQuery]);
+
+  if (!checkedQuery) return null;
+  if (event && workspaceId) {
+    return (
+      <EventCampaignSetup
+        key={`${event.id ?? ""}|${event.url ?? ""}`}
+        workspaceId={workspaceId}
+        initialJobId={event.id}
+        initialUrl={event.url}
+        initialGroups={event.groups}
+        onBack={() => {
+          setEvent(null);
+          if (router.query.source || router.query.event) {
+            void router.replace(workspacePath(workspaceId, "/autopilot/setup"), undefined, { shallow: true });
+          }
+        }}
+      />
+    );
+  }
+  return <SetupFlow canEditCompany={canEditCompany} onStartEvent={(url) => setEvent({ url: url || undefined })}
+    />;
+}
+
+function SetupFlow({
+  canEditCompany,
+  onStartEvent,
+}: {
+  canEditCompany: boolean;
+  /** "Around an event": hands the event page ("" to search by name) to the event flow. */
+  onStartEvent: (url: string) => void;
+}) {
   const router = useRouter();
   const workspaceId = useWorkspaceId();
   const [step, setStep] = useState<Step>("website");
+  const [startMode, setStartMode] = useState<StartMode>("website");
+  const [eventUrl, setEventUrl] = useState("");
+  // Steps passed with "Skip"; the stepper marks them "!" instead of a tick.
+  const [skipped, setSkipped] = useState<ReadonlySet<Step>>(() => new Set());
+  const clearSkipped = () => setSkipped(new Set());
 
   // --- website / profile
   const { data: savedProfile, mutate: mutateProfile } = useSWR(
@@ -127,6 +216,7 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
           setProfile(p);
           void mutateProfile(p, false);
           void mutateIcps();
+          clearSkipped();
           setStep("profile");
         } else if (p.status === "failed") {
           setAnalyzing(false);
@@ -171,6 +261,7 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
       const saved = await outbound.saveCompanyProfile(workspaceId, profile);
       setProfile(saved);
       void mutateProfile(saved, false);
+      clearSkipped();
       setStep("icp");
     } catch (err) {
       toast.error(errorMessage(err, "Could not save the company profile"));
@@ -313,6 +404,26 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
     }
   };
 
+  const skipToIcp = () => {
+    setProfile(
+      savedProfile ?? {
+        website_url: websiteUrl,
+        company_name: "",
+        summary: "",
+        offering: "",
+        value_props: [],
+        proof_points: [],
+        target_customers: [],
+        competitors: [],
+        tone: "",
+        status: "empty",
+      },
+    );
+    setIcpMode("describe");
+    if (savedProfile?.status !== "ready") setSkipped(new Set<Step>(["website", "profile"]));
+    setStep("icp");
+  };
+
   const setProfileField = <K extends keyof CompanyProfile>(k: K, v: CompanyProfile[K]) =>
     setProfile((p) => (p ? { ...p, [k]: v } : p));
 
@@ -327,70 +438,54 @@ function SetupFlow({ canEditCompany }: { canEditCompany: boolean }) {
           </Button>
           <h1 className="text-sm font-semibold text-gray-900 dark:text-foreground">Set up an autopilot campaign</h1>
         </div>
-        <Stepper current={step} />
+        <Stepper current={step} skipped={skipped} onSelect={(s) => setStep(s === "profile" && !profile ? "website" : s)} />
       </div>
 
-      <div className="mx-auto max-w-3xl space-y-5 px-6 py-8">
+      <div className={cn("mx-auto space-y-5 px-6 py-8", step === "website" ? "max-w-5xl" : "max-w-3xl")}>
         {step === "website" ? (
-          <Panel
-            title="What's your website?"
-            description="We read your site to learn what you sell and who buys it, then suggest ideal customer profiles."
-          >
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <div className="relative flex-1">
-                <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <Input
-                  aria-label="Website URL"
-                  className="pl-9"
-                  placeholder="https://yourcompany.com"
-                  value={websiteUrl}
-                  disabled={analyzing}
-                  onChange={(e) => setWebsiteUrl(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && void startAnalyze()}
-                />
-              </div>
-              <Button onClick={() => void startAnalyze()} disabled={analyzing} className="gap-2">
-                {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                {analyzing ? "Analysing…" : "Analyse website"}
-              </Button>
-            </div>
-            {analyzing ? (
-              <p className="mt-3 text-xs text-gray-500">
+          <>
+            <CampaignStartHero
+              mode={startMode}
+              onModeChange={setStartMode}
+              value={startMode === "event" ? eventUrl : websiteUrl}
+              onChange={startMode === "event" ? setEventUrl : setWebsiteUrl}
+              onSubmit={() => (startMode === "event" ? onStartEvent(eventUrl.trim()) : void startAnalyze())}
+              busy={startMode === "website" && analyzing}
+              busyLabel="Reading your site…"
+              links={
+                startMode === "event" ? (
+                  <>
+                    <button type="button" onClick={() => onStartEvent("")}>
+                      Search events by name
+                    </button>
+                    <Link href={workspacePath(workspaceId, "/leads?import=1")}>Upload an attendee list (CSV)</Link>
+                  </>
+                ) : (
+                  <>
+                    {savedProfile?.status === "ready" ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearSkipped();
+                          setStep("profile");
+                        }}
+                      >
+                        Use saved profile
+                      </button>
+                    ) : null}
+                    <button type="button" onClick={skipToIcp}>
+                      Skip, I&apos;ll describe my ICP myself
+                    </button>
+                  </>
+                )
+              }
+            />
+            {startMode === "website" && analyzing ? (
+              <p className="text-center text-xs text-gray-500">
                 Reading your pages. This usually takes under a minute; you can leave this page open.
               </p>
             ) : null}
-            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-4 text-xs text-gray-500">
-              {savedProfile?.status === "ready" ? (
-                <Button variant="outline" size="sm" onClick={() => setStep("profile")}>
-                  Use saved profile
-                </Button>
-              ) : null}
-              <button
-                type="button"
-                className="font-medium text-primary hover:underline"
-                onClick={() => {
-                  setProfile(
-                    savedProfile ?? {
-                      website_url: websiteUrl,
-                      company_name: "",
-                      summary: "",
-                      offering: "",
-                      value_props: [],
-                      proof_points: [],
-                      target_customers: [],
-                      competitors: [],
-                      tone: "",
-                      status: "empty",
-                    },
-                  );
-                  setIcpMode("describe");
-                  setStep("icp");
-                }}
-              >
-                Skip — I'll describe my ICP myself
-              </button>
-            </div>
-          </Panel>
+          </>
         ) : null}
 
         {step === "profile" && profile ? (

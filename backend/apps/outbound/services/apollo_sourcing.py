@@ -223,8 +223,24 @@ def upsert_account(workspace_id, org: dict) -> Account | None:
 
 
 @transaction.atomic
-def upsert_lead(workspace_id, person: dict, *, account: Account | None, user=None) -> Lead:
-    """Create (or update) the workspace lead for an unlocked Apollo person."""
+def upsert_lead(
+    workspace_id,
+    person: dict,
+    *,
+    account: Account | None,
+    user=None,
+    source: str = "autopilot",
+    tags: list[dict] | None = None,
+    raw_extra: dict | None = None,
+    linkedin_url: str = "",
+) -> Lead:
+    """Create (or update) the workspace lead for an unlocked Apollo person.
+
+    tags: lead tag entries ({tag_id, title, color}) added to new and existing leads.
+    raw_extra: merged into a new lead's raw_payload (e.g. where it was found).
+    linkedin_url: fallback when Apollo's record has none.
+    """
+    from apps.leads.services.csv_import import _merged_tags
     from apps.leads.services.lead_dedup import find_duplicate_lead
     from apps.leads.services.lead_merge import update_lead_from_incoming
     from apps.leads.services.lead_status_service import get_default_status_slug
@@ -242,7 +258,7 @@ def upsert_lead(workspace_id, person: dict, *, account: Account | None, user=Non
         "company": company,
         "job_title": (person.get("title") or "")[:150],
         "email": email,
-        "linkedin_url": (person.get("linkedin_url") or "")[:500],
+        "linkedin_url": (person.get("linkedin_url") or linkedin_url or "")[:500],
         "profile_image_url": (person.get("photo_url") or "")[:1000],
         "city": (person.get("city") or "")[:100],
         "state": (person.get("state") or "")[:100],
@@ -275,6 +291,11 @@ def upsert_lead(workspace_id, person: dict, *, account: Account | None, user=Non
         if local_tz and existing.local_timezone != local_tz:
             existing.local_timezone = local_tz
             changed.append("local_timezone")
+        if tags:
+            merged = _merged_tags(existing.tags, tags)
+            if merged != (existing.tags or []):
+                existing.tags = merged
+                changed.append("tags")
         existing.save(update_fields=[*changed, "updated_at"])
         return existing
 
@@ -294,10 +315,11 @@ def upsert_lead(workspace_id, person: dict, *, account: Account | None, user=Non
         apollo_person_id=str(person.get("id") or "")[:64],
         email_status=email_status(person),
         local_timezone=local_tz,
-        source="autopilot",
+        source=source,
         captured_by=user,
         status=get_default_status_slug(workspace_id),
         location_source="contact" if fields["city"] or fields["country"] else "",
-        raw_payload={"apollo": {"id": person.get("id"), "organization_id": org.get("id")}},
+        raw_payload={"apollo": {"id": person.get("id"), "organization_id": org.get("id")}, **(raw_extra or {})},
+        tags=list(tags or []),
         **fields,
     )

@@ -3016,3 +3016,194 @@ class TestDailyLimitEnforcementFixes(TestCase):
         for ts in timestamps:
             self.assertGreaterEqual(ts.time(), time(9, 0))
             self.assertLess(ts.time(), time(17, 0))
+
+
+class LinkedInActionDelayRangeTests(SimpleTestCase):
+    """The sequence's min/max delay sets the gap between actions on one account."""
+
+    def _timestamps(self, count, delay_range, daily_limit=100, seed=7):
+        import random
+        import zoneinfo
+        from datetime import datetime
+        from apps.linkedin_campaigns.services.progressive_scheduler import calculate_progressive_timestamps
+
+        return calculate_progressive_timestamps(
+            count=count,
+            send_window_start=time(9, 0),
+            send_window_end=time(17, 0),
+            allowed_weekdays={0, 1, 2, 3, 4},
+            timezone_name="UTC",
+            base_datetime=datetime(2026, 8, 17, 8, 0, tzinfo=zoneinfo.ZoneInfo("UTC")),  # Monday
+            daily_limit=daily_limit,
+            delay_range=delay_range,
+            rng=random.Random(seed),
+        )
+
+    def test_gaps_fall_inside_the_configured_range(self):
+        timestamps = self._timestamps(20, (10 * 60, 25 * 60))
+        self.assertEqual(len(timestamps), 20)
+        gaps = [(b - a).total_seconds() for a, b in zip(timestamps, timestamps[1:])]
+        for gap in gaps:
+            self.assertGreaterEqual(gap, 10 * 60)
+            self.assertLessEqual(gap, 25 * 60)
+        self.assertGreater(len(set(round(g) for g in gaps)), 1, "Gaps should vary, not be a fixed interval.")
+
+    def test_actions_that_do_not_fit_the_window_move_to_the_next_day(self):
+        # 60-minute gaps fit at most 8 actions (9:00 … 16:00) into a 9-17 window.
+        timestamps = self._timestamps(12, (60 * 60, 60 * 60))
+        monday = [ts for ts in timestamps if ts.date().isoformat() == "2026-08-17"]
+        tuesday = [ts for ts in timestamps if ts.date().isoformat() == "2026-08-18"]
+        self.assertEqual(len(monday), 8)
+        self.assertEqual(len(tuesday), 4)
+        for ts in timestamps:
+            self.assertGreaterEqual(ts.time(), time(9, 0))
+            self.assertLess(ts.time(), time(17, 0))
+
+    def test_daily_limit_still_caps_each_day(self):
+        timestamps = self._timestamps(10, (60, 120), daily_limit=4)
+        by_day = {}
+        for ts in timestamps:
+            by_day[ts.date()] = by_day.get(ts.date(), 0) + 1
+        self.assertTrue(all(n <= 4 for n in by_day.values()))
+        self.assertEqual(sum(by_day.values()), 10)
+
+    def test_sequence_delay_range(self):
+        from types import SimpleNamespace
+        from apps.linkedin_campaigns.services.progressive_scheduler import sequence_delay_range_seconds
+
+        self.assertEqual(
+            sequence_delay_range_seconds(SimpleNamespace(min_delay_minutes=10, max_delay_minutes=25)),
+            (600.0, 1500.0),
+        )
+        # Swapped values are put in order rather than rejected at schedule time.
+        self.assertEqual(
+            sequence_delay_range_seconds(SimpleNamespace(min_delay_minutes=30, max_delay_minutes=5)),
+            (300.0, 1800.0),
+        )
+        # No range set: keep the even spread.
+        self.assertIsNone(
+            sequence_delay_range_seconds(SimpleNamespace(min_delay_minutes=0, max_delay_minutes=0))
+        )
+
+
+class LinkedInSequenceDelayValidationTests(SimpleTestCase):
+    def _errors(self, data, instance=None):
+        from apps.linkedin_campaigns.api.serializers import LinkedInSequenceWriteSerializer
+
+        serializer = LinkedInSequenceWriteSerializer(instance=instance, data=data, partial=True)
+        serializer.is_valid()
+        return serializer.errors
+
+    def test_valid_range(self):
+        self.assertEqual(self._errors({'min_delay_minutes': 5, 'max_delay_minutes': 15}), {})
+
+    def test_min_above_max_is_rejected(self):
+        self.assertIn('max_delay_minutes', self._errors({'min_delay_minutes': 20, 'max_delay_minutes': 10}))
+
+    def test_zero_min_is_rejected(self):
+        self.assertIn('min_delay_minutes', self._errors({'min_delay_minutes': 0, 'max_delay_minutes': 10}))
+
+    def test_max_over_a_day_is_rejected(self):
+        self.assertIn('max_delay_minutes', self._errors({'min_delay_minutes': 5, 'max_delay_minutes': 2000}))
+
+    def test_partial_update_checks_against_stored_value(self):
+        from types import SimpleNamespace
+
+        stored = SimpleNamespace(min_delay_minutes=10, max_delay_minutes=25)
+        self.assertIn('max_delay_minutes', self._errors({'max_delay_minutes': 5}, instance=stored))
+
+
+class LinkedInDelayChangeRescheduleTests(TestCase):
+    """Changing a live sequence's delay range re-plans its queued sends."""
+
+    setUp = TestProgressiveTimeSplitScheduling.setUp
+
+    def _enroll(self, n, status=LinkedInEnrollmentStatus.ACTIVE, **extra):
+        from datetime import datetime
+        import zoneinfo
+
+        start = datetime(2026, 8, 18, 9, 0, tzinfo=zoneinfo.ZoneInfo("UTC"))
+        out = []
+        for i in range(n):
+            lead = Lead.objects.create(
+                workspace=self.workspace,
+                person=Person.objects.create(primary_email=f"d{status}{i}@t.com", full_name=f"D {i}"),
+                email=f"d{status}{i}@t.com",
+                linkedin_url=f"https://linkedin.com/in/d-{status}-{i}",
+                consent_given=True,
+            )
+            out.append(LinkedInSequenceEnrollment.objects.create(
+                sequence=self.sequence, lead=lead, sender_connection=self.connection_a,
+                status=status, current_step=self.step_dm,
+                next_send_at=start + timezone.timedelta(minutes=2 * i), **extra,
+            ))
+        return out
+
+    def _patch_delays(self, lo, hi):
+        from rest_framework.test import APIClient
+        from django.contrib.auth import get_user_model
+        from apps.workspaces.models import WorkspaceMembership
+
+        user = get_user_model().objects.create_user(
+            email=f'delay-{lo}-{hi}@test.com', password='secretpassword123',
+        )
+        WorkspaceMembership.objects.create(
+            workspace=self.workspace, user=user, role='admin', is_active=True,
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
+        return client.patch(
+            f'/api/v1/{self.workspace.id}/linkedin-sequences/{self.sequence.id}/',
+            {'min_delay_minutes': lo, 'max_delay_minutes': hi},
+            format='json',
+        )
+
+    def _gaps(self, enrollments):
+        times = sorted(
+            LinkedInSequenceEnrollment.objects.get(pk=e.pk).next_send_at for e in enrollments
+        )
+        return [(b - a).total_seconds() for a, b in zip(times, times[1:])]
+
+    def test_live_sequence_queue_is_respaced(self):
+        LinkedInSequence.objects.filter(pk=self.sequence.pk).update(status=LinkedInSequenceStatus.ACTIVE)
+        self.sequence.refresh_from_db()
+        queued = self._enroll(5)
+
+        response = self._patch_delays(30, 40)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        for gap in self._gaps(queued):
+            self.assertGreaterEqual(gap, 30 * 60)
+            self.assertLessEqual(gap, 40 * 60)
+
+    def test_acceptance_rechecks_and_in_flight_sends_are_left_alone(self):
+        LinkedInSequence.objects.filter(pk=self.sequence.pk).update(status=LinkedInSequenceStatus.ACTIVE)
+        self.sequence.refresh_from_db()
+        waiting = self._enroll(1, status=LinkedInEnrollmentStatus.CONNECTION_SENT)[0]
+        sending = self._enroll(1, status=LinkedInEnrollmentStatus.RUNNING, is_processing=True)[0]
+        before = {waiting.pk: waiting.next_send_at, sending.pk: sending.next_send_at}
+
+        self._patch_delays(30, 40)
+
+        for pk, when in before.items():
+            self.assertEqual(LinkedInSequenceEnrollment.objects.get(pk=pk).next_send_at, when)
+
+    def test_draft_sequence_is_not_rescheduled(self):
+        queued = self._enroll(3)
+        before = [e.next_send_at for e in queued]
+
+        self._patch_delays(30, 40)
+
+        after = [LinkedInSequenceEnrollment.objects.get(pk=e.pk).next_send_at for e in queued]
+        self.assertEqual(before, after)
+
+    def test_unchanged_range_does_not_reschedule(self):
+        from unittest.mock import patch as mock_patch
+
+        LinkedInSequence.objects.filter(pk=self.sequence.pk).update(status=LinkedInSequenceStatus.ACTIVE)
+        self.sequence.refresh_from_db()
+        with mock_patch(
+            'apps.linkedin_campaigns.services.enrollment.reschedule_after_delay_change'
+        ) as resched:
+            self._patch_delays(self.sequence.min_delay_minutes, self.sequence.max_delay_minutes)
+        resched.assert_not_called()

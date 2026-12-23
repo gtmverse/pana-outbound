@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readSafeReturnTo } from "@/lib/record-detail-ui";
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
@@ -8,26 +8,27 @@ import {
   Radio,
   Inbox,
   ChartNoAxesColumn,
-  ChevronRight,
+  ChevronDown,
   Coins,
+  House,
   MessageSquareReply,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Settings,
+  Sparkles,
   Target,
   UserStar,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand-logo";
+import { SidebarSegmentGroups } from "@/components/sidebar-segment-groups";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupAction,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -43,7 +44,9 @@ import { formatBadgeCount } from "@/lib/useInboxUnread";
 import { listResults, outbound } from "@/lib/outbound";
 import { useForYouCount } from "@/lib/useForYou";
 import { useAccess } from "@/lib/permissions";
-import { AGENTS, AgentAvatar, AgentStack, agentStates } from "@/components/outbound/agents";
+import { AGENTS, agentStates } from "@/components/outbound/agents";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { currentSettingsSection } from "@/lib/settingsModal";
 
 /**
  * Stable key for sidebar active state: /home, /leads, /autopilot, …
@@ -125,9 +128,9 @@ function CountBadge({ value, tone = "primary" }) {
   return (
     <span
       className={cn(
-        "ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
+        "ml-auto flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
         tone === "primary"
-          ? "bg-primary text-primary-foreground"
+          ? "bg-[#111] text-white dark:bg-white dark:text-[#111]"
           : "bg-gray-200 text-gray-700 dark:bg-muted dark:text-muted-foreground",
       )}
     >
@@ -138,11 +141,18 @@ function CountBadge({ value, tone = "primary" }) {
 
 const itemClass = (active) =>
   cn(
-    "h-8 gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors",
+    "h-10 gap-3 rounded-full px-3.5 text-[14px] transition-all",
+    // Icon rail: a centred 40px square, label hidden.
+    "group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:!size-10 group-data-[collapsible=icon]:!p-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-xl",
     active
-      ? "!bg-white !text-gray-950 shadow-sm ring-1 ring-black/[0.06] dark:!bg-sidebar-accent dark:!text-white dark:ring-white/10"
-      : "text-gray-600 hover:bg-black/[0.04] hover:text-gray-950 dark:text-gray-300 dark:hover:bg-sidebar-accent dark:hover:text-white",
+      ? "!bg-white font-semibold !text-gray-950 shadow-[0_1px_2px_rgba(16,24,16,0.05),0_8px_20px_-10px_rgba(16,24,16,0.18)] dark:!bg-sidebar-accent dark:!text-white"
+      : "font-normal text-gray-500 hover:bg-white/70 hover:text-gray-950 dark:text-gray-400 dark:hover:bg-sidebar-accent dark:hover:text-white",
   );
+
+const iconClass = (active) =>
+  cn("h-[18px] w-[18px] shrink-0", active ? "text-gray-950 dark:text-white" : "text-gray-400 dark:text-gray-500");
+
+const TARGETING_OPEN_KEY = "sidebar:targeting-open";
 
 export default function LayoutSidebar() {
   const router = useRouter();
@@ -185,6 +195,13 @@ export default function LayoutSidebar() {
     if (rel == null || workspaceId == null || path == null) return false;
     const t = (appRelativePath(String(path), workspaceId) || "").replace(/\/+$/, "");
     if (!t) return false;
+    // While the settings popup is open, it is what's active.
+    const openSettingsSection = currentSettingsSection(router);
+    if (openSettingsSection != null) {
+      if (t === "/settings/plans") return openSettingsSection === "plans";
+      if (t === "/settings") return openSettingsSection !== "plans";
+      return false;
+    }
     switch (t) {
       case "/home":
         return under("/home") || rel === "/dashboard";
@@ -246,10 +263,6 @@ export default function LayoutSidebar() {
     { shouldRetryOnError: false, refreshInterval: 60000 },
   );
   const allCampaigns = listResults(campaignsData).filter((c) => c.status !== "stopped");
-  const campaignCount = allCampaigns.length;
-  const recentSegments = [...allCampaigns]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-    .slice(0, 5);
 
   const { data: creditBalance } = useSWR(
     workspaceId ? ["workspace-credits", workspaceId] : null,
@@ -284,68 +297,152 @@ export default function LayoutSidebar() {
   const teamLine = workingCount > 0 ? `${workingCount} of 5 working` : live ? "between runs" : "";
   const statusTone = TONE[status.tone] || TONE.idle;
   const agentPath = w("/home");
-  const agentActive = isActive(agentPath);
 
-  const groups = [
+  const mainItems = [
     {
-      id: "results",
-      label: "Results",
-      items: [
-        {
-          id: "live",
-          label: "Live",
-          icon: Radio,
-          path: w("/live"),
-          live: workingCount > 0,
-        },
-        {
-          id: "for-you",
-          label: "For you",
-          icon: Inbox,
-          path: w("/for-you"),
-          badge: forYouCount ? formatBadgeCount(forYouCount) : null,
-          badgeTitle: `${forYouCount} thing${forYouCount === 1 ? "" : "s"} the team needs from you`,
-        },
-        {
-          id: "replies",
-          label: "Replies",
-          icon: MessageSquareReply,
-          path: w("/replies"),
-          badge: approveCount ? formatBadgeCount(approveCount) : null,
-          badgeTitle: `${approveCount} draft${approveCount === 1 ? "" : "s"} waiting for your approval`,
-        },
-        { id: "meetings", label: "Meetings", icon: CalendarClock, path: w("/demo-bookings") },
-        { id: "leads", label: "Prospects", icon: UserStar, path: prospectsPath },
-        { id: "insights", label: "Insights", icon: ChartNoAxesColumn, path: w("/insights") },
-      ],
+      id: "team",
+      label: "Your team",
+      icon: House,
+      path: agentPath,
+      status: true,
     },
     {
-      id: "targeting",
-      label: "Targeting",
-      action: access.can("segments", "create")
-        ? { label: "New segment", icon: Plus, path: w("/autopilot/setup") }
-        : null,
-      items: [
-        { id: "segments", label: "Segments", icon: Target, path: w("/autopilot") },
-      ],
+      id: "live",
+      label: "Live",
+      icon: Radio,
+      path: w("/live"),
+      live: workingCount > 0,
+    },
+    {
+      id: "for-you",
+      label: "For you",
+      icon: Inbox,
+      path: w("/for-you"),
+      badge: forYouCount ? formatBadgeCount(forYouCount) : null,
+      badgeTitle: `${forYouCount} thing${forYouCount === 1 ? "" : "s"} the team needs from you`,
+    },
+    {
+      id: "replies",
+      label: "Replies",
+      icon: MessageSquareReply,
+      path: w("/replies"),
+      badge: approveCount ? formatBadgeCount(approveCount) : null,
+      badgeTitle: `${approveCount} draft${approveCount === 1 ? "" : "s"} waiting for your approval`,
+    },
+    { id: "meetings", label: "Meetings", icon: CalendarClock, path: w("/demo-bookings") },
+    { id: "leads", label: "Prospects", icon: UserStar, path: prospectsPath },
+    { id: "insights", label: "Insights", icon: ChartNoAxesColumn, path: w("/insights") },
+    {
+      id: "settings",
+      label: "Settings",
+      icon: Settings,
+      path: w("/settings"),
+      warn: Boolean(overview && overview.mailboxes_connected === 0),
     },
   ];
-  const settingsPath = w("/settings");
+  const segmentAction = access.can("segments", "create")
+    ? { label: "New segment", icon: Plus, path: w("/autopilot/setup") }
+    : null;
+  const segmentsPath = w("/autopilot");
+  const segmentsActive = isActive(segmentsPath);
+  const plansPath = w("/settings/plans");
+
+  const [targetingOpen, setTargetingOpen] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(TARGETING_OPEN_KEY) === "0") setTargetingOpen(false);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const toggleTargeting = () => {
+    setTargetingOpen((v) => {
+      try {
+        localStorage.setItem(TARGETING_OPEN_KEY, v ? "0" : "1");
+      } catch {
+        /* storage unavailable */
+      }
+      return !v;
+    });
+  };
+
+  const me = userData?.user;
+  const displayName = String(
+    [me?.first_name, me?.last_name].filter(Boolean).join(" ").trim() || me?.name || me?.email || "",
+  );
+
+  const renderItem = (item) => {
+    const active = isActive(item.path);
+    const tooltip = item.status
+      ? `Your team · ${status.label || "…"}${teamLine ? ` · ${teamLine}` : ""}`
+      : item.badge
+        ? `${item.label} · ${item.badge}`
+        : item.label;
+    return (
+      <SidebarMenuItem key={item.id}>
+        <SidebarMenuButton asChild isActive={active} tooltip={tooltip} className={itemClass(active)}>
+          <Link href={item.path} onClick={(e) => handleNavClick(e, item.path)}>
+            <span className="relative inline-flex shrink-0">
+              <item.icon className={iconClass(active)} strokeWidth={active ? 2.2 : 1.8} />
+              {collapsed && item.status && status.label ? (
+                <StatusDot tone={status.tone} className="absolute -right-1 -top-1 rounded-full ring-2 ring-[#f4f5f2] dark:ring-sidebar" />
+              ) : null}
+              {collapsed && !item.status && (item.badge || item.warn) ? (
+                <span
+                  className={cn(
+                    "absolute -right-1 -top-1 h-2 w-2 rounded-full ring-2 ring-[#f4f5f2] dark:ring-sidebar",
+                    item.badge ? "bg-[#111] dark:bg-white" : "bg-amber-500",
+                  )}
+                />
+              ) : null}
+            </span>
+            {collapsed ? <span className="sr-only">{item.label}</span> : <span>{item.label}</span>}
+            {!collapsed && item.status && status.label ? (
+              <span className="ml-auto flex items-center gap-1.5" title={status.hint}>
+                <StatusDot tone={status.tone} />
+                <span className={cn("text-[11px] font-medium", statusTone.text)}>{status.label}</span>
+              </span>
+            ) : null}
+            {!collapsed && item.badge ? (
+              <span title={item.badgeTitle} className="ml-auto">
+                <CountBadge value={item.badge} tone={item.badgeTone || "primary"} />
+              </span>
+            ) : null}
+            {!collapsed && item.live ? (
+              <span className="ml-auto flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                </span>
+                {workingCount}
+              </span>
+            ) : null}
+            {!collapsed && !item.badge && item.warn ? (
+              <span title="No mailbox connected" className="ml-auto h-1.5 w-1.5 rounded-full bg-amber-500" />
+            ) : null}
+          </Link>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  };
 
   return (
-    <Sidebar collapsible="icon" className="border-r border-black/[0.06] bg-[#f7f7f8] dark:border-sidebar-border dark:bg-sidebar">
-      {/* Header: workspace + collapse toggle */}
-      <SidebarHeader className="h-14 shrink-0 flex-row items-center gap-2 p-0 px-3 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+    <Sidebar
+      collapsible="icon"
+      className="border-r border-black/[0.06] bg-[#f4f5f2] dark:border-sidebar-border dark:bg-sidebar [&_[data-sidebar=sidebar]]:bg-[#f4f5f2] [&_[data-sidebar=sidebar]]:[background-image:radial-gradient(120%_45%_at_0%_100%,rgba(200,240,74,0.16),transparent_70%)] dark:[&_[data-sidebar=sidebar]]:bg-sidebar dark:[&_[data-sidebar=sidebar]]:[background-image:none]"
+    >
+      {/* Header: logo + collapse toggle */}
+      <SidebarHeader className="h-[72px] shrink-0 flex-row items-center gap-2 p-0 px-5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
         {collapsed ? (
           <button
             type="button"
             onClick={toggleSidebar}
             title="Expand sidebar (⌘B)"
-            className="group/logo relative flex h-8 w-8 items-center justify-center rounded-lg hover:bg-black/[0.05] dark:hover:bg-sidebar-accent"
+            className="group/logo relative flex h-9 w-9 items-center justify-center rounded-xl hover:bg-white dark:hover:bg-sidebar-accent"
           >
             <span className="flex group-hover/logo:hidden">
               {workspaceLogo ? (
-                <img src={workspaceLogo} alt="" className="h-7 w-7 rounded-md object-cover" />
+                <img src={workspaceLogo} alt="" className="h-7 w-7 rounded-lg object-cover" />
               ) : (
                 <BrandLogo iconOnly />
               )}
@@ -354,16 +451,16 @@ export default function LayoutSidebar() {
           </button>
         ) : (
           <>
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {workspaceLogo ? (
                 <>
-                  <img src={workspaceLogo} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover" />
-                  <span className="truncate text-sm font-semibold text-gray-950 dark:text-foreground">
+                  <img src={workspaceLogo} alt="" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
+                  <span className="truncate text-[16px] font-semibold tracking-[-0.01em] text-gray-950 dark:text-foreground">
                     {workspaceName}
                   </span>
                 </>
               ) : (
-                <BrandLogo size="sm" />
+                <BrandLogo size="md" />
               )}
             </div>
             {!isMobile ? (
@@ -371,7 +468,7 @@ export default function LayoutSidebar() {
                 type="button"
                 onClick={toggleSidebar}
                 title="Collapse sidebar (⌘B)"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-black/[0.05] hover:text-gray-900 dark:text-gray-400 dark:hover:bg-sidebar-accent dark:hover:text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-white hover:text-gray-900 dark:hover:bg-sidebar-accent dark:hover:text-white"
               >
                 <PanelLeftClose className="h-4 w-4" />
               </button>
@@ -380,236 +477,122 @@ export default function LayoutSidebar() {
         )}
       </SidebarHeader>
 
-      <SidebarContent className="gap-0 px-1 pb-2">
+      <SidebarContent className="gap-0 px-2 pb-2">
         {planPending ? (
-          <div className="flex flex-col gap-1.5 px-2 pt-2" aria-hidden>
-            <div className="mb-2 h-14 animate-pulse rounded-xl bg-black/[0.05]" />
+          <div className="flex flex-col gap-2 px-2 pt-2" aria-hidden>
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="h-7 animate-pulse rounded-lg bg-black/[0.04]" />
+              <div key={i} className="h-9 animate-pulse rounded-full bg-black/[0.04]" />
             ))}
           </div>
         ) : (
           <>
-            {/* Agent: the product's home, with live status */}
-            <SidebarGroup className="pb-1 pt-1">
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  {collapsed ? (
-                    <SidebarMenuButton
-                      asChild
-                      isActive={agentActive}
-                      tooltip={`Your team · ${teamLine}`}
-                      className={itemClass(agentActive)}
-                    >
-                      <Link href={agentPath} onClick={(e) => handleNavClick(e, agentPath)}>
-                        <span className="relative inline-flex">
-                          <AgentAvatar id="atlas" size="xs" />
-                          <StatusDot tone={status.tone} className="absolute -right-1 -top-1 ring-2 ring-[#f7f7f8] rounded-full dark:ring-sidebar" />
-                        </span>
-                        <span>Your team</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  ) : (
-                    <Link
-                      href={agentPath}
-                      onClick={(e) => handleNavClick(e, agentPath)}
-                      className={cn(
-                        "group/agent flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-all",
-                        agentActive
-                          ? "border-primary/25 bg-white shadow-sm dark:bg-sidebar-accent"
-                          : "border-black/[0.06] bg-white/60 hover:border-black/10 hover:bg-white hover:shadow-sm dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-sidebar-accent",
-                      )}
-                    >
-                      <span className="min-w-0 flex-1 leading-tight">
-                        <span className="flex items-center justify-between gap-2">
-                          <AgentStack />
-                          <span className="flex items-center gap-1">
-                            <StatusDot tone={status.tone} />
-                            <span className={cn("text-[11px] font-medium", statusTone.text)}>{status.label}</span>
-                          </span>
-                        </span>
-                        <span className="mt-1.5 block text-[13px] font-semibold text-gray-950 dark:text-foreground">
-                          Your team
-                          {teamLine ? <span className="font-normal text-muted-foreground"> · {teamLine}</span> : null}
-                        </span>
-                        <span className="block truncate text-[11px] text-muted-foreground">{status.hint}</span>
-                      </span>
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform group-hover/agent:translate-x-0.5" />
-                    </Link>
-                  )}
-                </SidebarMenuItem>
-              </SidebarMenu>
+            <SidebarGroup className="pt-2 group-data-[collapsible=icon]:px-0">
+              <SidebarMenu className="gap-1">{mainItems.map(renderItem)}</SidebarMenu>
             </SidebarGroup>
 
-            {groups.map((group) => (
-              <SidebarGroup key={group.id} className="py-1.5">
-                <SidebarGroupLabel className="h-6 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400 dark:text-muted-foreground">
-                  {group.label}
-                </SidebarGroupLabel>
-                {group.action && workspaceId ? (
-                  <SidebarGroupAction asChild title={group.action.label} className="top-2 rounded-md text-gray-500 hover:bg-black/[0.05] hover:text-gray-900 dark:hover:bg-sidebar-accent">
-                    <Link href={group.action.path} onClick={(e) => handleNavClick(e, group.action.path)}>
-                      <group.action.icon className="h-3.5 w-3.5" />
-                      <span className="sr-only">{group.action.label}</span>
+            <SidebarGroup className="pt-4 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pt-3">
+              {collapsed ? (
+                <div className="mx-auto mb-3 h-px w-6 bg-black/[0.08] dark:bg-white/10" aria-hidden />
+              ) : (
+                <div className="flex h-9 items-center gap-1 pl-3.5 pr-1.5">
+                  <button
+                    type="button"
+                    onClick={toggleTargeting}
+                    aria-expanded={targetingOpen}
+                    className="flex flex-1 items-center justify-between text-[14px] font-semibold text-gray-950 dark:text-foreground"
+                  >
+                    Targeting
+                    <ChevronDown
+                      className={cn("h-4 w-4 text-gray-500 transition-transform", targetingOpen ? "rotate-180" : "")}
+                    />
+                  </button>
+                  {segmentAction && workspaceId ? (
+                    <Link
+                      href={segmentAction.path}
+                      onClick={(e) => handleNavClick(e, segmentAction.path)}
+                      title={segmentAction.label}
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-white hover:text-gray-900 dark:hover:bg-sidebar-accent dark:hover:text-white"
+                    >
+                      <segmentAction.icon className="h-3.5 w-3.5" />
+                      <span className="sr-only">{segmentAction.label}</span>
                     </Link>
-                  </SidebarGroupAction>
-                ) : null}
+                  ) : null}
+                </div>
+              )}
+              {collapsed || targetingOpen ? (
                 <SidebarGroupContent>
-                  <SidebarMenu className="gap-0.5">
-                    {group.items.map((item) => {
-                      const active = isActive(item.path);
-                      return (
-                        <SidebarMenuItem key={item.id}>
-                          <SidebarMenuButton
-                            asChild
-                            isActive={active}
-                            tooltip={item.badge ? `${item.label} · ${item.badge}` : item.label}
-                            className={itemClass(active)}
-                          >
-                            <Link href={item.path} onClick={(e) => handleNavClick(e, item.path)}>
-                              <span className="relative inline-flex shrink-0">
-                                <item.icon className={cn("h-4 w-4", active ? "text-primary" : "text-gray-500 dark:text-gray-400")} />
-                                {collapsed && (item.badge || item.warn) ? (
-                                  <span
-                                    className={cn(
-                                      "absolute -right-1 -top-1 h-2 w-2 rounded-full ring-2 ring-[#f7f7f8] dark:ring-sidebar",
-                                      item.badge ? "bg-primary" : "bg-amber-500",
-                                    )}
-                                  />
-                                ) : null}
-                              </span>
-                              <span>{item.label}</span>
-                              {!collapsed && item.badge ? (
-                                <span title={item.badgeTitle} className="ml-auto">
-                                  <CountBadge value={item.badge} tone={item.badgeTone || "primary"} />
-                                </span>
-                              ) : null}
-                              {!collapsed && item.live ? (
-                                <span className="ml-auto flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                                  <span className="relative flex h-1.5 w-1.5">
-                                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
-                                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                  </span>
-                                  {workingCount}
-                                </span>
-                              ) : null}
-                              {!collapsed && !item.badge && item.warn ? (
-                                <span title="No mailbox connected" className="ml-auto h-1.5 w-1.5 rounded-full bg-amber-500" />
-                              ) : null}
-                            </Link>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      );
-                    })}
+                  <SidebarMenu className="gap-1">
+                    {renderItem({ id: "segments", label: "Segments", icon: Target, path: segmentsPath })}
                   </SidebarMenu>
-                  {group.id === "targeting" && !collapsed && recentSegments.length ? (
-                    <ul className="ml-[19px] mt-1 space-y-0.5 border-l border-black/[0.07] pl-2.5 dark:border-white/10">
-                      {recentSegments.map((c) => {
-                        const href = w(`/autopilot/${c.id}`);
-                        const on = rel === `/autopilot/${c.id}`;
-                        return (
-                          <li key={c.id}>
-                            <Link
-                              href={href}
-                              onClick={(e) => handleNavClick(e, href)}
-                              title={c.name}
-                              className={cn(
-                                "flex items-center gap-2 rounded-md px-2 py-1 text-[12px] transition-colors",
-                                on
-                                  ? "bg-white font-medium text-gray-950 shadow-sm ring-1 ring-black/[0.06] dark:bg-sidebar-accent dark:text-white"
-                                  : "text-gray-500 hover:bg-black/[0.04] hover:text-gray-900 dark:text-gray-400 dark:hover:bg-sidebar-accent dark:hover:text-white",
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  "h-1.5 w-1.5 shrink-0 rounded-full",
-                                  c.status === "active" ? "bg-emerald-500" : c.status === "paused" ? "bg-amber-500" : "bg-gray-300",
-                                )}
-                              />
-                              <span className="truncate">{c.name}</span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                      {campaignCount > recentSegments.length ? (
-                        <li>
-                          <Link
-                            href={w("/autopilot")}
-                            onClick={(e) => handleNavClick(e, w("/autopilot"))}
-                            className="block px-2 py-1 text-[11px] font-medium text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                          >
-                            View all {campaignCount}
-                          </Link>
-                        </li>
-                      ) : null}
-                    </ul>
+                  {!collapsed ? (
+                    <SidebarSegmentGroups
+                      segments={allCampaigns}
+                      segmentHref={(id) => w(`/autopilot/${id}`)}
+                      activeSegmentId={rel.startsWith("/autopilot/") ? rel.split("/")[2] || null : null}
+                      allHref={segmentsPath}
+                      onNavigate={handleNavClick}
+                    />
                   ) : null}
                 </SidebarGroupContent>
-              </SidebarGroup>
-            ))}
+              ) : null}
+            </SidebarGroup>
           </>
         )}
       </SidebarContent>
 
-      <SidebarFooter className="gap-1.5 p-2">
-        {planPending || !workspaceId ? null : (
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                asChild
-                isActive={isActive(settingsPath)}
-                tooltip="Settings"
-                className={itemClass(isActive(settingsPath))}
-              >
-                <Link href={settingsPath} onClick={(e) => handleNavClick(e, settingsPath)}>
-                  <Settings className={cn("h-4 w-4", isActive(settingsPath) ? "text-primary" : "text-gray-500 dark:text-gray-400")} />
-                  <span>Settings</span>
-                  {!collapsed && overview && overview.mailboxes_connected === 0 ? (
-                    <span title="No mailbox connected" className="ml-auto h-1.5 w-1.5 rounded-full bg-amber-500" />
-                  ) : null}
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        )}
+      <SidebarFooter className="p-3 group-data-[collapsible=icon]:p-2">
         {planPending || !workspaceId ? null : collapsed ? (
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
                 asChild
-                tooltip={`${creditCount} credits`}
-                isActive={isActive(w("/settings/plans"))}
-                className={itemClass(isActive(w("/settings/plans")))}
+                tooltip={`${creditCount} credits · Top up`}
+                isActive={isActive(plansPath)}
+                className={itemClass(isActive(plansPath))}
               >
-                <Link href={w("/settings/plans")} onClick={(e) => handleNavClick(e, w("/settings/plans"))}>
-                  <Coins className="h-4 w-4 text-primary" />
-                  <span>{creditCount} credits</span>
+                <Link href={plansPath} onClick={(e) => handleNavClick(e, plansPath)}>
+                  <Coins className="h-[18px] w-[18px] text-gray-700 dark:text-gray-300" />
+                  <span className="sr-only">{creditCount} credits</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
         ) : (
-          <Link
-            href={w("/settings/plans")}
-            onClick={(e) => handleNavClick(e, w("/settings/plans"))}
-            className={cn(
-              "group/credits flex items-center gap-2.5 rounded-xl border border-black/[0.06] bg-white/70 px-3 py-2 transition-all hover:bg-white hover:shadow-sm dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-sidebar-accent",
-              isActive(w("/settings/plans")) && "border-primary/25 bg-white shadow-sm",
-            )}
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Coins className="h-3.5 w-3.5" />
-            </span>
-            <span className="min-w-0 flex-1 leading-tight">
-              <span className="block text-[13px] font-semibold tabular-nums text-gray-950 dark:text-foreground">
-                {creditCount}
+          <div className="rounded-[22px] bg-gradient-to-b from-[#e4e8e1] to-[#d5dbd1] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:border dark:border-white/[0.08] dark:from-[#17281b] dark:to-[#0f1c13] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <div className="flex items-center gap-3 px-1">
+              <span className="relative shrink-0">
+                <UserAvatar
+                  name={displayName || "Account"}
+                  toneSeed={`${displayName}|${me?.email ?? ""}`}
+                  src={me?.avatar}
+                  size="lg"
+                  rounded="full"
+                />
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[#dfe4dc] dark:ring-[#17281b]" />
               </span>
-              <span className="block text-[11px] text-muted-foreground">credits left</span>
-            </span>
-            <span className="rounded-md bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground transition-colors group-hover/credits:bg-primary/90">
-              Top up
-            </span>
-          </Link>
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate text-[14px] font-semibold text-gray-950 dark:text-foreground">
+                  {displayName || "Account"}
+                </span>
+                <span className="block truncate text-[12px] text-gray-600 dark:text-muted-foreground">
+                  <span className="tabular-nums">{creditCount}</span> credits left
+                </span>
+              </span>
+            </div>
+            <Link
+              href={plansPath}
+              onClick={(e) => handleNavClick(e, plansPath)}
+              className={cn(
+                "group/credits mt-3 flex h-11 items-center gap-2 rounded-full border border-white/70 bg-white/45 p-1 pr-4 text-[14px] font-semibold text-gray-900 transition-all hover:bg-white/80 dark:border-white/10 dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/[0.1]",
+                isActive(plansPath) && "bg-white/90 dark:bg-white/[0.12]",
+              )}
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0f1a12] text-[#c8f04a] shadow-[0_6px_14px_-6px_rgba(15,26,18,0.8)] dark:bg-[#c8f04a] dark:text-[#0f1a12] dark:shadow-[0_6px_16px_-6px_rgba(200,240,74,0.55)]">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <span className="flex-1 text-center">Top up credits</span>
+            </Link>
+          </div>
         )}
       </SidebarFooter>
     </Sidebar>

@@ -350,6 +350,26 @@ def resume_sequence(
     }
 
 
+def reschedule_after_delay_change(sequence: LinkedInSequence) -> int:
+    """Re-plan a live sequence's queued sends after its delay range changed.
+
+    Leaves alone enrollments waiting for an invite to be accepted (their next
+    time is an acceptance re-check, not a send) and ones a worker is sending.
+    """
+    from apps.linkedin_campaigns.services.progressive_scheduler import (
+        reschedule_sequence_enrollments_progressively,
+    )
+
+    if sequence.status not in LIVE_SEQUENCE_STATUSES:
+        return 0
+    return reschedule_sequence_enrollments_progressively(
+        sequence,
+        base_datetime=timezone.now(),
+        exclude_statuses=(LinkedInEnrollmentStatus.CONNECTION_SENT,),
+        skip_in_flight=True,
+    )
+
+
 def apply_sequence_status_transition(
     sequence: LinkedInSequence,
     previous_status: str,

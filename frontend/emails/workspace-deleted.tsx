@@ -15,7 +15,7 @@ export default function WorkspaceDeletedEmail({
   onboarding_url   = 'https://app.pana.space/new-workspace',
 }: WorkspaceDeletedEmailProps) {
   return (
-    <StudioLayout preview={`${workspace_name} has been permanently deleted on Pana Space.`} eyebrow="Workspace" danger>
+    <StudioLayout preview={`${workspace_name} has been permanently deleted on thalir.`} eyebrow="Workspace" danger>
       <STitle>{workspace_name} has been deleted</STitle>
       <SText>
         <strong style={{ color: '#000' }}>{deleted_by_name}</strong> ({deleted_by_email}) has
@@ -25,7 +25,7 @@ export default function WorkspaceDeletedEmail({
         All events, leads, team data, and settings for this workspace have been removed and cannot be recovered.
       </SInfoBox>
       <SText>
-        Your personal Pana Space account is unaffected. You can create a new workspace anytime.
+        Your personal thalir account is unaffected. You can create a new workspace anytime.
       </SText>
       <SPrimaryButton href={onboarding_url}>Create a new workspace →</SPrimaryButton>
     </StudioLayout>

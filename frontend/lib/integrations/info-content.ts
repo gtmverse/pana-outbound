@@ -35,9 +35,9 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     tagline:
       "Connect your HubSpot account to sync contacts as leads and CRM meetings into Demo Bookings and Calendar.",
     included: [
-      "Sync HubSpot contacts into Pana as leads on a chosen event.",
+      "Sync HubSpot contacts into thalir as leads on a chosen event.",
       "Update existing leads matched by HubSpot contact ID or email.",
-      "Push leads from Pana back to HubSpot.",
+      "Push leads from thalir back to HubSpot.",
       "Sync HubSpot CRM meetings into Demo Bookings and Calendar.",
       "Read HubSpot owners so meetings and scheduling pages show the correct Hosted by / organizer.",
       "Optional auto-sync of contacts to a default event every 30 minutes.",
@@ -56,12 +56,12 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     quickSetup: [
       "Go to Settings → Integrations and open the HubSpot card.",
       "Click Connect and approve access in HubSpot.",
-      "Click Sync leads, pick a Pana event, and run sync.",
+      "Click Sync leads, pick a thalir event, and run sync.",
       "Optional: enable auto-sync so contacts refresh every 30 minutes.",
       "From Demo Bookings, use Sync HubSpot meetings (or open Calendar) to pull CRM meetings.",
     ],
     scopesIntro:
-      "When you connect, HubSpot asks you to approve these permissions. They let Pana read and sync your contacts, deals, meetings, and scheduling pages.",
+      "When you connect, HubSpot asks you to approve these permissions. They let thalir read and sync your contacts, deals, meetings, and scheduling pages.",
     scopes: [
       {
         scope: "oauth",
@@ -71,12 +71,12 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       {
         scope: "crm.objects.contacts.read",
         access: "Read",
-        purpose: "Import HubSpot contacts as leads in Pana.",
+        purpose: "Import HubSpot contacts as leads in thalir.",
       },
       {
         scope: "crm.objects.contacts.write",
         access: "Write",
-        purpose: "Create or update HubSpot contacts when you push leads from Pana.",
+        purpose: "Create or update HubSpot contacts when you push leads from thalir.",
       },
       {
         scope: "crm.objects.deals.read",
@@ -91,7 +91,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       {
         scope: "crm.objects.meetings.write",
         access: "Write",
-        purpose: "Create or update HubSpot CRM meetings from Pana.",
+        purpose: "Create or update HubSpot CRM meetings from thalir.",
       },
       {
         scope: "crm.objects.owners.read",
@@ -106,11 +106,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find HubSpot under CRM and click Connect.",
       "Sign in to HubSpot and approve the requested permissions.",
-      "You return to Pana automatically when connection succeeds.",
-      "Click Sync leads and choose which Pana event new leads should attach to.",
+      "You return to thalir automatically when connection succeeds.",
+      "Click Sync leads and choose which thalir event new leads should attach to.",
       "Open Demo Bookings → ⋮ More → Sync HubSpot meetings to pull CRM meetings.",
     ],
     uninstallProviderTitle: "Uninstall in HubSpot",
@@ -120,15 +120,15 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Click Uninstall / remove the app to revoke access from your HubSpot account.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → HubSpot in Pana.",
+      "Go to Settings → Integrations → HubSpot in thalir.",
       "Turn off the connection toggle to remove the connection for this workspace.",
-      "Synced leads and demo bookings stay in Pana; only the live connection is removed.",
+      "Synced leads and demo bookings stay in thalir; only the live connection is removed.",
     ],
     stopsWorking: [
       "Manual and automatic contact sync from HubSpot.",
-      "Pushing leads from Pana back to HubSpot.",
+      "Pushing leads from thalir back to HubSpot.",
       "Syncing HubSpot CRM meetings into Demo Bookings and Calendar.",
-      "Inbound HubSpot webhooks into Pana.",
+      "Inbound HubSpot webhooks into thalir.",
     ],
   },
 
@@ -137,11 +137,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     name: "Pipedrive",
     logoUrl: logo("pipedrive", "/images/Pipedrive.svg"),
     tagline:
-      "Connect your Pipedrive account to sync persons and deals into Pana Outbound and leads.",
+      "Connect your Pipedrive account to sync persons and deals into thalir and leads.",
     included: [
-      "Sync Pipedrive persons into Pana as leads on a chosen event.",
-      "Update existing leads when the same email already exists in Pana.",
-      "Push any lead from Pana to Pipedrive — create, link, or update the person.",
+      "Sync Pipedrive persons into thalir as leads on a chosen event.",
+      "Update existing leads when the same email already exists in thalir.",
+      "Push any lead from thalir to Pipedrive — create, link, or update the person.",
       "Edits to linked leads sync back to Pipedrive automatically.",
       "Optional webhook so new or updated persons sync without manual action.",
       "One Pipedrive connection per workspace.",
@@ -157,12 +157,12 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     quickSetup: [
       "Go to Settings → Integrations and open the Pipedrive card.",
       "Click Connect and approve access in Pipedrive.",
-      "Click Sync contacts, pick a Pana event, and run sync.",
+      "Click Sync contacts, pick a thalir event, and run sync.",
       "From Leads, use Push to Pipedrive on any lead to create or update a person.",
-      "Optional: use Copy webhook so live Pipedrive changes flow into Pana.",
+      "Optional: use Copy webhook so live Pipedrive changes flow into thalir.",
     ],
     scopesIntro:
-      "When you connect, Pipedrive asks you to approve these permissions. They let Pana read and sync your contacts, deals, and webhooks.",
+      "When you connect, Pipedrive asks you to approve these permissions. They let thalir read and sync your contacts, deals, and webhooks.",
     scopes: [
       {
         scope: "base",
@@ -172,12 +172,12 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       {
         scope: "contacts:read",
         access: "Read",
-        purpose: "Import Pipedrive persons as leads in Pana.",
+        purpose: "Import Pipedrive persons as leads in thalir.",
       },
       {
         scope: "contacts:write",
         access: "Write",
-        purpose: "Create or update Pipedrive persons when you push leads from Pana.",
+        purpose: "Create or update Pipedrive persons when you push leads from thalir.",
       },
       {
         scope: "deals:read",
@@ -193,33 +193,33 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
         scope: "webhooks:write",
         access: "Write",
         purpose:
-          "Register the inbound webhook so Pipedrive changes sync to Pana automatically.",
+          "Register the inbound webhook so Pipedrive changes sync to thalir automatically.",
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Pipedrive under CRM and click Connect.",
       "Sign in to Pipedrive and approve the requested permissions.",
-      "You return to Pana automatically when connection succeeds.",
-      "Click Sync contacts and choose which Pana event new leads should attach to.",
+      "You return to thalir automatically when connection succeeds.",
+      "Click Sync contacts and choose which thalir event new leads should attach to.",
       "Open Leads and use Push to Pipedrive to send any lead (or select several for bulk push).",
     ],
     uninstallProviderTitle: "Uninstall in Pipedrive",
     uninstallProviderSteps: [
       "In Pipedrive, open Settings → Installed apps.",
-      "Click Pana Outbound in the list.",
+      "Click thalir in the list.",
       "On the right, click Uninstall application to remove the app from your Pipedrive account.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Pipedrive in Pana.",
+      "Go to Settings → Integrations → Pipedrive in thalir.",
       "Turn off the connection toggle to remove the connection for this workspace.",
-      "Synced leads stay in Pana; only the live connection is removed.",
+      "Synced leads stay in thalir; only the live connection is removed.",
     ],
     stopsWorking: [
       "Manual and automatic contact sync from Pipedrive.",
       "Push to Pipedrive from the Leads page (single and bulk).",
       "Automatic push when you edit linked leads.",
-      "Inbound webhooks from Pipedrive to Pana.",
+      "Inbound webhooks from Pipedrive to thalir.",
     ],
   },
 
@@ -231,8 +231,8 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Connect Calendly to sync scheduled meetings into Demo Bookings automatically.",
     included: [
       "Sync Calendly bookings into Demo Bookings.",
-      "Keep event types available for scheduling from Pana.",
-      "Inbound webhooks so new or canceled bookings update in Pana.",
+      "Keep event types available for scheduling from thalir.",
+      "Inbound webhooks so new or canceled bookings update in thalir.",
       "One Calendly connection per user in each workspace.",
     ],
     syncedFields: [
@@ -244,11 +244,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     quickSetup: [
       "Go to Settings → Integrations and open the Calendly card.",
       "Click Connect and approve access in Calendly.",
-      "Return to Pana when authorization completes.",
+      "Return to thalir when authorization completes.",
       "Open Demo Bookings to see synced meetings.",
     ],
     scopesIntro:
-      "Calendly uses its standard OAuth access so Pana can read your event types and bookings.",
+      "Calendly uses its standard OAuth access so thalir can read your event types and bookings.",
     scopes: [
       {
         scope: "default",
@@ -257,10 +257,10 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Calendly under Calendar and click Connect.",
       "Sign in to Calendly and approve access.",
-      "You return to Pana when the connection succeeds.",
+      "You return to thalir when the connection succeeds.",
       "New and updated bookings sync into Demo Bookings.",
     ],
     uninstallProviderTitle: "Disconnect in Calendly",
@@ -269,9 +269,9 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Find Pana and disconnect or revoke access if listed.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Calendly in Pana.",
+      "Go to Settings → Integrations → Calendly in thalir.",
       "Turn off the connection toggle for your account.",
-      "Existing demo bookings stay in Pana; live sync stops.",
+      "Existing demo bookings stay in thalir; live sync stops.",
     ],
     stopsWorking: [
       "Automatic sync of new Calendly bookings.",
@@ -284,7 +284,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     name: "Google Calendar",
     logoUrl: logo("google-calendar"),
     tagline:
-      "Sync Pana Outbound to Google Calendar and create Google Meet links for demos and virtual events.",
+      "Sync thalir to Google Calendar and create Google Meet links for demos and virtual events.",
     included: [
       "Push workspace events to Google Calendar when calendar sync is enabled.",
       "Add Google Meet links for virtual, hybrid, and webinar events.",
@@ -299,11 +299,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     quickSetup: [
       "Go to Settings → Integrations and open Google Calendar.",
       "Click Connect and approve calendar access in Google.",
-      "Enable calendar sync on a Pana event to push it to Google.",
+      "Enable calendar sync on a thalir event to push it to Google.",
       "For demos, choose Google Meet mode in Demo Bookings.",
     ],
     scopesIntro:
-      "When you connect, Google asks you to approve calendar access so Pana can create and update events.",
+      "When you connect, Google asks you to approve calendar access so thalir can create and update events.",
     scopes: [
       {
         scope: "https://www.googleapis.com/auth/calendar.events",
@@ -317,10 +317,10 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Google Calendar under Calendar and click Connect.",
       "Choose your Google account and grant calendar access.",
-      "Return to Pana; the card shows as connected.",
+      "Return to thalir; the card shows as connected.",
       "Enable calendar sync on events you want in Google Calendar.",
     ],
     uninstallProviderTitle: "Revoke in Google",
@@ -329,12 +329,12 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Find Pana and remove access if listed.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Google Calendar in Pana.",
+      "Go to Settings → Integrations → Google Calendar in thalir.",
       "Turn off the connection toggle.",
       "Previously synced Google Calendar events are not automatically deleted.",
     ],
     stopsWorking: [
-      "Pushing new or updated Pana Outbound to Google Calendar.",
+      "Pushing new or updated thalir to Google Calendar.",
       "Automatic Google Meet links for synced events and demos.",
     ],
   },
@@ -344,7 +344,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     name: "Microsoft Calendar",
     logoUrl: logo("microsoft-calendar"),
     tagline:
-      "Sync Pana Outbound to Outlook / Microsoft 365 Calendar, including Teams meeting links when available.",
+      "Sync thalir to Outlook / Microsoft 365 Calendar, including Teams meeting links when available.",
     included: [
       "Push workspace events to Microsoft Calendar when calendar sync is enabled.",
       "Add Microsoft Teams meeting links for online meetings when your account supports them.",
@@ -359,11 +359,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     quickSetup: [
       "Go to Settings → Integrations and open Microsoft Calendar.",
       "Click Connect and approve calendar access in Microsoft.",
-      "Enable calendar sync on a Pana event to push it to Outlook.",
+      "Enable calendar sync on a thalir event to push it to Outlook.",
       "For demos, choose Microsoft Teams mode in Demo Bookings.",
     ],
     scopesIntro:
-      "When you connect, Microsoft asks you to approve calendar permissions so Pana can create and update events.",
+      "When you connect, Microsoft asks you to approve calendar permissions so thalir can create and update events.",
     scopes: [
       {
         scope: "offline_access",
@@ -382,10 +382,10 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Microsoft Calendar under Calendar and click Connect.",
       "Sign in with Microsoft and approve calendar access.",
-      "Return to Pana; the card shows as connected.",
+      "Return to thalir; the card shows as connected.",
       "Enable calendar sync on events you want in Outlook.",
     ],
     uninstallProviderTitle: "Revoke in Microsoft",
@@ -394,12 +394,12 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Find Pana and remove access if listed.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Microsoft Calendar in Pana.",
+      "Go to Settings → Integrations → Microsoft Calendar in thalir.",
       "Turn off the connection toggle.",
       "Previously synced Outlook events are not automatically deleted.",
     ],
     stopsWorking: [
-      "Pushing new or updated Pana Outbound to Microsoft Calendar.",
+      "Pushing new or updated thalir to Microsoft Calendar.",
       "Automatic Teams meeting links for synced events and demos.",
     ],
   },
@@ -414,7 +414,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Import Attio people (with email) as leads on a chosen event.",
       "Limit imports (all, 100, 200, or a custom number).",
       "Optional auto-sync to a default event.",
-      "Push leads from Pana back to Attio (single or bulk).",
+      "Push leads from thalir back to Attio (single or bulk).",
       "Copy a webhook URL for live updates from Attio.",
       "One Attio connection per workspace.",
     ],
@@ -431,12 +431,12 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "From Leads, use Push to Attio when you want records in Attio.",
     ],
     scopesIntro:
-      "Attio uses OAuth so Pana can read and update people in your Attio workspace.",
+      "Attio uses OAuth so thalir can read and update people in your Attio workspace.",
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Attio under CRM and click Connect.",
       "Sign in to Attio and approve access.",
-      "Click Sync leads and choose a Pana event.",
+      "Click Sync leads and choose a thalir event.",
       "Optional: Copy webhook to receive live updates from Attio.",
     ],
     uninstallProviderTitle: "Revoke in Attio",
@@ -445,14 +445,14 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Revoke Pana access if listed.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Attio in Pana.",
+      "Go to Settings → Integrations → Attio in thalir.",
       "Turn off the connection toggle.",
-      "Existing leads stay in Pana; live sync stops.",
+      "Existing leads stay in thalir; live sync stops.",
     ],
     stopsWorking: [
       "Manual and automatic contact sync from Attio.",
       "Push to Attio from the Leads page.",
-      "Inbound Attio webhooks into Pana.",
+      "Inbound Attio webhooks into thalir.",
     ],
   },
 
@@ -463,9 +463,9 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     tagline:
       "Sync Salesforce contacts into your event pipeline, push leads back, and optionally enable auto-sync.",
     included: [
-      "Import Salesforce Contacts as leads on a Pana event.",
+      "Import Salesforce Contacts as leads on a thalir event.",
       "Update existing leads matched by email or Salesforce contact ID.",
-      "Push leads from Pana to Salesforce.",
+      "Push leads from thalir to Salesforce.",
       "Optional auto-sync via Salesforce outbound messaging.",
       "One Salesforce connection per workspace (your Connected App credentials).",
     ],
@@ -477,13 +477,13 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Company / account (when present)",
     ],
     quickSetup: [
-      "Create a Connected App in Salesforce with the Pana callback URL.",
+      "Create a Connected App in Salesforce with the thalir callback URL.",
       "In Settings → Integrations → Salesforce, click Connect.",
       "Paste Consumer Key and Consumer Secret, then continue to Salesforce.",
-      "Click Sync contacts and choose a Pana event.",
+      "Click Sync contacts and choose a thalir event.",
     ],
     scopesIntro:
-      "Your Salesforce Connected App should allow these OAuth scopes so Pana can sync contacts.",
+      "Your Salesforce Connected App should allow these OAuth scopes so thalir can sync contacts.",
     scopes: [
       {
         scope: "api",
@@ -507,11 +507,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "In Salesforce Setup, create a Connected App with the callback URL shown in Pana.",
+      "In Salesforce Setup, create a Connected App with the callback URL shown in thalir.",
       "Copy the Consumer Key and Consumer Secret.",
-      "In Pana, open Settings → Integrations → Salesforce and click Connect.",
+      "In thalir, open Settings → Integrations → Salesforce and click Connect.",
       "Paste credentials, continue to Salesforce, and approve access.",
-      "Click Sync contacts and choose a Pana event.",
+      "Click Sync contacts and choose a thalir event.",
     ],
     uninstallProviderTitle: "Revoke in Salesforce",
     uninstallProviderSteps: [
@@ -519,13 +519,13 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Revoke or uninstall the Pana Connected App for your org if needed.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Salesforce in Pana.",
+      "Go to Settings → Integrations → Salesforce in thalir.",
       "Turn off the connection toggle.",
-      "Existing leads stay in Pana; live sync stops.",
+      "Existing leads stay in thalir; live sync stops.",
     ],
     stopsWorking: [
       "Manual and automatic contact sync from Salesforce.",
-      "Pushing leads from Pana to Salesforce.",
+      "Pushing leads from thalir to Salesforce.",
       "Auto-sync / outbound messaging updates.",
     ],
   },
@@ -540,7 +540,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Import Zoho CRM contacts (with email) as leads on a chosen event.",
       "Select your Zoho data center (US, EU, India, and others) at connect time.",
       "Optional import limits and auto-sync.",
-      "Push leads from Pana back to Zoho CRM.",
+      "Push leads from thalir back to Zoho CRM.",
       "Copy a webhook URL for inbound updates.",
       "One Zoho CRM connection per workspace.",
     ],
@@ -554,11 +554,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     quickSetup: [
       "Go to Settings → Integrations and open Zoho CRM.",
       "Click Connect and select your Zoho data center.",
-      "Approve access in Zoho, then Sync leads to a Pana event.",
+      "Approve access in Zoho, then Sync leads to a thalir event.",
       "From Leads, use Push to Zoho CRM when needed.",
     ],
     scopesIntro:
-      "When you connect, Zoho asks you to approve CRM permissions so Pana can sync contacts and notifications.",
+      "When you connect, Zoho asks you to approve CRM permissions so thalir can sync contacts and notifications.",
     scopes: [
       {
         scope: "ZohoCRM.modules.contacts.ALL",
@@ -577,11 +577,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Zoho CRM under CRM and click Connect.",
       "Select the Zoho data center that matches your Zoho login region.",
       "Sign in to Zoho and approve the requested permissions.",
-      "Click Sync leads and choose a Pana event.",
+      "Click Sync leads and choose a thalir event.",
     ],
     uninstallProviderTitle: "Revoke in Zoho",
     uninstallProviderSteps: [
@@ -589,14 +589,14 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Revoke Pana access if listed.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Zoho CRM in Pana.",
+      "Go to Settings → Integrations → Zoho CRM in thalir.",
       "Turn off the connection toggle.",
-      "Existing leads stay in Pana; live sync stops.",
+      "Existing leads stay in thalir; live sync stops.",
     ],
     stopsWorking: [
       "Manual and automatic contact sync from Zoho CRM.",
       "Push to Zoho CRM from the Leads page.",
-      "Inbound Zoho webhooks into Pana.",
+      "Inbound Zoho webhooks into thalir.",
     ],
   },
 
@@ -605,12 +605,12 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     name: "Microsoft Dynamics 365",
     logoUrl: logo("microsoft-dynamics-365"),
     tagline:
-      "Sync contacts from your Dynamics 365 (Dataverse) environment into Pana leads.",
+      "Sync contacts from your Dynamics 365 (Dataverse) environment into thalir leads.",
     included: [
       "Import Dynamics 365 contacts (with email) as leads on a chosen event.",
       "Connect with your Dynamics environment URL (for example yourorg.crm.dynamics.com).",
       "Optional import limits and auto-sync.",
-      "Push leads from Pana back to Dynamics 365.",
+      "Push leads from thalir back to Dynamics 365.",
       "Copy a webhook URL for inbound updates.",
       "One Dynamics 365 connection per workspace.",
     ],
@@ -625,7 +625,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Go to Settings → Integrations and open Microsoft Dynamics 365.",
       "Click Connect and enter your Dynamics environment URL.",
       "Sign in with Microsoft and approve access.",
-      "Click Sync leads and choose a Pana event.",
+      "Click Sync leads and choose a thalir event.",
     ],
     scopesIntro:
       "When you connect, Microsoft asks you to approve access to your Dynamics / Dataverse environment.",
@@ -647,11 +647,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Microsoft Dynamics 365 under CRM and click Connect.",
       "Enter your Dynamics 365 Environment URL.",
       "Sign in with Microsoft and approve access.",
-      "Click Sync leads and choose a Pana event.",
+      "Click Sync leads and choose a thalir event.",
     ],
     uninstallProviderTitle: "Revoke in Microsoft",
     uninstallProviderSteps: [
@@ -659,14 +659,14 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Or remove the app from Enterprise applications in Azure AD.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Microsoft Dynamics 365 in Pana.",
+      "Go to Settings → Integrations → Microsoft Dynamics 365 in thalir.",
       "Turn off the connection toggle.",
-      "Existing leads stay in Pana; live sync stops.",
+      "Existing leads stay in thalir; live sync stops.",
     ],
     stopsWorking: [
       "Manual and automatic contact sync from Dynamics 365.",
       "Push to Dynamics 365 from the Leads page.",
-      "Inbound Dynamics webhooks into Pana.",
+      "Inbound Dynamics webhooks into thalir.",
     ],
   },
 
@@ -675,7 +675,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
     name: "Slack",
     logoUrl: logo("slack"),
     tagline:
-      "Send workspace notifications automatically to a Slack channel when important events happen in Pana.",
+      "Send workspace notifications automatically to a Slack channel when important events happen in thalir.",
     included: [
       "Post notifications to a Slack channel you choose at connect time.",
       "Rich lead details for new captures (name, email, company, event, and more).",
@@ -709,11 +709,11 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Slack under Alerts and notifications and click Connect.",
       "In Slack, choose your workspace and the notification channel.",
       "Click Allow to approve access.",
-      "Return to Pana; the card shows the default channel.",
+      "Return to thalir; the card shows the default channel.",
     ],
     uninstallProviderTitle: "Uninstall in Slack",
     uninstallProviderSteps: [
@@ -721,7 +721,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Find Pana and uninstall or remove the app.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Slack in Pana.",
+      "Go to Settings → Integrations → Slack in thalir.",
       "Turn off the connection toggle.",
       "Messages already sent in Slack are not removed.",
     ],
@@ -749,7 +749,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Capture a test lead to confirm messages arrive.",
     ],
     scopesIntro:
-      "When you connect, Microsoft asks you to approve permissions so Pana can post messages to Teams.",
+      "When you connect, Microsoft asks you to approve permissions so thalir can post messages to Teams.",
     scopes: [
       {
         scope: "ChannelMessage.Send",
@@ -773,7 +773,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Microsoft Teams under Alerts and notifications and click Connect.",
       "Sign in with Microsoft and approve access.",
       "Select a team and channel, then save.",
@@ -784,7 +784,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Ask a Microsoft 365 admin to revoke app consent in your tenant if needed.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Microsoft Teams in Pana.",
+      "Go to Settings → Integrations → Microsoft Teams in thalir.",
       "Turn off the connection toggle.",
       "Messages already sent in Teams are not removed.",
     ],
@@ -812,13 +812,13 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Connect, then register the webhook URL in Knowlarity.",
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "Find Knowlarity under Telephony and click Connect.",
       "Enter SuperReceptionist number, SR API key, and X API key.",
       "Copy the webhook URL and register it in Knowlarity.",
     ],
     disconnectSteps: [
-      "Go to Settings → Integrations → Knowlarity in Pana.",
+      "Go to Settings → Integrations → Knowlarity in thalir.",
       "Turn off the connection toggle.",
       "Remove or update the webhook in Knowlarity if you no longer want call events.",
     ],
@@ -843,7 +843,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Go to Settings → Integrations and open the Email mailbox section.",
       "Click Connect on Gmail.",
       "Sign in with Google and approve send access.",
-      "Use the mailbox when sending customer email from Pana.",
+      "Use the mailbox when sending customer email from thalir.",
     ],
     scopesIntro:
       "Gmail connect asks for permission to send email on your behalf.",
@@ -851,7 +851,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       {
         scope: "gmail.send",
         access: "Write",
-        purpose: "Send email from your Gmail address via Pana.",
+        purpose: "Send email from your Gmail address via thalir.",
       },
       {
         scope: "userinfo.email",
@@ -860,10 +860,10 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "In Email mailbox, find Gmail and click Connect.",
       "Sign in with Google and approve access.",
-      "Return to Pana; the mailbox shows as connected.",
+      "Return to thalir; the mailbox shows as connected.",
     ],
     uninstallProviderTitle: "Revoke in Google",
     uninstallProviderSteps: [
@@ -875,7 +875,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Disconnect the Gmail mailbox you no longer want to use.",
     ],
     stopsWorking: [
-      "Sending customer email from that Gmail address in Pana.",
+      "Sending customer email from that Gmail address in thalir.",
     ],
   },
 
@@ -894,7 +894,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Go to Settings → Integrations and open the Email mailbox section.",
       "Click Connect on Outlook.",
       "Sign in with Microsoft and approve mail send access.",
-      "Use the mailbox when sending customer email from Pana.",
+      "Use the mailbox when sending customer email from thalir.",
     ],
     scopesIntro:
       "Outlook connect asks for permission to send email on your behalf.",
@@ -902,7 +902,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       {
         scope: "Mail.Send",
         access: "Write",
-        purpose: "Send email from your Outlook address via Pana.",
+        purpose: "Send email from your Outlook address via thalir.",
       },
       {
         scope: "User.Read",
@@ -911,10 +911,10 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       },
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "In Email mailbox, find Outlook and click Connect.",
       "Sign in with Microsoft and approve access.",
-      "Return to Pana; the mailbox shows as connected.",
+      "Return to thalir; the mailbox shows as connected.",
     ],
     uninstallProviderTitle: "Revoke in Microsoft",
     uninstallProviderSteps: [
@@ -925,7 +925,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Disconnect the Outlook mailbox you no longer want to use.",
     ],
     stopsWorking: [
-      "Sending customer email from that Outlook address in Pana.",
+      "Sending customer email from that Outlook address in thalir.",
     ],
   },
 
@@ -946,7 +946,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Enter SMTP host, credentials, and from address, then save.",
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "In Email mailbox, find Zoho Mail and click Connect.",
       "Choose Zoho or Zoho EU host and enter SMTP credentials.",
       "Save and verify the connection.",
@@ -956,7 +956,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Disconnect the Zoho Mail mailbox you no longer want to use.",
     ],
     stopsWorking: [
-      "Sending customer email from that Zoho Mail address in Pana.",
+      "Sending customer email from that Zoho Mail address in thalir.",
     ],
   },
 
@@ -977,7 +977,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Enter host, port, encryption, credentials, and from address, then save.",
     ],
     installSteps: [
-      "Open Settings → Integrations in Pana.",
+      "Open Settings → Integrations in thalir.",
       "In Email mailbox, find Other SMTP and click Connect.",
       "Enter host, port, encryption, username, password, and from email.",
       "Save and verify the connection.",
@@ -987,7 +987,7 @@ export const INTEGRATION_INFO_CONTENT: Record<string, IntegrationInfoContent> = 
       "Disconnect the SMTP mailbox you no longer want to use.",
     ],
     stopsWorking: [
-      "Sending customer email from that SMTP mailbox in Pana.",
+      "Sending customer email from that SMTP mailbox in thalir.",
     ],
   },
 };

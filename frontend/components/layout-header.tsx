@@ -19,6 +19,7 @@ import {
 import LayoutHeaderTitle from "@/components/layout-header-title";
 import { NavUser } from "@/components/nav-user";
 import { AskAgentBar } from "@/components/ask-agent-bar";
+import { AgentPanelButton } from "@/components/agent-panel";
 
 export default function LayoutHeader({ title: defaultTitle = "" }) {
   const { title, subtitle, actions, suppressTitle, hideBorder } = useHeader();
@@ -91,7 +92,7 @@ export default function LayoutHeader({ title: defaultTitle = "" }) {
       </div>
 
       {/* Ask your agent (⌘K) */}
-      <div className="flex flex-1 items-center justify-center max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl mx-4">
+      <div className="flex min-w-0 flex-1 items-center justify-center max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl mx-4">
         <AskAgentBar />
       </div>
 
@@ -101,6 +102,7 @@ export default function LayoutHeader({ title: defaultTitle = "" }) {
           <div className="flex items-center sm:hidden">{subtitle}</div>
         ) : null}
         {actions}
+        <AgentPanelButton />
         <NavUser variant="topbar" />
       </div>
     </div>

@@ -28,7 +28,7 @@ export default function ConnectionFollowUpEmail({
       <SUrlBox label="Card URL" url={card_url} />
       <SDivider />
       <Text style={{ fontSize: '12px', color: '#bbb', margin: 0, lineHeight: '1.7' }}>
-        Sent on behalf of {member_name} · {company_name} · via Pana Space.
+        Sent on behalf of {member_name} · {company_name} · via thalir.
         Reply to reach {member_name} directly.
       </Text>
     </StudioLayout>

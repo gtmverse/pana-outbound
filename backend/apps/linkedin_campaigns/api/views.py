@@ -606,14 +606,22 @@ class LinkedInSequenceViewSet(WorkspaceAdminWriteMixin, WorkspaceMemberMixin, vi
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
         previous_status = instance.status
+        previous_delays = (instance.min_delay_minutes, instance.max_delay_minutes)
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
 
         from apps.linkedin_campaigns.services.enrollment import (
             apply_sequence_status_transition,
+            reschedule_after_delay_change,
         )
-        apply_sequence_status_transition(serializer.instance, previous_status)
+        transition = apply_sequence_status_transition(serializer.instance, previous_status)
+
+        sequence = serializer.instance
+        if (sequence.min_delay_minutes, sequence.max_delay_minutes) != previous_delays and transition is None:
+            # A resume or pause in the same request already re-planned (or
+            # cleared) the queue; otherwise apply the new range to queued sends.
+            reschedule_after_delay_change(sequence)
 
         return Response(LinkedInSequenceSerializer(serializer.instance).data)
 

@@ -29,12 +29,12 @@ import {
   Check,
   ChevronRight,
   Info,
-  Laptop,
   Loader2,
   Moon,
   Sun,
 } from "lucide-react";
 import { workspacePath } from "@/lib/workspacePath";
+import { settingsCleanUrl } from "@/lib/settingsModal";
 import { useRouter } from "next/router";
 import { useTheme } from "@/lib/useTheme";
 import { cn } from "@/lib/utils";
@@ -121,7 +121,7 @@ export default function GeneralPage() {
       toast.success("Workspace deletion scheduled");
       router.replace(
         workspaceId
-          ? workspacePath(workspaceId, "/settings/general")
+          ? settingsCleanUrl(router, workspacePath(workspaceId, "/settings/general"))
           : "/onboarding",
         undefined,
         { shallow: true },
@@ -134,7 +134,7 @@ export default function GeneralPage() {
       toast.success("Workspace deleted successfully");
       router.replace(
         workspaceId
-          ? workspacePath(workspaceId, "/settings/general")
+          ? settingsCleanUrl(router, workspacePath(workspaceId, "/settings/general"))
           : "/onboarding",
         undefined,
         { shallow: true },
@@ -516,18 +516,18 @@ export default function GeneralPage() {
                   Interface Theme
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  Customize how {BRAND_NAME} looks on your device. Choose between light, dark, or system preference.
+                  Customize how {BRAND_NAME} looks on your device. Light is the default; switch to dark if you prefer.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-xl">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-md">
                 {/* Light Theme Card */}
                 <button
                   type="button"
                   onClick={() => setTheme("light")}
                   className={cn(
                     "group relative flex flex-col items-start rounded-xl border p-4 text-left transition-all cursor-pointer",
-                    theme === "light"
+                    theme !== "dark"
                       ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
                       : "border-gray-200 dark:border-border bg-white dark:bg-card hover:border-gray-300 dark:hover:border-slate-700 hover:bg-gray-50/70 dark:hover:bg-slate-800/60",
                   )}
@@ -536,7 +536,7 @@ export default function GeneralPage() {
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
                       <Sun className="h-4 w-4" />
                     </div>
-                    {theme === "light" && (
+                    {theme !== "dark" && (
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white">
                         <Check className="h-3 w-3 stroke-[3]" />
                       </span>
@@ -575,32 +575,6 @@ export default function GeneralPage() {
                   </p>
                 </button>
 
-                {/* System Theme Card */}
-                <button
-                  type="button"
-                  onClick={() => setTheme("system")}
-                  className={cn(
-                    "group relative flex flex-col items-start rounded-xl border p-4 text-left transition-all cursor-pointer",
-                    theme === "system"
-                      ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                      : "border-gray-200 dark:border-border bg-white dark:bg-card hover:border-gray-300 dark:hover:border-slate-700 hover:bg-gray-50/70 dark:hover:bg-slate-800/60",
-                  )}
-                >
-                  <div className="flex w-full items-center justify-between">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
-                      <Laptop className="h-4 w-4" />
-                    </div>
-                    {theme === "system" && (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white">
-                        <Check className="h-3 w-3 stroke-[3]" />
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-3 text-sm font-semibold text-gray-900 dark:text-foreground">System</p>
-                  <p className="mt-0.5 text-xs text-gray-500 dark:text-muted-foreground">
-                    Syncs with your device appearance
-                  </p>
-                </button>
               </div>
             </div>
 

@@ -12,10 +12,10 @@ export default function WelcomeEmail({
   app_url = BRAND.appUrl,
 }: WelcomeEmailProps) {
   return (
-    <StudioLayout preview={`Welcome to Pana Space, ${name} — your account is ready.`} eyebrow="Account">
+    <StudioLayout preview={`Welcome to thalir, ${name} — your account is ready.`} eyebrow="Account">
       <STitle>You're in, {name} 🎉</STitle>
       <SText>
-        Your Pana Space account is ready. Start capturing leads, managing events, and growing
+        Your thalir account is ready. Start capturing leads, managing events, and growing
         your network — everything you need is waiting on your dashboard.
       </SText>
       <SPrimaryButton href={app_url}>Go to dashboard →</SPrimaryButton>
