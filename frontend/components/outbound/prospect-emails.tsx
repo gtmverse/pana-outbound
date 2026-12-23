@@ -7,11 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { CalendarClock, ChevronDown, Eye, Loader2, Mail, MailWarning, MessageSquare, PenSquare, Reply, Send } from "lucide-react";
+import { CalendarClock, ChevronDown, Eye, Globe, Loader2, Mail, MailWarning, MessageSquare, PenSquare, Reply, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { workspacePath } from "@/lib/workspacePath";
-import { errorMessage, outbound, type ProspectEmail, type ProspectEmails as ProspectEmailsData, type UpcomingEmail, type DraftedSequence } from "@/lib/outbound";
+import { errorMessage, outbound, type ProspectEmail, type ProspectEmails as ProspectEmailsData, type UpcomingEmail, type DraftedSequence, type CompanyResearch } from "@/lib/outbound";
 import { IntentBadge } from "@/components/outbound/agent";
 import { AGENTS, AgentAvatar } from "@/components/outbound/agents";
 import { useAccess } from "@/lib/permissions";
@@ -187,6 +187,17 @@ function MessageCard({
 }
 
 /** The next email in line: already written, waiting for its send time. */
+/** "10:15 AM their time (New York)" for a send timed to the prospect's hours. */
+function theirTime(iso: string, zone: string): string {
+  try {
+    const t = new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: zone });
+    const place = zone.split("/").pop()?.replace(/_/g, " ") ?? zone;
+    return `${t} their time (${place})`;
+  } catch {
+    return "";
+  }
+}
+
 function UpcomingCard({ u, defaultOpen }: { u: UpcomingEmail; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const body = htmlToText(u.body_html ?? "");
@@ -207,8 +218,13 @@ function UpcomingCard({ u, defaultOpen }: { u: UpcomingEmail; defaultOpen: boole
             “{u.subject}”{u.segment ? ` · ${u.segment.name}` : ""}
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-          <CalendarClock className="h-3.5 w-3.5" /> {when(u.at)}
+        <span className="flex flex-col items-end text-xs text-gray-500">
+          <span className="inline-flex items-center gap-1">
+            <CalendarClock className="h-3.5 w-3.5" /> {when(u.at)}
+          </span>
+          {u.recipient_timezone ? (
+            <span className="text-[11px] text-gray-400">{theirTime(u.at, u.recipient_timezone)}</span>
+          ) : null}
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-gray-400 transition-transform", open && "rotate-180")} />
       </button>
@@ -285,6 +301,76 @@ function DraftedCard({ d, workspaceId, canConnect }: { d: DraftedSequence; works
           );
         })}
       </ol>
+    </div>
+  );
+}
+
+function siteLabel(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function ResearchCard({ r }: { r: CompanyResearch }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white dark:border-border dark:bg-card">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+      >
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 dark:bg-muted dark:text-muted-foreground">
+          <Globe className="h-3.5 w-3.5" />
+        </span>
+        <span className="min-w-0 flex-1 text-sm">
+          <span className="block font-medium text-gray-900 dark:text-foreground">
+            What Quill read about {r.company}
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {r.what_they_do || `From ${siteLabel(r.source_url)}`}
+          </span>
+        </span>
+        <ChevronDown className={cn("h-4 w-4 shrink-0 text-gray-400 transition-transform", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <div className="space-y-3 border-t border-gray-100 px-4 py-3 text-sm dark:border-border">
+          {r.who_they_sell_to ? (
+            <p className="text-gray-700 dark:text-foreground">
+              <span className="text-xs font-medium uppercase tracking-[0.06em] text-gray-400">Sells to </span>
+              {r.who_they_sell_to}
+            </p>
+          ) : null}
+          {r.details.length ? (
+            <div>
+              <p className="text-xs font-medium uppercase tracking-[0.06em] text-gray-400">From their website</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-700 dark:text-foreground">
+                {r.details.map((d) => <li key={d}>{d}</li>)}
+              </ul>
+            </div>
+          ) : null}
+          {r.angles.length ? (
+            <div>
+              <p className="text-xs font-medium uppercase tracking-[0.06em] text-gray-400">Why it may matter to them</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-700 dark:text-foreground">
+                {r.angles.map((a) => <li key={a}>{a}</li>)}
+              </ul>
+            </div>
+          ) : null}
+          {r.source_url ? (
+            <p className="text-[11px] text-gray-500">
+              Source:{" "}
+              <a href={r.source_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                {siteLabel(r.source_url)}
+              </a>
+              {r.researched_at ? ` · read ${new Date(r.researched_at).toLocaleDateString()}` : null}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -477,6 +563,9 @@ export function ProspectEmails({
           </div>
         ))}
       </div>
+
+      {/* What the emails were written from */}
+      {data.research ? <ResearchCard r={data.research} /> : null}
 
       {/* Written but not scheduled yet */}
       {drafts.map((d) => (

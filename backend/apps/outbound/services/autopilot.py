@@ -28,7 +28,7 @@ from apps.email_campaigns.models import (
     SequenceStatus,
 )
 from apps.outbound.models import AutopilotCampaign, CampaignLead, CompanyProfile
-from apps.outbound.services import agent_runs, ai, apollo_sourcing, credits, event_prospects
+from apps.outbound.services import agent_runs, ai, apollo_sourcing, company_research, credits, event_prospects
 from apps.outbound.services.campaign_builder import profile_payload
 
 logger = logging.getLogger(__name__)
@@ -306,20 +306,71 @@ def _sequence_brief(campaign: AutopilotCampaign) -> list:
     return brief
 
 
+def _months_since(date_str: str | None) -> int | None:
+    from datetime import date
+
+    try:
+        start = date.fromisoformat((date_str or "")[:10])
+    except ValueError:
+        return None
+    today = timezone.now().date()
+    months = (today.year - start.year) * 12 + today.month - start.month
+    return months if months >= 0 else None
+
+
+def _roles(full: dict) -> tuple[dict | None, dict | None]:
+    """(current role at this company, the role before it) from Apollo's history."""
+    org_id = full.get("organization_id") or (full.get("organization") or {}).get("id")
+    history = [h for h in (full.get("employment_history") or []) if isinstance(h, dict)]
+    current = next(
+        (h for h in history if h.get("current") and org_id and h.get("organization_id") == org_id),
+        None,
+    ) or next((h for h in history if h.get("current")), None)
+    earlier = [
+        h for h in history
+        if h is not current and not h.get("current") and h.get("organization_name")
+        and h.get("organization_name") != (current or {}).get("organization_name")
+    ]
+    earlier.sort(key=lambda h: h.get("end_date") or h.get("start_date") or "", reverse=True)
+    return current, (earlier[0] if earlier else None)
+
+
 def prospect_facts(full: dict) -> dict:
-    """What Quill knows about a person (an unlocked Apollo record)."""
+    """What Quill knows about a person (an unlocked Apollo record). Empty
+    values are left out so the prompt only carries real facts."""
     org = full.get("organization") or {}
-    return {
+    current, previous = _roles(full)
+    months = _months_since((current or {}).get("start_date"))
+    growth = org.get("organization_headcount_twelve_month_growth")
+    facts = {
         "name": full.get("name") or " ".join(x for x in (full.get("first_name"), full.get("last_name")) if x),
         "title": full.get("title"),
+        "seniority": full.get("seniority"),
+        "departments": [d.replace("_", " ") for d in (full.get("departments") or [])][:3],
         "headline": full.get("headline"),
+        "months_in_current_role": months,
+        "previous_role": (
+            f"{previous.get('title') or 'worked'} at {previous.get('organization_name')}"[:160] if previous else None
+        ),
+        "location": ", ".join(p for p in (full.get("city"), full.get("state"), full.get("country")) if p),
+        "country": full.get("country"),
         "company": org.get("name"),
         "company_industry": org.get("industry"),
         "company_size": org.get("estimated_num_employees"),
+        "company_founded": org.get("founded_year"),
+        "company_headcount_growth_12m": f"{round(growth * 100)}%" if isinstance(growth, (int, float)) else None,
+        "company_hq": ", ".join(p for p in (org.get("city"), org.get("country")) if p),
         "company_description": (org.get("short_description") or "")[:800],
         "company_keywords": (org.get("keywords") or [])[:15],
-        "location": ", ".join(p for p in (full.get("city"), full.get("country")) if p),
+        "company_tech": (org.get("technology_names") or [])[:10],
     }
+    return {k: v for k, v in facts.items() if v not in (None, "", [], {})}
+
+
+def with_research(prospect: dict, account, profile: dict, *, org: dict | None = None) -> dict:
+    """prospect facts plus what their company's website says (when it can be read)."""
+    notes = company_research.for_prompt(company_research.research_for(account, profile, org=org))
+    return {**prospect, "company_research": notes} if notes else prospect
 
 
 def _write_emails(
@@ -455,15 +506,22 @@ def draft_for_lead(campaign: AutopilotCampaign, cl: CampaignLead, lead, profile:
     if res:
         who = prospect.get("name") or "a prospect"
         company = prospect.get("company")
+        at = f" at {company}" if company else ""
         quill = agent_runs.start(
             campaign.workspace_id, "quill", "Writing emails",
-            detail=f"Writing emails for {who}" + (f" at {company}" if company else ""),
+            detail=(f"Reading {company}'s website, then writing emails for {who}" if company
+                    else f"Writing emails for {who}"),
             total=1, campaign=campaign,
         )
         try:
+            prospect = with_research(prospect, getattr(lead, "account", None), profile)
             opener, written = _write_emails(campaign, profile, prospect)
             _add_spend(campaign, cl, credits.confirm(res))
-            agent_runs.close(quill, result=f"Wrote {who}'s emails" if written else f"Wrote an opener for {who}")
+            used_site = " from their website" if prospect.get("company_research") else ""
+            agent_runs.close(
+                quill,
+                result=(f"Wrote {who}'s emails{used_site}" if written else f"Wrote an opener for {who}{at}"),
+            )
         except Exception:
             credits.release(res)
             agent_runs.close(quill, status="failed", result="Couldn't write the emails; sending the segment's emails")

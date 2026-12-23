@@ -501,6 +501,8 @@ export type UpcomingEmail = {
   from?: string;
   at: string;
   segment: { id: string; name: string } | null;
+  /** The prospect's IANA zone when the send is timed to their local hours. */
+  recipient_timezone?: string;
 };
 
 /** Emails Quill wrote that aren't scheduled yet, and why. */
@@ -511,10 +513,22 @@ export type DraftedSequence = {
   emails: { step: number; delay_days: number; subject: string; body_html: string }[];
 };
 
+/** What Quill read on the prospect's company website before writing. */
+export type CompanyResearch = {
+  company: string;
+  source_url: string;
+  researched_at: string | null;
+  what_they_do: string;
+  who_they_sell_to: string;
+  details: string[];
+  angles: string[];
+};
+
 export type ProspectEmails = {
   messages: ProspectEmail[];
   upcoming: UpcomingEmail[];
   drafts?: DraftedSequence[];
+  research?: CompanyResearch | null;
   summary: { sent: number; opened: number; replies: number; answered: number; by_you?: number };
 };
 

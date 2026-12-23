@@ -170,7 +170,7 @@ def _same_site_links(html: str, base_url: str) -> list[str]:
     return [url for _, url in ranked]
 
 
-def fetch_site_text(url: str) -> str:
+def fetch_site_text(url: str, *, max_pages: int = MAX_PAGES, total_chars: int = TOTAL_CHARS) -> str:
     """Return cleaned text from the homepage and key pages, or raise WebsiteFetchError."""
     start = normalize_url(url)
     reason = block_reason(start)
@@ -184,7 +184,7 @@ def fetch_site_text(url: str) -> str:
         raise WebsiteFetchError("Could not read that website (no HTML returned).")
 
     sections = [f"[Page] {start}\n{html_to_text(home)[:PER_PAGE_CHARS]}"]
-    for link in _same_site_links(home, start)[: MAX_PAGES - 1]:
+    for link in _same_site_links(home, start)[: max_pages - 1]:
         try:
             html = _get(link)
         except requests.RequestException:
@@ -192,6 +192,6 @@ def fetch_site_text(url: str) -> str:
         text = html_to_text(html)[:PER_PAGE_CHARS] if html else ""
         if text:
             sections.append(f"[Page] {link}\n{text}")
-        if sum(len(s) for s in sections) >= TOTAL_CHARS:
+        if sum(len(s) for s in sections) >= total_chars:
             break
-    return "\n\n".join(sections)[:TOTAL_CHARS]
+    return "\n\n".join(sections)[:total_chars]
