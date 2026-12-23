@@ -170,8 +170,63 @@ def _same_site_links(html: str, base_url: str) -> list[str]:
     return [url for _, url in ranked]
 
 
-def fetch_site_text(url: str, *, max_pages: int = MAX_PAGES, total_chars: int = TOTAL_CHARS) -> str:
-    """Return cleaned text from the homepage and key pages, or raise WebsiteFetchError."""
+def find_logo_url(html: str, base_url: str) -> str:
+    """Best icon/logo the site declares for itself ("" when none).
+
+    Prefers apple-touch-icon (square, high-res), then SVG or large declared
+    icons, then any icon link, then /favicon.ico. Only http(s) URLs; the
+    server never downloads it (the browser shows it), so no DNS check here.
+    """
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html or "", "html.parser")
+    best: tuple[int, str] | None = None
+
+    def consider(href: str, score: int) -> None:
+        nonlocal best
+        href = (href or "").strip()
+        if not href or href.startswith("data:"):
+            return
+        absolute = urljoin(base_url + "/", href)
+        if urlparse(absolute).scheme not in ("http", "https") or len(absolute) > 1000:
+            return
+        if best is None or score > best[0]:
+            best = (score, absolute)
+
+    for link in soup.find_all("link", href=True):
+        rel = " ".join(link.get("rel") or []).lower()
+        if "icon" not in rel:
+            continue
+        size = 0
+        for token in (link.get("sizes") or "").lower().split():
+            w = token.split("x")[0]
+            if w.isdigit():
+                size = max(size, int(w))
+        if "apple-touch-icon" in rel:
+            consider(link["href"], 1000 + (size or 180))
+        elif (link.get("type") or "").endswith("svg") or link["href"].lower().split("?")[0].endswith(".svg"):
+            consider(link["href"], 900)
+        else:
+            consider(link["href"], size or 32)
+    meta = soup.find("meta", attrs={"property": "og:logo"}) or soup.find("meta", attrs={"itemprop": "logo"})
+    if meta and meta.get("content"):
+        consider(meta["content"], 950)
+    if best is None:
+        consider("/favicon.ico", 1)
+    return best[1] if best else ""
+
+
+def fetch_site_text(
+    url: str,
+    meta: dict | None = None,
+    *,
+    max_pages: int = MAX_PAGES,
+    total_chars: int = TOTAL_CHARS,
+) -> str:
+    """Return cleaned text from the homepage and key pages, or raise WebsiteFetchError.
+
+    meta: when given, filled with {"logo_url": ...} found on the homepage.
+    """
     start = normalize_url(url)
     reason = block_reason(start)
     if reason:
@@ -183,6 +238,11 @@ def fetch_site_text(url: str, *, max_pages: int = MAX_PAGES, total_chars: int = 
     if not home:
         raise WebsiteFetchError("Could not read that website (no HTML returned).")
 
+    if meta is not None:
+        try:
+            meta["logo_url"] = find_logo_url(home, start)
+        except Exception:  # never fail the crawl over a logo
+            meta["logo_url"] = ""
     sections = [f"[Page] {start}\n{html_to_text(home)[:PER_PAGE_CHARS]}"]
     for link in _same_site_links(home, start)[: max_pages - 1]:
         try:

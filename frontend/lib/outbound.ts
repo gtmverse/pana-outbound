@@ -9,6 +9,8 @@ export type CompanyProfileStatus = "empty" | "analyzing" | "ready" | "failed";
 export type CompanyProfile = {
   website_url: string;
   company_name: string;
+  /** The site's own icon, found while Atlas read the homepage ("" if none). */
+  logo_url?: string;
   summary: string;
   offering: string;
   value_props: string[];
@@ -37,6 +39,8 @@ export type IcpFilters = {
   q_organization_keyword_tags: string[];
   organization_industries: string[];
   technologies: string[];
+  /** Yes/no questions about each company's website, from a free-text search. */
+  site_checks?: string[];
 };
 
 export type IcpPersona = { pains: string[]; angle: string };
@@ -58,6 +62,49 @@ export type Icp = IcpDraft & {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+};
+
+/** A free-text search turned into filters, website checks and honest notes. */
+export type SearchPlan = {
+  name: string;
+  description: string;
+  filters: Partial<IcpFilters>;
+  persona: IcpPersona;
+  exclusions: IcpExclusions;
+  fit_score: number;
+  site_checks: string[];
+  notes: string[];
+};
+
+export type SearchPerson = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  title: string;
+  seniority: string;
+  company: string;
+  domain: string;
+  industry: string;
+  employees: number | null;
+  location: string;
+};
+
+export type ProspectSearchResult = {
+  plan: SearchPlan;
+  total: number;
+  page: number;
+  per_page: number;
+  has_more: boolean;
+  people: SearchPerson[];
+};
+
+export type SiteCheckStatus = "match" | "no_match" | "unknown";
+
+export type SiteCheck = {
+  domain: string;
+  status: SiteCheckStatus;
+  results: { check: string; answer: "yes" | "no" | "unclear"; evidence: string }[];
+  reason: string;
 };
 
 export type IcpPreview = {
@@ -112,8 +159,36 @@ export type Campaign = {
   fit_score?: number | null;
   /** Website whose run created the segment; "" when made by hand. */
   source_website?: string;
+  /** Planned email + LinkedIn sequence; [] for classic email-only segments. */
+  channel_steps?: ChannelStep[];
+  linkedin_sequence?: string | null;
   created_at: string;
   updated_at: string;
+};
+
+/* ---------- Multichannel sequence ---------- */
+
+export type ChannelKind = "email" | "linkedin";
+export type ChannelAction = "email" | "view_profile" | "invite" | "message";
+export type ChannelStep = {
+  channel: ChannelKind;
+  action: ChannelAction;
+  wait_days: number;
+  /** Email copy (Quill's brief; tailored to each prospect). */
+  subject?: string;
+  body?: string;
+  /** LinkedIn note (invite; "" = no note) or message text. */
+  text?: string;
+};
+
+export type LinkedInAccount = {
+  id: string;
+  label?: string;
+  status: string;
+  profile_name?: string | null;
+  profile_image_url?: string | null;
+  profile_headline?: string | null;
+  linkedin_username?: string;
 };
 
 export type CampaignEstimate = {
@@ -681,8 +756,23 @@ export const outbound = {
   deleteIcp: (ws: string, id: string) => apiClient.delete(`${base(ws)}/icps/${id}/`),
   icpFromText: (ws: string, text: string): Promise<IcpDraft> =>
     apiClient.post(`${base(ws)}/icps/from-text/`, { text }),
+  /** Run a saved segment on autopilot now: every connected mailbox, no review step.
+   * Without a mailbox the campaign waits and starts once one is connected. */
+  autostartSegment: (ws: string, icpId: string): Promise<Campaign> =>
+    apiClient.post(`${base(ws)}/icps/${icpId}/autostart/`, {}),
   previewIcp: (ws: string, id: string): Promise<IcpPreview> =>
     apiClient.post(`${base(ws)}/icps/${id}/preview/`, {}),
+  /** {text}: AI plans the search. {plan, page}: re-run an edited plan or page on (no AI). */
+  searchProspects: (
+    ws: string,
+    body: { text: string } | { plan: SearchPlan; page?: number },
+  ): Promise<ProspectSearchResult> => apiClient.post(`${base(ws)}/prospects/search/`, body),
+  checkSites: (
+    ws: string,
+    checks: string[],
+    domains: string[],
+  ): Promise<{ results: SiteCheck[]; credits_charged: string }> =>
+    apiClient.post(`${base(ws)}/prospects/check-sites/`, { checks, domains }),
 
   listCampaigns: (ws: string): Promise<Paginated<Campaign> | Campaign[]> =>
     apiClient.get(`${base(ws)}/campaigns/`),
@@ -699,8 +789,16 @@ export const outbound = {
       mode: CampaignMode;
       budget: CampaignBudget;
       name?: string;
+      channel_steps?: ChannelStep[];
+      linkedin_connection_ids?: string[];
     },
   ): Promise<Campaign> => apiClient.post(`${base(ws)}/campaigns/auto-create/`, data),
+  writeCopy: (ws: string, data: { icp_id: string; channel_steps: ChannelStep[] }): Promise<{ steps: ChannelStep[] }> =>
+    apiClient.post(`${base(ws)}/campaigns/write-copy/`, data),
+  listLinkedInAccounts: (ws: string): Promise<LinkedInAccount[]> =>
+    apiClient
+      .get(`/v1/${ws}/linkedin-connections/`)
+      .then((r: unknown) => listResults(r as Paginated<LinkedInAccount> | LinkedInAccount[])),
   launchCampaign: (ws: string, id: string): Promise<Campaign> =>
     apiClient.post(`${base(ws)}/campaigns/${id}/launch/`, {}),
   pauseCampaign: (ws: string, id: string): Promise<Campaign> =>

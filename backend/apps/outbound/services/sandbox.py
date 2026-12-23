@@ -63,6 +63,9 @@ def analyze_company(website_url: str, site_text: str, *, description: str = ""):
     from apps.outbound.services import ai
 
     name = _company_from_url(website_url) if website_url else "Your company"
+    # Drop the crawler's "[Page] <url>" markers and markdown headings.
+    site_text = re.sub(r"\[Page\]\s*\S+", " ", site_text or "")
+    site_text = re.sub(r"(^|\s)#+\s", " ", site_text)
     summary = _sentences(site_text or description, 2) or f"{name} sells a product for B2B teams."
     return ai.CompanyAnalysis(
         company_name=name,
@@ -104,6 +107,40 @@ def icp_from_text(text: str):
     return draft
 
 
+def plan_prospect_search(text: str):
+    from apps.outbound.services import ai
+
+    draft = icp_from_text(text)
+    lowered = text.lower()
+    checks = []
+    if "website" in lowered or "site" in lowered:
+        tail = re.split(r"\b(?:with|that have|that has|and)\b", text, flags=re.I)[-1].strip(" .")
+        checks.append(f"Has {tail}" if tail else "The website matches the request")
+    notes = ["Revenue is not a search filter; it was left out."] if "revenue" in lowered else []
+    return ai.SearchPlan(
+        name=draft.name,
+        description=draft.description,
+        filters=draft.filters,
+        persona=draft.persona,
+        exclusions=draft.exclusions,
+        fit_score=draft.fit_score,
+        site_checks=checks[:3],
+        notes=notes,
+    )
+
+
+def check_site(domain: str, checks: list[str]):
+    from apps.outbound.services import ai
+
+    out = []
+    for check in checks:
+        roll = _rng(domain, check).random()
+        answer = "yes" if roll < 0.6 else "no" if roll < 0.85 else "unclear"
+        evidence = {"yes": "Start your free trial", "no": "Book a demo", "unclear": ""}[answer]
+        out.append(ai.SiteCheckResult(check=check, answer=answer, evidence=evidence))
+    return out
+
+
 def expand_icp(icp: dict):
     base = SEGMENTS[_rng(icp.get("name")).randrange(len(SEGMENTS))]
     draft = _icp_draft(*base)
@@ -129,6 +166,19 @@ def write_sequence(profile: dict, icp: dict, steps: int = 3):
          "{lead_first_name}, should I stop reaching out? If now is not the right time, no problem.\n\n{sender_name}"),
     ]
     return ai.SequenceDraft(steps=[ai.SequenceStepDraft(delay_days=d, subject=s, body=b) for d, s, b in bodies[:steps]])
+
+
+def write_linkedin_copy(profile: dict, icp: dict, *, invite: bool, messages: int):
+    from apps.outbound.services import ai
+
+    who = (icp or {}).get("name") or "teams like yours"
+    note = f"Hi {{first_name}}, I work with {who.lower()} and enjoy comparing notes with people at {{company}}. Happy to connect." if invite else ""
+    texts = [
+        "Thanks for connecting, {first_name}. Curious how {company} handles outbound today?",
+        "{first_name}, one idea that helped similar teams: short, specific first emails. Worth a quick chat?",
+        "Last note from me, {first_name}. If timing is off, no worries at all.",
+    ]
+    return ai.LinkedInCopy(invite_note=note[:250], messages=[texts[i % len(texts)] for i in range(messages)])
 
 
 def write_opener(prospect: dict) -> str:

@@ -94,6 +94,11 @@ def _search(icp: ICP, *, page: int, per_page: int) -> dict:
     return data
 
 
+def search_page(icp: ICP, *, page: int = 1, per_page: int = 25) -> dict:
+    """One page of masked search results; reads the ICP's filters only (never saves it)."""
+    return _search(icp, page=page, per_page=per_page)
+
+
 def preview(icp: ICP, *, sample_size: int = 5) -> dict:
     """Free count + a masked sample. Stores the count on the ICP."""
     data = _search(icp, page=1, per_page=sample_size)

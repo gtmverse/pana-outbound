@@ -3,13 +3,14 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ArrowRight, ChevronDown, ChevronRight, Globe, Loader2, Pause, PenLine, Play, Plus, Rocket, Target } from "lucide-react";
+import { ChevronDown, ChevronRight, Globe, Loader2, Pause, PenLine, Play, Plus } from "lucide-react";
 import MainLayout from "@/components/main-layout";
 import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
 import { describeBudget } from "@/components/outbound/outbound-ui";
 import { PerformanceBadge } from "@/components/outbound/agent";
-import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents";
+import { AgentAvatar } from "@/components/outbound/agents";
+import { CampaignStartHero, type StartSubmit } from "@/components/outbound/campaign-start-hero";
 import { useHeader } from "@/lib/HeaderContext";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { useAccess } from "@/lib/permissions";
@@ -69,23 +70,12 @@ function sumStats(list: Campaign[]) {
   );
 }
 
-const PIPELINE: { id: AgentId; job: string }[] = [
-  { id: "atlas", job: "Picks who to target" },
-  { id: "scout", job: "Finds the people" },
-  { id: "quill", job: "Writes each email" },
-  { id: "relay", job: "Sends within budget" },
-];
-
-const primaryPill =
-  "inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-b from-[#3f8f43] to-[#1d4a27] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(29,74,39,0.9)] transition-transform hover:-translate-y-px";
-const secondaryPill =
-  "inline-flex h-11 items-center gap-2 rounded-full border border-black/[0.08] bg-white px-5 text-sm font-semibold text-gray-900 shadow-sm transition-colors hover:bg-gray-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-white dark:hover:bg-white/[0.08]";
-
 function SegmentsPage() {
   const workspaceId = useWorkspaceId();
   const router = useRouter();
   const { setActions, clearHeader } = useHeader();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [startText, setStartText] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -157,53 +147,33 @@ function SegmentsPage() {
   }
 
   if (!campaigns.length) {
+    const setup = (query?: Record<string, string>) =>
+      void router.push({ pathname: workspacePath(workspaceId, "/autopilot/setup"), query });
     return (
-      <div className="flex min-h-full items-center justify-center bg-[#f6f7f5] px-4 py-12 dark:bg-background sm:px-8">
-        <div className="relative w-full max-w-3xl overflow-hidden rounded-[28px] border border-black/[0.06] bg-white px-6 py-12 text-center shadow-[0_1px_2px_rgba(16,24,16,0.04),0_24px_60px_-32px_rgba(16,24,16,0.25)] dark:border-white/[0.08] dark:bg-card sm:px-12">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(200,240,74,0.28),transparent_70%)] dark:bg-[radial-gradient(60%_100%_at_50%_0%,rgba(200,240,74,0.12),transparent_70%)]"
-          />
-          <div className="relative">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-[20px] bg-gradient-to-b from-[#3f8f43] to-[#1d4a27] text-[#c8f04a] shadow-[0_16px_32px_-14px_rgba(29,74,39,0.9)]">
-              <Target className="h-7 w-7" aria-hidden />
-            </span>
-            <h2 className="mt-6 text-2xl font-semibold tracking-[-0.02em] text-gray-950 dark:text-foreground sm:text-[28px]">
-              No segments yet
-            </h2>
-            <p className="mx-auto mt-2 max-w-md text-[15px] leading-relaxed text-gray-500 dark:text-muted-foreground">
-              Brief the team with your website. They decide who to target and start working on it within your budget.
-            </p>
-
-            <ol className="mx-auto mt-8 grid max-w-2xl grid-cols-2 gap-3 text-left sm:grid-cols-4">
-              {PIPELINE.map((step, i) => (
-                <li
-                  key={step.id}
-                  className="relative rounded-2xl border border-black/[0.06] bg-[#f6f7f5] p-3 dark:border-white/[0.06] dark:bg-white/[0.03]"
-                >
-                  <div className="flex items-center justify-between">
-                    <AgentAvatar id={step.id} size="sm" />
-                    <span className="text-[11px] font-medium tabular-nums text-gray-400">0{i + 1}</span>
-                  </div>
-                  <p className="mt-3 text-[13px] font-semibold text-gray-950 dark:text-foreground">{AGENTS[step.id].name}</p>
-                  <p className="text-[12px] leading-snug text-gray-500 dark:text-muted-foreground">{step.job}</p>
-                </li>
-              ))}
-            </ol>
-
-            {canCreate ? (
-              <div className="mt-8 flex flex-wrap justify-center gap-2.5">
-                <Link href={workspacePath(workspaceId, "/home")} className={primaryPill}>
-                  <Rocket className="h-4 w-4" /> Brief the team <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link href={workspacePath(workspaceId, "/autopilot/setup")} className={secondaryPill}>
-                  <Plus className="h-4 w-4" /> Set up manually
-                </Link>
-              </div>
-            ) : (
-              <p className="mt-8 text-xs text-gray-400">An admin or member can start the first segment.</p>
-            )}
-          </div>
+      <div className="min-h-[calc(100vh-3.5rem)] bg-gray-50 px-6 py-8 dark:bg-background">
+        <div className="mx-auto max-w-5xl">
+          {canCreate ? (
+            <CampaignStartHero
+              value={startText}
+              onChange={setStartText}
+              onSubmit={(start: StartSubmit) => {
+                if (start.intent === "event") setup(start.url ? { source: "event", url: start.url } : { source: "event" });
+                else if (start.intent === "website") setup({ intent: "website", q: start.url });
+                else setup({ q: start.text });
+              }}
+              links={
+                <>
+                  <Link href={workspacePath(workspaceId, "/autopilot/setup")}>Set up step by step</Link>
+                  <Link href={workspacePath(workspaceId, "/leads?import=1")}>Upload a list (CSV)</Link>
+                </>
+              }
+            />
+          ) : (
+            <div className="mx-auto mt-24 max-w-md text-center">
+              <h2 className="text-xl font-semibold text-gray-950 dark:text-foreground">No segments yet</h2>
+              <p className="mt-2 text-sm text-gray-500">An admin or member can start the first segment.</p>
+            </div>
+          )}
         </div>
       </div>
     );
