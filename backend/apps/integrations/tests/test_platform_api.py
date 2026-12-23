@@ -24,12 +24,12 @@ class PlatformAPITests(TestCase):
         self.client.force_authenticate(user=self.user)
         self.base = f'/api/v1/{self.workspace.id}/integrations'
 
-    def test_catalog_returns_fourteen_providers(self):
+    def test_catalog_returns_every_provider(self):
         response = self.client.get(f'{self.base}/catalog/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data['providers']), 14)
+        self.assertEqual(len(response.data['providers']), 16)
         self.assertIn('version', response.data)
-        self.assertEqual(response['Cache-Control'], 'public, max-age=300')
+        self.assertEqual(response['Cache-Control'], 'private, max-age=300')
         hubspot = next(p for p in response.data['providers'] if p['key'] == 'hubspot')
         self.assertFalse(hubspot['connected'])
 
@@ -121,14 +121,19 @@ class PlatformAPITests(TestCase):
             status=ConnectionStatus.CONNECTED,
             credentials={'access_token': 'x'},
         )
-        with self.settings(CELERY_TASK_ALWAYS_EAGER=True):
-            from unittest.mock import patch
+        from unittest.mock import patch
 
-            with patch('apps.integrations.tasks.sync_connection_task.delay') as mock_delay:
-                response = self.client.post(
-                    f'/api/v1/integrations/connections/{conn.id}/sync/',
-                    {'background': True},
-                    format='json',
-                )
+        # HubSpot syncs go through the CRM contact sync engine, queued as a sync run.
+        with patch(
+            'apps.integrations.services.crm_sync.engine.start_crm_contact_sync',
+            return_value={'status': 'queued', 'id': 'run-1'},
+        ) as mock_start:
+            response = self.client.post(
+                f'/api/v1/integrations/connections/{conn.id}/sync/',
+                {'background': True},
+                format='json',
+            )
         self.assertEqual(response.status_code, 202)
-        mock_delay.assert_called_once()
+        mock_start.assert_called_once()
+        self.assertTrue(mock_start.call_args.kwargs['queue'])
+        self.assertEqual(response.data['sync_run_id'], 'run-1')

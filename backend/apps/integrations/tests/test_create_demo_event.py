@@ -4,7 +4,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -14,6 +14,8 @@ from apps.workspaces.models import Workspace, WorkspaceMembership
 User = get_user_model()
 
 
+# The endpoint answers 503 unless Google app credentials are configured (CI has none).
+@override_settings(GOOGLE_OAUTH_CLIENT_ID='client-id', GOOGLE_OAUTH_CLIENT_SECRET='client-secret')
 class CreateDemoEventTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(email='meet-demo@test.com', password='secret123')

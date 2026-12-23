@@ -2,7 +2,7 @@ from datetime import timezone as dt_timezone
 from datetime import time
 from unittest.mock import patch, MagicMock
 
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from apps.leads.models.lead import Lead
@@ -29,6 +29,9 @@ from apps.linkedin_campaigns.services.reply_detection import (
 )
 
 
+# The Unipile client is mocked, but the code skips all work when no keys are set
+# (as in CI), so give it dummy ones.
+@override_settings(UNIPILE_DSN="api.unipile.test", UNIPILE_API_KEY="test-key")
 class LinkedInCampaignTests(TestCase):
     def setUp(self):
         self.workspace = Workspace.objects.create(name='LinkedIn Test WS', slug='li-test')
@@ -2003,6 +2006,9 @@ class LinkedInBranchingSequenceTests(TestCase):
         )
 
 
+# The Unipile client is mocked, but the code skips all work when no keys are set
+# (as in CI), so give it dummy ones.
+@override_settings(UNIPILE_DSN="api.unipile.test", UNIPILE_API_KEY="test-key")
 class TestProgressiveTimeSplitScheduling(TestCase):
     """Test suite verifying progressive time-split scheduling across send windows, daily limits, and accounts."""
 

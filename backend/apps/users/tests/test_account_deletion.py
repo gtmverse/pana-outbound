@@ -4,7 +4,7 @@ import uuid
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -116,19 +116,21 @@ class AccountDeletionEligibilityTests(TestCase):
             joined_at=timezone.now(),
         )
         self.client.force_authenticate(user=self.user)
-        response = self.client.get('/api/v1/users/me/delete/eligibility/')
+        response = self.client.get('/api/users/me/delete/eligibility/')
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data['eligible'])
         self.assertEqual(response.data['blockers'], [])
 
     def test_workspace_owner_is_blocked(self):
         self.client.force_authenticate(user=self.owner)
-        response = self.client.get('/api/v1/users/me/delete/eligibility/')
+        response = self.client.get('/api/users/me/delete/eligibility/')
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.data['eligible'])
         self.assertEqual(response.data['blockers'][0]['type'], 'workspace_owner')
 
 
+# Deletion endpoints are rate limited per IP; a real cache (Redis in CI) is shared across tests.
+@override_settings(RATELIMIT_ENABLE=False)
 class AccountDeletionFlowTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -138,10 +140,11 @@ class AccountDeletionFlowTests(TestCase):
             name='Delete Me',
         )
 
-    @patch('apps.users.services.account_deletion.send_deletion_otp')
+    # Patch where the view looks it up: it imports the function by name.
+    @patch('apps.users.api.account_deletion.send_deletion_otp')
     def test_initiate_sends_otp_when_eligible(self, mock_send):
         self.client.force_authenticate(user=self.user)
-        response = self.client.post('/api/v1/users/me/delete/initiate/', {}, format='json')
+        response = self.client.post('/api/users/me/delete/initiate/', {}, format='json')
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data['otp_sent'])
         mock_send.assert_called_once()
@@ -162,7 +165,7 @@ class AccountDeletionFlowTests(TestCase):
 
         self.client.force_authenticate(user=self.user)
         response = self.client.post(
-            '/api/v1/users/me/delete/confirm/',
+            '/api/users/me/delete/confirm/',
             {
                 'otp_code': otp_code,
                 'confirmation': self.user.email,
@@ -187,7 +190,7 @@ class AccountDeletionFlowTests(TestCase):
 
         with patch('apps.users.services.account_deletion.send_account_deletion_cancelled_email'):
             response = self.client.post(
-                '/api/v1/users/me/delete/cancel/',
+                '/api/users/me/delete/cancel/',
                 {'cancel_token': str(cancel_token)},
                 format='json',
             )
@@ -198,6 +201,8 @@ class AccountDeletionFlowTests(TestCase):
         self.assertTrue(self.user.is_active)
 
 
+# Deletion endpoints are rate limited per IP; a real cache (Redis in CI) is shared across tests.
+@override_settings(RATELIMIT_ENABLE=False)
 class OTPPurposeIsolationTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -240,7 +245,7 @@ class OTPPurposeIsolationTests(TestCase):
 
         self.client.force_authenticate(user=self.user)
         response = self.client.post(
-            '/api/v1/users/me/delete/confirm/',
+            '/api/users/me/delete/confirm/',
             {
                 'otp_code': otp_code,
                 'confirmation': self.user.email,

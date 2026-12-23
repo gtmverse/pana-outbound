@@ -55,10 +55,11 @@ class DemoModulePermissionApiTests(TestCase):
         self.list_url = '/api/v1/demo-bookings/'
         self.wid = str(self.workspace.id)
 
-    def test_viewer_cannot_list_demo_bookings(self):
+    def test_viewer_can_list_demo_bookings(self):
+        # Viewers can read everything but change nothing.
         self.client.force_authenticate(user=self.viewer)
         response = self.client.get(self.list_url, {'workspace_id': self.wid})
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_sales_rep_can_list_demo_bookings(self):
         self.client.force_authenticate(user=self.sales_rep)

@@ -1,11 +1,13 @@
 """HubSpot OAuth scopes include CRM meetings read access."""
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from apps.integrations.services import hubspot_service
 from apps.integrations.providers.registry import get_registry
 
 
+# generate_auth_url returns None without a client ID (CI has none configured).
+@override_settings(HUBSPOT_CLIENT_ID='client-id')
 class HubSpotMeetingsScopeTests(SimpleTestCase):
     def test_meetings_scope_documented_for_future_oauth(self):
         self.assertEqual(hubspot_service.HUBSPOT_MEETINGS_SCOPE, "crm.objects.meetings.read")

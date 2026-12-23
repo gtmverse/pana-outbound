@@ -6,7 +6,6 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.signing import BadSignature, TimestampSigner
 from django.utils import timezone
-from ipware import get_client_ip as ipware_get_client_ip
 
 
 def generate_otp_code(length=6):
@@ -32,17 +31,30 @@ def verify_password_reset_token(token, max_age=3600):
 
 def get_client_ip(request, *, require_routable: bool = False) -> str | None:
     """
-    Return the client IP behind trusted proxies (django-ipware v3 settings).
+    The client IP behind IPWARE_TRUSTED_PROXY_COUNT trusted proxies.
 
-    Uses IPWARE_TRUSTED_PROXY_COUNT from Django settings so spoofed leftmost
-    X-Forwarded-For values are ignored on Railway/Render.
+    Each trusted proxy (Railway/Render's edge) appends the address it saw to
+    X-Forwarded-For, so the real client is the Nth entry from the right;
+    anything further left was sent by the client and can be forged. With no
+    trusted proxies, or no header, REMOTE_ADDR is used.
     """
-    client_ip, is_routable = ipware_get_client_ip(request)
-    if not client_ip:
-        return None
-    if require_routable and not is_routable:
-        return None
-    return str(client_ip)
+    import ipaddress
+
+    trusted = max(0, int(getattr(settings, 'IPWARE_TRUSTED_PROXY_COUNT', 1) or 0))
+    hops = [h.strip() for h in (request.META.get('HTTP_X_FORWARDED_FOR') or '').split(',') if h.strip()]
+    candidates = []
+    if trusted and hops:
+        candidates.append(hops[-trusted] if len(hops) >= trusted else hops[0])
+    candidates.append(request.META.get('REMOTE_ADDR') or '')
+    for raw in candidates:
+        try:
+            ip = ipaddress.ip_address(raw.strip())
+        except ValueError:
+            continue
+        if require_routable and not ip.is_global:
+            return None
+        return str(ip)
+    return None
 
 
 def get_user_agent(request):

@@ -196,7 +196,7 @@ class WorkspaceDeletionTests(TestCase):
         self.workspace.save(update_fields=['deletion_scheduled_at'])
 
         self.client.force_authenticate(user=self.owner)
-        response = self.client.get('/api/v1/users/')
+        response = self.client.get('/api/users/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             str(response.data['active_workspace']['id']),

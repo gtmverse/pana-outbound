@@ -286,7 +286,8 @@ class HubSpotPropertyValueTests(TestCase):
 
         self.assertEqual(props["lead_source"], "Pana Outbound")
         self.assertEqual(props["event_lead_tags"], "Sponsor;Decision Maker;VIP")
-        self.assertEqual(props["event_conversation_notes"], "Wants a demo next week.")
+        # Renamed from event_conversation_notes (still matched as an alias in existing portals).
+        self.assertEqual(props["event_notes"], "Wants a demo next week.")
         self.assertEqual(props["linkedin_url"], "https://linkedin.com/in/asha")
         self.assertEqual(
             props["pana_lead_url"],
@@ -329,7 +330,7 @@ class HubSpotPropertyValueTests(TestCase):
         lead = self._lead(tags=["Some Workspace Tag"])
         hs_props = {
             "event_lead_tags": "Investor;Decision Maker",
-            "event_conversation_notes": "Asked about pricing.",
+            "event_notes": "Asked about pricing.",
             # Webhooks send datetimes as epoch milliseconds.
             "next_follow_up_date": str(int(datetime(2026, 8, 3, 10, 0, tzinfo=dt_timezone.utc).timestamp() * 1000)),
             "linkedin_url": "https://linkedin.com/in/asha-k",
