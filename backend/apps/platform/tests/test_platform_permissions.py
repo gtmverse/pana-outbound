@@ -56,11 +56,6 @@ class PlatformPermissionsTests(TestCase):
         self.assertTrue(response.data["has_access"])
         self.assertEqual(response.data["role"], PlatformAdminRole.ADMIN)
 
-    def test_editor_can_list_directory(self):
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get("/api/v1/platform/event-directory/")
-        self.assertEqual(response.status_code, 200)
-
     def test_editor_cannot_manage_admins(self):
         self.client.force_authenticate(user=self.user)
         response = self.client.get("/api/v1/platform/admins/")

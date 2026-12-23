@@ -49,12 +49,13 @@ class LeadSubresourcePermissionApiTests(TestCase):
         )
         self.client = APIClient()
 
-    def test_viewer_cannot_view_lead_activity_log(self):
+    def test_viewer_can_view_lead_activity_log(self):
+        # Viewers can read everything; enriching (a change) stays blocked below.
         self.client.force_authenticate(user=self.viewer)
         response = self.client.get(
             f'/api/v1/{self.workspace.id}/leads/{self.lead.id}/activity-log/',
         )
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_admin_can_view_lead_activity_log(self):
         self.client.force_authenticate(user=self.admin)

@@ -38,7 +38,10 @@ class CalendlyAvailableTimesConnectionTests(TestCase):
     def test_available_times_uses_connection_credentials(self, mock_get):
         mock_resp = MagicMock()
         mock_resp.status_code = 200
-        mock_resp.json.return_value = {'collection': [{'start_time': '2026-06-01T10:00:00Z'}]}
+        # Dates relative to today: a window already in the past returns no slots.
+        start = timezone.now().date() + timedelta(days=7)
+        end = start + timedelta(days=6)
+        mock_resp.json.return_value = {'collection': [{'start_time': f'{start.isoformat()}T10:00:00Z'}]}
         mock_resp.raise_for_status = MagicMock()
         mock_get.return_value = mock_resp
 
@@ -47,8 +50,8 @@ class CalendlyAvailableTimesConnectionTests(TestCase):
             {
                 'workspace_id': str(self.workspace.id),
                 'event_type_uri': 'https://api.calendly.com/event_types/abc',
-                'start_date': '2026-06-01',
-                'end_date': '2026-06-07',
+                'start_date': start.isoformat(),
+                'end_date': end.isoformat(),
             },
         )
 

@@ -59,7 +59,8 @@ class SyncEngineTests(TestCase):
             'failed': 0,
             'processed': 1,
             'errors': [],
-            'to_dict': lambda self: {},
+            # The engine reads the outcome through to_dict().
+            'to_dict': lambda self: {'created': 1, 'updated': 0, 'skipped': 0, 'failed': 0, 'processed': 1},
         })()
 
         result = sync_connection(

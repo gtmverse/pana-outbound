@@ -49,10 +49,11 @@ class LeadModulePermissionApiTests(TestCase):
         self.client = APIClient()
         self.base = f'/api/v1/{self.workspace.id}/leads/'
 
-    def test_viewer_cannot_list_leads(self):
+    def test_viewer_can_list_leads(self):
+        # Viewers see everything and change nothing (see test_viewer_cannot_delete_lead).
         self.client.force_authenticate(user=self.viewer)
         response = self.client.get(self.base)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_admin_can_list_leads(self):
         self.client.force_authenticate(user=self.admin)

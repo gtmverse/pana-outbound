@@ -81,7 +81,7 @@ class ConnectionModelTests(TestCase):
         with connection.cursor() as cursor:
             cursor.execute(
                 'SELECT credentials_encrypted FROM integration_connections WHERE id = %s',
-                [str(conn.pk)],
+                [conn.pk.hex],  # dash-less form matches on both SQLite and Postgres
             )
             raw = cursor.fetchone()[0]
         self.assertNotIn('tok', raw)
@@ -128,7 +128,7 @@ class ConnectorRegistryTests(TestCase):
     def tearDown(self):
         get_registry.cache_clear()
 
-    def test_loads_fourteen_provider_manifests(self):
+    def test_loads_every_provider_manifest(self):
         registry = get_registry()
         keys = {d.key for d in registry.list_all()}
         self.assertEqual(
@@ -149,13 +149,14 @@ class ConnectorRegistryTests(TestCase):
                 'microsoft-calendar',
                 'gmail-mailbox',
                 'outlook-mailbox',
+                'linkedin',
             },
         )
 
     def test_catalog_includes_version(self):
         catalog = get_registry().catalog()
         self.assertIn('version', catalog)
-        self.assertEqual(len(catalog['providers']), 14)
+        self.assertEqual(len(catalog['providers']), 16)
 
     def test_hubspot_definition(self):
         hubspot = get_registry().require('hubspot')

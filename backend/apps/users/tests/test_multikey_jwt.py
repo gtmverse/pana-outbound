@@ -1,12 +1,11 @@
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from rest_framework_simplejwt.backends import TokenBackend
-from rest_framework_simplejwt.exceptions import InvalidToken
+from rest_framework_simplejwt.exceptions import TokenBackendError
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.users.authentication import MultiKeyJWTAuthentication
-from rest_framework_simplejwt.authentication import JWTAuthentication
 
 
 def _access_token_for_key(signing_key, user_id="123"):
@@ -38,8 +37,13 @@ class MultiKeyJWTAuthenticationTests(SimpleTestCase):
         ):
             validated = MultiKeyJWTAuthentication().get_validated_token(raw)
             self.assertEqual(validated[api_settings.USER_ID_CLAIM], "123")
-            with self.assertRaises(InvalidToken):
-                JWTAuthentication().get_validated_token(raw)
+        # A verifier that only knows JWT_SIGNING_KEY rejects it; that's what the
+        # fallback to SECRET_KEY is for. (simplejwt's stock JWTAuthentication
+        # builds its key at import and ignores override_settings, so it can't
+        # show this.)
+        only_jwt_key = TokenBackend(api_settings.ALGORITHM, jwt_key)
+        with self.assertRaises(TokenBackendError):
+            only_jwt_key.decode(raw.decode())
 
     def test_accepts_token_signed_with_jwt_signing_key(self):
         jwt_key = "local-jwt-signing-key-at-least-32b!!"
