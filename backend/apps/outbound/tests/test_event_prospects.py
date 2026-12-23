@@ -111,6 +111,10 @@ class NormalizeTests(TestCase):
 @override_settings(PRODUCT_CREDITS_PRIMARY=True, APIFY_API_TOKEN="test-token", CELERY_TASK_ALWAYS_EAGER=False)
 class EventBase(TestCase):
     def setUp(self):
+        # Never read real company websites (or call the AI) from tests.
+        research = patch("apps.outbound.services.company_research.research_for", return_value={})
+        research.start()
+        self.addCleanup(research.stop)
         self.user = User.objects.create_user(email="owner@test.com", password="secret123")
         self.workspace = Workspace.objects.create(name="WS", slug="ws-events")
         WorkspaceMembership.objects.create(workspace=self.workspace, user=self.user, role="admin", is_active=True)

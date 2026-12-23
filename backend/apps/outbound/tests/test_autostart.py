@@ -95,7 +95,9 @@ class AutostartBase(TestCase):
         stack.enter_context(patch("apps.outbound.services.ai.describe_business", return_value=ANALYSIS))
         stack.enter_context(patch("apps.outbound.services.ai.write_sequence", return_value=SEQUENCE))
         stack.enter_context(patch("apps.outbound.services.ai.write_opener", return_value="Saw the new hub."))
-        from apps.outbound.tests.test_autopilot import fake_prospect_emails
+        from apps.outbound.tests.test_autopilot import fake_prospect_emails, fake_research
+
+        stack.enter_context(patch("apps.outbound.services.ai.research_company", side_effect=fake_research))
 
         stack.enter_context(patch("apps.outbound.services.ai.write_prospect_emails", side_effect=fake_prospect_emails))
         stack.enter_context(patch("apps.outbound.services.apollo_sourcing.preview", return_value={"total": 100}))

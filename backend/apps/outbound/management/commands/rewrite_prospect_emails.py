@@ -30,16 +30,20 @@ def _text(html: str) -> str:
     return unescape(re.sub(r"<[^>]+>", "", text)).strip()
 
 
-def _facts(cl: CampaignLead) -> dict:
+def _facts(cl: CampaignLead, profile: dict) -> dict:
     row = ApolloPersonCache.objects.filter(apollo_id=cl.apollo_person_id).first() if cl.apollo_person_id else None
-    if row and isinstance(row.data, dict):
-        return autopilot.prospect_facts(row.data)
     lead = cl.lead
-    return {
-        "name": " ".join(x for x in (lead.first_name, lead.last_name) if x),
-        "title": lead.job_title,
-        "company": lead.company,
-    }
+    if row and isinstance(row.data, dict):
+        facts = autopilot.prospect_facts(row.data)
+        org = row.data.get("organization") or {}
+    else:
+        facts = {
+            "name": " ".join(x for x in (lead.first_name, lead.last_name) if x),
+            "title": lead.job_title,
+            "company": lead.company,
+        }
+        org = {}
+    return autopilot.with_research(facts, getattr(lead, "account", None), profile, org=org)
 
 
 def _has_personal_emails(lead, sequence_id) -> bool:
@@ -115,7 +119,7 @@ class Command(BaseCommand):
                     counts["stopped_no_credits"] += 1
                     break
                 try:
-                    opener, written = autopilot._write_emails(campaign, profile, _facts(cl), sent=sent)
+                    opener, written = autopilot._write_emails(campaign, profile, _facts(cl, profile), sent=sent)
                 except Exception as exc:  # keep going; this person keeps the shared emails
                     credits.release(res)
                     counts["failed"] += 1

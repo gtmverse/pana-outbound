@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -10,6 +10,9 @@ from apps.workspaces.models import Workspace
 from apps.workspaces.services.workspace_provision import provision_workspace_for_user
 
 
+# Login/signup are rate limited per IP (5/min). With a real cache (Redis in CI),
+# earlier tests from the same IP use up the allowance and these get 429.
+@override_settings(RATELIMIT_ENABLE=False)
 class LoginWorkspacePayloadTests(TestCase):
     def setUp(self):
         self.client = APIClient()

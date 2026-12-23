@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from apps.emails.models import EmailTemplate, EmailTrigger
 from apps.emails.services.sample_context import build_email_template_test_context
@@ -54,6 +54,8 @@ class EmailTemplateTestContextTests(TestCase):
         self.assertNotIn("View your check-in pass", rendered["body_html"])
         self.assertIn("Sample Lead", rendered["body_html"])
 
+    # send_email returns early without an API key, before it reaches Resend.
+    @override_settings(RESEND_API_KEY="re_test_key")
     @patch("apps.emails.services.template_service.resend.Emails.send")
     def test_lead_created_test_send_does_not_append_pass_text(self, mock_send):
         mock_send.return_value = {"id": "email-1"}

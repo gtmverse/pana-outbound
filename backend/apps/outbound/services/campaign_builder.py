@@ -198,6 +198,8 @@ def auto_create_campaign(
             send_window_end=time(17, 0),
             send_weekdays=[0, 1, 2, 3, 4],
             timezone="UTC",
+            # 9-5 on weekdays in each prospect's own time zone (UTC when unknown).
+            use_recipient_timezone=True,
             created_by=user,
         )
         if mailboxes:

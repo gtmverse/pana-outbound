@@ -67,6 +67,7 @@ class PlatformTemplateEmailTests(SimpleTestCase):
 
         self.assertEqual(result['id'], 'msg_1')
         mock_send.assert_called_once()
-        call_kwargs = mock_send.call_args.kwargs
-        self.assertEqual(call_kwargs['subject'], 'Hi Alex')
-        self.assertEqual(call_kwargs['props']['assigned_to'], 'Jordan')
+        call = mock_send.call_args
+        self.assertEqual(call.kwargs['subject'], 'Hi Alex')
+        # send_platform_email(template_id, to, props, *, subject=...): props is positional.
+        self.assertEqual(call.args[2]['assigned_to'], 'Jordan')

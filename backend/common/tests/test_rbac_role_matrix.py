@@ -62,13 +62,14 @@ class RbacRoleMatrixTests(TestCase):
     def test_viewer_cannot_create_tag_admin_can(self):
         url = f'/api/v1/{self.wid}/tags/'
         self.client.force_authenticate(user=self.roles['viewer'])
+        tag = {'title': 'VIP', 'color': '#EF4444'}  # the app always sends a colour
         self.assertEqual(
-            self.client.post(url, {'title': 'VIP'}, format='json').status_code,
+            self.client.post(url, tag, format='json').status_code,
             status.HTTP_403_FORBIDDEN,
         )
         self.client.force_authenticate(user=self.roles['admin'])
         self.assertEqual(
-            self.client.post(url, {'title': 'VIP'}, format='json').status_code,
+            self.client.post(url, tag, format='json').status_code,
             status.HTTP_201_CREATED,
         )
 

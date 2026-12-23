@@ -75,6 +75,23 @@ def _unscheduled_drafts(workspace_id, lead, enrolled_sequence_ids: set) -> list[
     return out
 
 
+def _research(lead) -> dict | None:
+    """What Quill read on the prospect's company website, if anything."""
+    account = getattr(lead, "account", None)
+    notes = (account.research or {}) if account else {}
+    if not notes:
+        return None
+    return {
+        "company": account.name,
+        "source_url": notes.get("source_url", ""),
+        "researched_at": account.researched_at.isoformat() if account.researched_at else None,
+        "what_they_do": notes.get("what_they_do", ""),
+        "who_they_sell_to": notes.get("who_they_sell_to", ""),
+        "details": notes.get("details") or [],
+        "angles": notes.get("angles") or [],
+    }
+
+
 def thread(workspace_id, lead) -> dict:
     workspace = getattr(lead, "workspace", None)
     enrollments = list(
@@ -152,7 +169,11 @@ def thread(workspace_id, lead) -> dict:
                 upcoming.append({"step": step.step_order, "subject": subject, "body_html": body_html,
                                  "to": lead.email or "",
                                  "from": getattr(enr.sender_connection, "email_address", "") or "",
-                                 "at": enr.next_send_at.isoformat(), "segment": segment})
+                                 "at": enr.next_send_at.isoformat(), "segment": segment,
+                                 "recipient_timezone": (
+                                     lead.local_timezone
+                                     if enr.sequence.use_recipient_timezone and lead.local_timezone else ""
+                                 )})
 
     # Hand-written emails that started a new thread (not tied to a sequence).
     for manual in ProspectMessage.objects.filter(
@@ -177,6 +198,7 @@ def thread(workspace_id, lead) -> dict:
         "messages": items,
         "upcoming": upcoming,
         "drafts": drafts,
+        "research": _research(lead),
         "summary": {
             "sent": len(sent),
             "opened": sum(1 for m in sent if m.get("opened_at")),

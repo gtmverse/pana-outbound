@@ -169,7 +169,7 @@ CONFIG_PROVISIONED_AT_KEY = "hubspot_properties_provisioned_at"
 # A push heals an unprovisioned connection at most this often. A portal that
 # never granted the schema scopes would otherwise pay a property list and a
 # round of failed creates on every lead save.
-REPROVISION_INTERVAL = timedelta(seconds=0)
+REPROVISION_INTERVAL = timedelta(hours=1)
 
 _SUPPORTED_TYPES = {"string", "enumeration", "date", "datetime"}
 

@@ -44,7 +44,8 @@ class EmailRendererCommandTests(SimpleTestCase):
         with patch.object(Path, 'is_file', is_file):
             cmd = _render_command(fe_dir, 'welcome', '{}')
 
-        self.assertEqual(cmd[0], 'node')
+        # node is resolved to its full path when it's on PATH (e.g. /usr/local/bin/node).
+        self.assertEqual(Path(cmd[0]).name, 'node')
         self.assertTrue(cmd[1].endswith('render-email.bundle.cjs'))
 
     def test_falls_back_to_tsx_without_bundle(self):
@@ -57,7 +58,7 @@ class EmailRendererCommandTests(SimpleTestCase):
             cmd = _render_command(fe_dir, 'welcome', '{}')
 
         self.assertIn('tsx', cmd)
-        self.assertIn('render-email.ts', cmd)
+        self.assertIn('scripts/render-email.ts', cmd)
 
 
 @override_settings(

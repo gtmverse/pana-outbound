@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory
 
@@ -16,6 +16,8 @@ from apps.workspaces.models import Workspace, WorkspaceMembership
 User = get_user_model()
 
 
+# The token exchange needs app credentials; CI has none configured.
+@override_settings(CALENDLY_CLIENT_ID='client-id', CALENDLY_CLIENT_SECRET='client-secret')
 class CalendlyConnectorTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(email='cal@test.com', password='secret123')

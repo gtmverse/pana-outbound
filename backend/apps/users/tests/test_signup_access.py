@@ -7,7 +7,9 @@ from apps.onboarding.models import OnboardingSession
 from apps.users.models import User
 
 
-@override_settings(PUBLIC_SIGNUP_ENABLED=False, SIGNUP_ACCESS_KEY="sales-secret")
+# Login/signup are rate limited per IP (5/min). With a real cache (Redis in CI),
+# earlier tests from the same IP use up the allowance and these get 429.
+@override_settings(PUBLIC_SIGNUP_ENABLED=False, SIGNUP_ACCESS_KEY="sales-secret", RATELIMIT_ENABLE=False)
 class SignupAccessGateTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -63,7 +65,7 @@ class SignupAccessGateTests(TestCase):
         self.assertEqual(user.metadata.get("plan_segment"), "team")
 
 
-@override_settings(PUBLIC_SIGNUP_ENABLED=True)
+@override_settings(PUBLIC_SIGNUP_ENABLED=True, RATELIMIT_ENABLE=False)
 class SignupAccessEnabledTests(TestCase):
     def setUp(self):
         self.client = APIClient()

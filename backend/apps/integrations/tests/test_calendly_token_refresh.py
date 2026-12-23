@@ -66,7 +66,9 @@ class CalendlyTokenRefreshTests(TestCase):
         self.assertEqual(self.connection.credentials['refresh_token'], 'refresh-xyz')
         self.assertGreater(self.connection.expires_at, timezone.now())
 
-    @patch('apps.integrations.api.calendly._calendly_get')
+    # The refresh happens inside _calendly_get (via the auth headers), so patch the
+    # HTTP layer underneath it rather than _calendly_get itself.
+    @patch('apps.integrations.api.calendly.requests.get')
     @patch('apps.integrations.api.calendly.requests.post')
     def test_sync_refreshes_before_api_call(self, mock_post, mock_get):
         mock_post.return_value = MagicMock(
@@ -90,8 +92,9 @@ class CalendlyTokenRefreshTests(TestCase):
         count = sync_calendly_bookings(self.integration, self.workspace)
 
         self.assertEqual(count, 0)
-        mock_post.assert_called_once()
+        mock_post.assert_called_once()  # the token refresh
         mock_get.assert_called_once()
+        self.assertEqual(mock_get.call_args.kwargs['headers']['Authorization'], 'Bearer fresh-token')
 
     @patch('apps.integrations.api.calendly.requests.post')
     def test_sync_raises_when_refresh_fails(self, mock_post):

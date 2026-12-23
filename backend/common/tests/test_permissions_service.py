@@ -88,42 +88,12 @@ class PermissionsServiceTests(TestCase):
             )
         )
 
-    def test_sales_rep_can_read_create_event_scoped_expenses(self):
+    def test_event_era_areas_grant_nothing(self):
+        # Budgets and expenses went with the events product; no role has them.
         from common.permissions_service import check_scoped_permission
 
-        self.assertTrue(
-            check_scoped_permission(
-                self.sales_rep, self.ws_id, 'expenses', 'read'
-            )
-        )
-        self.assertTrue(
-            check_scoped_permission(
-                self.sales_rep, self.ws_id, 'expenses', 'create'
-            )
-        )
-        self.assertFalse(
-            check_scoped_permission(
-                self.sales_rep, self.ws_id, 'expenses', 'edit'
-            )
-        )
-
-    def test_event_manager_can_create_budgets(self):
-        event_manager = User.objects.create_user(
-            email='em@example.com',
-            password='testpass123',
-        )
-        WorkspaceMembership.objects.create(
-            workspace=self.workspace,
-            user=event_manager,
-            role='event_manager',
-            is_active=True,
-        )
-        self.assertTrue(
-            check_permission(event_manager, self.ws_id, 'budget', 'create')
-        )
-        self.assertTrue(
-            check_permission(event_manager, self.ws_id, 'budget', 'edit')
-        )
+        self.assertFalse(check_scoped_permission(self.sales_rep, self.ws_id, 'expenses', 'read'))
+        self.assertFalse(check_permission(self.sales_rep, self.ws_id, 'budget', 'create'))
 
     def test_require_permission_raises_for_viewer_delete(self):
         with self.assertRaises(PermissionDenied):

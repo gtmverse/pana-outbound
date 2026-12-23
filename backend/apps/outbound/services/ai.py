@@ -133,6 +133,16 @@ class ProspectEmailsDraft(BaseModel):
     emails: list[ProspectEmailDraft]
 
 
+class CompanyResearch(BaseModel):
+    what_they_do: str
+    who_they_sell_to: str
+    # Specific, checkable facts stated on their site (products, launches, named
+    # customers, markets, numbers, open roles).
+    details: list[str]
+    # Where the seller's offering plausibly meets this company, each tied to a detail.
+    angles: list[str]
+
+
 CommandType = Literal["add_segment", "pause_segment", "resume_segment", "set_reply_mode", "set_booking_url", "none"]
 
 
@@ -546,6 +556,32 @@ def write_opener(*, profile: dict, prospect: dict) -> str:
     return _parse(Opener, system=system, prompt=prompt, effort="low", max_tokens=1000).opener.strip()
 
 
+def research_company(*, seller: dict, company: str, url: str, site_text: str) -> CompanyResearch:
+    """Notes on a prospect's company from its website, for Quill to write from."""
+    if sandbox.ai_enabled():
+        return sandbox.research_company(company, url)
+    system = (
+        "You research a B2B company from its own website so a salesperson can write a relevant, "
+        "specific cold email. Report only what the website text states; never guess or add outside "
+        "knowledge. Be concrete: product names, named customers, markets, numbers, launches, open roles."
+    )
+    prompt = (
+        "<seller>\n" + json.dumps(seller, ensure_ascii=False) + "\n</seller>\n"
+        f"<company name={json.dumps(company)} url={json.dumps(url)}>\n{site_text}\n</company>\n\n"
+        "Write research notes on the company (not the seller):\n"
+        "- what_they_do: one or two plain sentences.\n"
+        "- who_they_sell_to: their customers, one sentence; empty if the site doesn't say.\n"
+        "- details: up to 6 specific facts from the site, each one short sentence a reader could verify there. "
+        "Skip generic claims like 'leading provider' or 'innovative'.\n"
+        "- angles: up to 3 ways the seller's offering could matter to this company, each tied to one of the "
+        "details. Empty if there is no honest connection."
+    )
+    notes = _parse(CompanyResearch, system=system, prompt=prompt, effort="low", max_tokens=3000)
+    notes.details = [d.strip() for d in notes.details if d.strip()][:6]
+    notes.angles = [a.strip() for a in notes.angles if a.strip()][:3]
+    return notes
+
+
 def write_prospect_emails(
     *, profile: dict, prospect: dict, brief: list[dict], sent: list[dict] | None = None
 ) -> ProspectEmailsDraft:
@@ -569,7 +605,8 @@ def write_prospect_emails(
         "Plain text, no hype, no buzzwords, no fake familiarity, one clear low-friction ask per email. "
         "Use only facts given about the seller and the prospect; never invent results, customers, "
         "news or events. If the prospect facts are thin, be specific about their role and company "
-        "rather than making things up."
+        "rather than making things up. prospect.company_research, when present, comes from the "
+        "prospect's own website: it is the best material for making an email specific."
     )
     prompt = (
         "<seller_profile>\n" + json.dumps(profile, ensure_ascii=False) + "\n</seller_profile>\n"
@@ -591,6 +628,18 @@ def write_prospect_emails(
         f"- Return exactly {remaining} emails, in order.\n"
         "- Under 110 words per email; subject under 7 words, lowercase is fine, no clickbait.\n"
         "- Email 1 (if you write it) greets them by first name and opens with something specific to them or their company.\n"
+        "- Fit the email to their role: founders and C-level get the business outcome in fewer words; "
+        "VPs, heads and directors get what changes for their team; managers and individual contributors "
+        "get the day-to-day workflow. Use their department to pick which of the seller's value props to lead with.\n"
+        "- Write for their country: British spelling for the UK, Ireland, Australia, New Zealand and India, "
+        "American spelling for the US and Canada; keep the tone a little more formal for Germany, France, "
+        "Japan and similar markets. Don't mention their city or country unless it truly matters to the point.\n"
+        "- months_in_current_role under 6 means they're new in the role: a new-role angle can fit, once. "
+        "Use previous_role, company_headcount_growth_12m, company_founded or company_tech only when it makes "
+        "the point sharper, never as small talk.\n"
+        "- When company_research is given, build email 1 around one of its details (and an angle, if one fits), "
+        "and let a follow-up use a different detail. Mention a detail plainly; don't claim to have read more "
+        "than that, and don't list several.\n"
         "- Follow-ups refer to the earlier email briefly and add one new reason to reply; "
         "each says something different.\n"
         "- End each email with {sender_name} on its own line (keep that placeholder exactly). "
