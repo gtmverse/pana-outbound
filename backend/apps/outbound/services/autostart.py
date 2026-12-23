@@ -176,8 +176,10 @@ def dispatch(job: AutostartJob) -> None:
 # -------------------------------------------------------------------- run
 
 
-def apply_analysis(profile: CompanyProfile, analysis: ai.CompanyAnalysis, *, source_text: str = "") -> None:
+def apply_analysis(profile: CompanyProfile, analysis: ai.CompanyAnalysis, *, source_text: str = "", logo_url: str | None = None) -> None:
     profile.company_name = analysis.company_name[:255]
+    if logo_url is not None:
+        profile.logo_url = logo_url[:1000]
     profile.summary = analysis.summary
     profile.offering = analysis.offering
     profile.value_props = analysis.value_props
@@ -226,9 +228,10 @@ def _learn(job: AutostartJob, profile: CompanyProfile, user_id) -> ai.CompanyAna
     profile.save(update_fields=["status", "error", "updated_at"])
 
     text = ""
+    site_meta: dict = {}
     if job.website_url:
         try:
-            text = fetch_site_text(job.website_url)
+            text = fetch_site_text(job.website_url, meta=site_meta)
         except WebsiteFetchError as exc:
             raise ai.AIError(str(exc)) from exc
         if len(text) < 200:
@@ -246,7 +249,7 @@ def _learn(job: AutostartJob, profile: CompanyProfile, user_id) -> ai.CompanyAna
         credits.release(reservation)
         raise
     credits.confirm(reservation, user_id=user_id)
-    apply_analysis(profile, analysis, source_text=text)
+    apply_analysis(profile, analysis, source_text=text, logo_url=site_meta.get("logo_url") if job.website_url else None)
     _set_step(job, "learn", "done", profile.summary or profile.offering or profile.company_name)
     return analysis
 
@@ -314,6 +317,54 @@ def _activate(campaign: AutopilotCampaign) -> None:
     campaign.pause_reason = ""
     campaign.save(update_fields=["status", "pause_reason", "updated_at"])
     ensure_sequence_active(campaign)
+
+
+def launch_segment(workspace, icp: ICP, *, user=None) -> AutopilotCampaign:
+    """A segment the user built (a people search), run the way autostart runs
+    its own: autopilot mode, every healthy mailbox, no review step.
+
+    Without a mailbox the campaign waits in draft and connecting one starts it
+    (on_mailbox_ready); without credits it pauses and a top-up resumes it. The
+    first pass (sourcing + drafting) runs in the background either way, so the
+    segment shows sample prospects right away. Launching the same segment twice
+    returns the campaign already running it.
+    """
+    from apps.outbound.services.autopilot import PAUSE_OUT_OF_CREDITS
+    from apps.outbound.services.campaign_builder import auto_create_campaign
+
+    existing = (
+        AutopilotCampaign.objects.filter(workspace=workspace, icp=icp)
+        .exclude(status__in=(AutopilotCampaign.Status.STOPPED, AutopilotCampaign.Status.COMPLETED))
+        .first()
+    )
+    if existing:
+        return existing
+
+    mailboxes = healthy_workspace_mailboxes(workspace.id)
+    campaign = auto_create_campaign(
+        workspace=workspace,
+        icp=icp,
+        mailbox_ids=[m.id for m in mailboxes],
+        mode=AutopilotCampaign.Mode.AUTOPILOT,
+        user=user,
+        auto_created=True,
+        allow_no_mailbox=True,
+    )
+    if not mailboxes:
+        campaign.pause_reason = "Connect a mailbox to start sending."
+        campaign.save(update_fields=["pause_reason", "updated_at"])
+    elif credits.available_credits(workspace.id) < credits.cost_per_lead():
+        campaign.status = AutopilotCampaign.Status.PAUSED
+        campaign.pause_reason = PAUSE_OUT_OF_CREDITS
+        campaign.save(update_fields=["status", "pause_reason", "updated_at"])
+    else:
+        _activate(campaign)
+
+    from apps.outbound.tasks import run_autopilot_campaign
+
+    campaign_id = str(campaign.id)
+    transaction.on_commit(lambda: run_autopilot_campaign.delay(campaign_id, force=True))
+    return campaign
 
 
 def _first_tick(job: AutostartJob, campaigns: list[AutopilotCampaign], can_send: bool) -> None:

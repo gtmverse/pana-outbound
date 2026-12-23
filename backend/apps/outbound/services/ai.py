@@ -58,6 +58,37 @@ class ICPDraft(BaseModel):
     fit_score: int = Field(default=0, description="0-100 fit of this segment for the offering")
 
 
+class SearchPlan(BaseModel):
+    """A plain-language prospect search turned into what can actually be run."""
+
+    name: str
+    description: str
+    filters: ApolloFilters
+    persona: Persona
+    exclusions: Exclusions
+    fit_score: int = Field(default=0, description="0-100 fit of this segment for the seller")
+    # Criteria only each company's own website can answer, phrased as a yes/no
+    # question about the site, e.g. "Has a free trial button on the website".
+    site_checks: list[str] = Field(default_factory=list)
+    # Criteria that could not be applied exactly: approximations made, or
+    # parts of the request no filter covers (e.g. revenue). Short, plain.
+    notes: list[str] = Field(default_factory=list)
+
+
+SiteAnswer = Literal["yes", "no", "unclear"]
+
+
+class SiteCheckResult(BaseModel):
+    check: str
+    answer: SiteAnswer
+    # The short phrase on the site that decided it; "" when unclear.
+    evidence: str
+
+
+class SiteCheckVerdicts(BaseModel):
+    results: list[SiteCheckResult]
+
+
 class CompanyAnalysis(BaseModel):
     company_name: str
     summary: str
@@ -78,6 +109,13 @@ class SequenceStepDraft(BaseModel):
 
 class SequenceDraft(BaseModel):
     steps: list[SequenceStepDraft]
+
+
+class LinkedInCopy(BaseModel):
+    # Connection request note, under 280 characters; "" when no invite step.
+    invite_note: str
+    # One message per LinkedIn message step, in order.
+    messages: list[str]
 
 
 class Opener(BaseModel):
@@ -468,6 +506,28 @@ def write_sequence(profile: dict, icp: dict, *, steps: int = 3) -> SequenceDraft
     return _parse(SequenceDraft, system=system, prompt=prompt, effort="medium", max_tokens=6000)
 
 
+def write_linkedin_copy(profile: dict, icp: dict, *, invite: bool, messages: int) -> LinkedInCopy:
+    """LinkedIn invite note and follow-up messages for a segment (templates with placeholders)."""
+    if sandbox.ai_enabled():
+        return sandbox.write_linkedin_copy(profile, icp, invite=invite, messages=messages)
+    system = (
+        "You write short, human LinkedIn outreach for B2B sellers. No pitch in the "
+        "connection note, no hype, no fake familiarity. Never claim results or "
+        "customers the seller profile does not state."
+    )
+    prompt = (
+        "<seller_profile>\n" + json.dumps(profile, ensure_ascii=False) + "\n</seller_profile>\n"
+        "<target_icp>\n" + json.dumps(icp, ensure_ascii=False) + "\n</target_icp>\n\n"
+        + ("Write a connection request note under 250 characters: why connecting makes sense for them, no ask.\n"
+           if invite else "Leave invite_note empty.\n")
+        + f"Write {messages} LinkedIn message(s) sent after they accept, in order. The first opens a "
+        "conversation with one relevant question; later ones add one new reason to talk and a light ask. "
+        "Under 60 words each, no subject line, no links.\n"
+        "Use only these placeholders: {first_name}, {company}, {job_title}. Sign nothing."
+    )
+    return _parse(LinkedInCopy, system=system, prompt=prompt, effort="low", max_tokens=3000)
+
+
 def write_opener(*, profile: dict, prospect: dict) -> str:
     """One-sentence personalized first line for a prospect."""
     if sandbox.ai_enabled():
@@ -565,3 +625,51 @@ def interpret_command(context: dict, text: str) -> AgentPlan:
         "<instruction>\n" + text + "\n</instruction>"
     )
     return _parse(AgentPlan, system=system, prompt=prompt, effort="low", max_tokens=3000)
+
+
+def plan_prospect_search(text: str, profile_summary: str = "") -> SearchPlan:
+    """Turn any free-text prospect request into Apollo filters + website checks."""
+    if sandbox.ai_enabled():
+        return sandbox.plan_prospect_search(text)
+    system = (
+        "You turn a plain-language request for B2B prospects into a search that can "
+        "actually run. People search runs on Apollo filters. Anything about what a "
+        "company shows on its own website (a free trial button, pricing page, a "
+        "Shopify store, hiring page, a chat widget, SOC 2 badge) becomes a site check "
+        "that is verified by reading each company's website. Be honest: never pretend "
+        "a filter exists when it does not."
+    )
+    context = f"About the seller (use only to pick sensible titles when the request names none): {profile_summary}\n\n" if profile_summary else ""
+    prompt = (
+        f"{context}Request:\n<request>\n{text}\n</request>\n\n"
+        "Return one search plan:\n"
+        "- name: a short segment name (max 8 words). description: one sentence.\n"
+        "- filters: Apollo filters matching the request exactly; do not widen or narrow it. "
+        "If the request names companies but no people, pick the 2-5 titles most likely to buy "
+        "for the seller (or decision makers when the seller is unknown).\n"
+        "- site_checks: 0-3 yes/no questions about each company's website, only for criteria "
+        "the request states that only the website shows.\n"
+        "- notes: each approximation you made (e.g. '30+ sales reps' approximated by company size "
+        "51-1000) and each criterion no filter or site check covers (e.g. revenue). Max 4, short.\n"
+        "- persona: the buyer's likely pains and a one-sentence outreach angle. fit_score 0-100.\n\n"
+        + FILTER_GUIDE
+    )
+    return _parse(SearchPlan, system=system, prompt=prompt, effort="low", max_tokens=4000)
+
+
+def check_site(domain: str, site_text: str, checks: list[str]) -> list[SiteCheckResult]:
+    """Answer each yes/no site check from the company's website text."""
+    if sandbox.ai_enabled():
+        return sandbox.check_site(domain, checks)
+    system = (
+        "You check facts about a company's website from its page text. Answer yes only "
+        "when the text clearly shows it, no when the text clearly shows it is absent or "
+        "contradicts it, and unclear otherwise. Quote the deciding phrase as evidence."
+    )
+    prompt = (
+        f"Website: {domain}\n<website_text>\n{site_text}\n</website_text>\n\n"
+        "Questions (answer every one, in order, copying each question into `check`):\n"
+        + "\n".join(f"- {c}" for c in checks)
+    )
+    verdicts = _parse(SiteCheckVerdicts, system=system, prompt=prompt, effort="low", max_tokens=2000)
+    return verdicts.results

@@ -17,6 +17,7 @@ from apps.outbound.api.serializers import (
     AccountSerializer,
     AnalyzeSerializer,
     AutoCreateSerializer,
+    WriteCopySerializer,
     AutostartSerializer,
     CampaignLeadSerializer,
     CampaignSerializer,
@@ -28,6 +29,8 @@ from apps.outbound.api.serializers import (
     EventProspectStartSerializer,
     ICPFromTextSerializer,
     ICPSerializer,
+    ProspectSearchSerializer,
+    SiteCheckSerializer,
 )
 from apps.outbound.models import (
     Account,
@@ -39,7 +42,8 @@ from apps.outbound.models import (
     ICP,
 )
 from apps.outbound.services import ai, apollo_sourcing, autopilot, credits
-from apps.outbound.services.campaign_builder import CampaignBuildError, auto_create_campaign
+from apps.outbound.services import channels
+from apps.outbound.services.campaign_builder import CampaignBuildError, auto_create_campaign, write_plan_copy
 from apps.outbound.services.website import block_reason, normalize_url
 from apps.workspaces.models import Workspace
 from common.mixins import WorkspaceModulePermissionMixin
@@ -499,6 +503,98 @@ class ICPPreviewView(OutboundView, APIView):
             return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
 
 
+class ICPAutostartView(OutboundView, APIView):
+    """POST: run this segment on autopilot now (no mailbox or budget step).
+    Answers with the campaign; it waits for a mailbox when none is connected."""
+
+    area = "segments"
+    method_actions = {"POST": "create"}
+
+    def post(self, request, workspace_id, icp_id):
+        from apps.outbound.services.autostart import launch_segment
+
+        icp = get_object_or_404(ICP, pk=icp_id, workspace_id=workspace_id)
+        try:
+            campaign = launch_segment(self.workspace(), icp, user=request.user)
+        except CampaignBuildError as exc:
+            return _error(str(exc))
+        except credits.InsufficientCredits:
+            return _error("Not enough credits to write the campaign emails.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        except ai.AIError as exc:
+            return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_201_CREATED)
+
+
+# -------------------------------------------------------- free-text search
+
+
+class ProspectSearchView(OutboundView, APIView):
+    """Describe who you want in words; see who matches (free).
+
+    POST {text} plans the search with AI and returns the first page.
+    POST {plan, page} re-runs an edited plan or fetches another page (no AI).
+    """
+
+    area = "segments"
+    method_actions = {"POST": "read"}
+
+    def post(self, request, workspace_id):
+        from apps.outbound.services import prospect_search
+
+        serializer = ProspectSearchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            if data.get("plan"):
+                plan = prospect_search.clean_plan(data["plan"])
+            else:
+                plan = prospect_search.plan(workspace_id, data["text"])
+        except ai.AIError as exc:
+            return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
+        if not any(plan["filters"].values()):
+            return _error("Add at least one detail about who to find, like a job title, industry or location.")
+        try:
+            page = prospect_search.search(workspace_id, plan, page=data["page"])
+        except apollo_sourcing.ApolloUnavailable as exc:
+            return _error(str(exc), status.HTTP_502_BAD_GATEWAY, plan=plan)
+        return Response({"plan": plan, **page})
+
+
+class ProspectSiteCheckView(OutboundView, APIView):
+    """Read each company's website and answer the search's website checks.
+
+    One batch (up to 10 sites) costs the same as reading a website, and only
+    when at least one site had not been checked before.
+    """
+
+    area = "segments"
+    method_actions = {"POST": "read"}
+
+    def post(self, request, workspace_id):
+        from apps.outbound.services import prospect_search
+
+        serializer = SiteCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        checks = prospect_search.clean_plan({"site_checks": serializer.validated_data["checks"]})["site_checks"]
+        domains = serializer.validated_data["domains"]
+        if not checks:
+            return _error("Add a website check first.")
+        uncached = [d for d in domains if prospect_search.cached_check(apollo_sourcing._domain(d), checks) is None]
+        cost = credits.action_cost(credits.ACTION_COMPANY_ANALYZE)
+        if uncached and credits.available_credits(workspace_id) < cost:
+            return _error("Not enough credits to check these websites.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        results, fresh = prospect_search.check_sites(domains, checks)
+        charged = 0
+        if fresh:
+            try:
+                charged = credits.charge_once(
+                    workspace_id, credits.ACTION_COMPANY_ANALYZE, user_id=request.user.id, reference="site-checks"
+                )
+            except credits.InsufficientCredits:
+                charged = 0  # checked already; don't fail the request over the charge
+        return Response({"results": results, "credits_charged": str(charged)})
+
+
 # ---------------------------------------------------------------- campaigns
 
 
@@ -534,6 +630,8 @@ def _create_campaign(request, workspace_id):
             budget=data.get("budget") or {},
             name=data.get("name") or "",
             user=request.user,
+            channel_steps=data.get("channel_steps"),
+            linkedin_connection_ids=[str(c) for c in data.get("linkedin_connection_ids") or []],
         )
     except CampaignBuildError as exc:
         return _error(str(exc))
@@ -552,6 +650,35 @@ class CampaignListView(OutboundView, APIView):
 
     def post(self, request, workspace_id):
         return _create_campaign(request, workspace_id)
+
+
+class CampaignWriteCopyView(OutboundView, APIView):
+    """POST {icp_id, channel_steps}: write the words for steps that have none.
+
+    Returns {"steps": [...]} with subject/body on emails and text on LinkedIn
+    invites and messages, for the user to review and edit before launch.
+    Steps that already have copy keep it; nothing is charged if none is missing.
+    """
+    area = "segments"
+    method_actions = {"POST": "create"}
+
+    def post(self, request, workspace_id):
+        serializer = WriteCopySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        workspace = get_object_or_404(Workspace, pk=workspace_id)
+        icp = get_object_or_404(ICP, pk=data["icp_id"], workspace_id=workspace_id)
+        try:
+            plan = channels.clean_steps(data["channel_steps"])
+            if channels.missing_copy(plan):
+                plan = write_plan_copy(workspace=workspace, icp=icp, plan=plan, user=request.user)
+        except (channels.ChannelPlanError, CampaignBuildError) as exc:
+            return _error(str(exc))
+        except credits.InsufficientCredits:
+            return _error("Not enough credits to write the messages.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        except ai.AIError as exc:
+            return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
+        return Response({"steps": plan})
 
 
 class CampaignAutoCreateView(OutboundView, APIView):
@@ -632,6 +759,10 @@ class CampaignActionView(OutboundView, APIView):
             campaign.pause_reason = ""
             campaign.save(update_fields=["status", "pause_reason", "updated_at"])
             autopilot.ensure_sequence_active(campaign)
+            if campaign.linkedin_sequence_id:
+                from apps.outbound.services import channels
+
+                channels.ensure_linkedin_active(campaign)
             from apps.outbound.tasks import run_autopilot_campaign
 
             cid = str(campaign.id)

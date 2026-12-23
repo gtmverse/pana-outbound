@@ -253,7 +253,14 @@ def enroll(campaign: AutopilotCampaign, cl: CampaignLead, *, queue_index: int = 
         return False
     cl.stage = Stage.ENROLLED
     cl.enrolled_at = timezone.now()
-    cl.save(update_fields=["stage", "enrolled_at", "updated_at"])
+    fields = ["stage", "enrolled_at", "updated_at"]
+    if campaign.linkedin_sequence_id:
+        from apps.outbound.services import channels
+
+        note = channels.enroll_linkedin(campaign, cl.lead)
+        cl.preview = {**(cl.preview or {}), "linkedin": note or "started"}
+        fields.append("preview")
+    cl.save(update_fields=fields)
     return True
 
 
@@ -287,7 +294,33 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
         cl.stage, cl.error = Stage.SKIPPED, "Already a prospect in this workspace."
         cl.save(update_fields=["stage", "error", "updated_at"])
         return cl
+    org = person.get("organization") or {}
+    domain = org.get("primary_domain") or org.get("website_url") or ""
+    if domain and not _passes_site_checks(campaign, cl, domain):
+        # Checked before the paid unlock, so a miss costs no Apollo credit.
+        return cl
     return unlock_and_draft(campaign, cl, profile, new=True)
+
+
+def _passes_site_checks(campaign: AutopilotCampaign, cl: CampaignLead, domain: str) -> bool:
+    """Website checks from a free-text search ("has a free trial button").
+
+    Records the outcome on the prospect's preview; skips the prospect unless
+    every check is a clear yes. True when the segment has no checks.
+    """
+    from apps.outbound.services import prospect_search
+
+    checks = prospect_search.site_checks_of(campaign.icp)
+    if not checks:
+        return True
+    result, _ = prospect_search.check_domain(domain, checks)
+    cl.preview = {**(cl.preview or {}), "site_check": result.get("status")}
+    if result.get("status") == prospect_search.MATCH:
+        cl.save(update_fields=["preview", "updated_at"])
+        return True
+    cl.stage, cl.error = Stage.SKIPPED, prospect_search.failed_reason(result)
+    cl.save(update_fields=["preview", "stage", "error", "updated_at"])
+    return False
 
 
 def _sequence_brief(campaign: AutopilotCampaign) -> list:
@@ -415,6 +448,16 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
         cl.save(update_fields=["stage", "error", "credits_spent", "updated_at"])
         return cl
 
+    if not is_event_lead(cl) and campaign.icp_id and not (cl.preview or {}).get("site_check") and (
+        (campaign.icp.filters or {}).get("site_checks")
+    ):
+        # The search result had no website, so the checks run on the full record.
+        org = full.get("organization") or {}
+        domain = org.get("primary_domain") or org.get("website_url") or ""
+        cl.save(update_fields=["credits_spent", "updated_at"])
+        if not _passes_site_checks(campaign, cl, domain):
+            return cl
+
     account = apollo_sourcing.upsert_account(campaign.workspace_id, full.get("organization") or {})
     lead = apollo_sourcing.upsert_lead(
         campaign.workspace_id, full, account=account, user=campaign.created_by, **_event_lead_fields(campaign, cl)
@@ -502,6 +545,11 @@ def sync_stages(campaign: AutopilotCampaign) -> None:
         campaign.campaign_leads.filter(stage=Stage.ENROLLED, lead_id__in=lead_ids).update(
             stage=stage, updated_at=timezone.now()
         )
+    if campaign.linkedin_sequence_id:
+        from apps.outbound.services import channels
+
+        # A reply on either channel ends the other one for that prospect.
+        channels.stop_other_channel(campaign)
 
 
 def approve_review(campaign: AutopilotCampaign) -> int:
@@ -740,7 +788,7 @@ def handle_exhausted(campaign: AutopilotCampaign) -> None:
         _notify(campaign, "autopilot.icp_exhausted", "No more new prospects match this ICP.")
 
 
-def run_campaign_locked(campaign_id) -> TickResult | None:
+def run_campaign_locked(campaign_id, *, force: bool = False) -> TickResult | None:
     """Run one tick unless another worker is already running this campaign."""
     from django.core.cache import cache
 
@@ -753,7 +801,7 @@ def run_campaign_locked(campaign_id) -> TickResult | None:
             .filter(pk=campaign_id)
             .first()
         )
-        return run_campaign(campaign) if campaign else None
+        return run_campaign(campaign, force=force) if campaign else None
     finally:
         cache.delete(key)
 

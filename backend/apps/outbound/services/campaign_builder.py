@@ -17,7 +17,7 @@ from apps.email_campaigns.models import (
 )
 from apps.email_campaigns.services.sender_pool import sync_primary_sender_fields
 from apps.outbound.models import AutopilotCampaign, CompanyProfile, ICP
-from apps.outbound.services import ai, credits
+from apps.outbound.services import ai, channels, credits
 
 
 class CampaignBuildError(Exception):
@@ -70,6 +70,40 @@ def _suggested_from(workspace, icp: ICP) -> str:
     return (site or "")[:500]
 
 
+def write_plan_copy(*, workspace, icp: ICP, plan: list[dict], user=None) -> list[dict]:
+    """Write the words for every step of a channel plan that has none yet.
+
+    Charged once (ACTION_SEQUENCE_WRITE). Steps that already have copy keep it.
+    Returns the plan with copy on every step.
+    """
+    profile = profile_payload(CompanyProfile.objects.filter(workspace=workspace).first())
+    target = icp_payload(icp)
+    reservation = credits.reserve(workspace.id, credits.ACTION_SEQUENCE_WRITE, reference=f"icp:{icp.id}")
+    try:
+        emails = []
+        n_emails = channels.email_count(plan)
+        if any(channels.needs_copy(s) for s in plan if s["channel"] == channels.EMAIL):
+            draft = ai.write_sequence(profile, target, steps=n_emails)
+            if not draft.steps:
+                raise CampaignBuildError("The AI did not return any emails; try again.")
+            emails = draft.steps[:n_emails]
+        li_copy = None
+        li = [s for s in channels.linkedin_steps(plan) if channels.needs_copy(s)]
+        if li:
+            all_li = channels.linkedin_steps(plan)
+            li_copy = ai.write_linkedin_copy(
+                profile,
+                target,
+                invite=any(s["action"] == "invite" for s in all_li),
+                messages=sum(1 for s in all_li if s["action"] == "message"),
+            )
+    except Exception:
+        credits.release(reservation)
+        raise
+    credits.confirm(reservation, user_id=getattr(user, "id", None))
+    return channels.fill_copy(plan, emails, li_copy)
+
+
 def auto_create_campaign(
     *,
     workspace,
@@ -83,6 +117,8 @@ def auto_create_campaign(
     allow_no_mailbox: bool = False,
     steps: list[dict] | None = None,
     event_job=None,
+    channel_steps: list[dict] | None = None,
+    linkedin_connection_ids: list | None = None,
 ) -> AutopilotCampaign:
     """Write the sequence and create the campaign (status DRAFT).
 
@@ -91,12 +127,28 @@ def auto_create_campaign(
     steps: emails already written and reviewed ([{delay_days, subject, body}]);
     when given, no new sequence is written (and none is charged).
     event_job: makes this an event campaign (a fixed list instead of a search).
+    channel_steps: the planned email + LinkedIn sequence (see services.channels);
+    None keeps the classic three-email sequence.
+    linkedin_connection_ids: LinkedIn accounts that run the LinkedIn steps.
     """
     mailboxes = list(
         MailboxConnection.objects.filter(workspace=workspace, id__in=mailbox_ids or [])
     )
     if not mailboxes and not allow_no_mailbox:
         raise CampaignBuildError("Connect and select at least one mailbox to send from.")
+
+    plan: list[dict] = []
+    accounts: list = []
+    if channel_steps is not None and not steps:
+        try:
+            plan = channels.clean_steps(channel_steps)
+        except channels.ChannelPlanError as exc:
+            raise CampaignBuildError(str(exc)) from exc
+        if channels.is_multichannel(plan):
+            accounts = channels.connected_accounts(workspace.id, linkedin_connection_ids or [])
+            if not accounts:
+                raise CampaignBuildError("Connect and pick a LinkedIn account to run the LinkedIn steps.")
+    linkedin_copy = None
 
     if steps:
         draft = ai.SequenceDraft(steps=[
@@ -107,15 +159,25 @@ def auto_create_campaign(
             )
             for s in steps
         ])
+    elif plan:
+        # Multichannel plan: copy the user wrote or edited is used as-is; only
+        # steps without copy are written (and only then is writing charged).
+        if channels.missing_copy(plan):
+            plan = write_plan_copy(workspace=workspace, icp=icp, plan=plan, user=user)
+        draft = ai.SequenceDraft(steps=[
+            ai.SequenceStepDraft(delay_days=0, subject=s.get("subject") or "", body=s.get("body") or "")
+            for s in plan if s["channel"] == channels.EMAIL
+        ])
     else:
         profile = CompanyProfile.objects.filter(workspace=workspace).first()
         reservation = credits.reserve(
             workspace.id, credits.ACTION_SEQUENCE_WRITE, reference=f"icp:{icp.id}"
         )
         try:
-            draft = ai.write_sequence(profile_payload(profile), icp_payload(icp))
+            draft = ai.write_sequence(profile_payload(profile), icp_payload(icp), steps=3)
             if not draft.steps:
                 raise CampaignBuildError("The AI did not return any emails; try again.")
+            draft.steps = draft.steps[:3]
         except Exception:
             credits.release(reservation)
             raise
@@ -142,13 +204,23 @@ def auto_create_campaign(
             sync_primary_sender_fields(
                 sequence, [{"mailbox_id": str(m.id), "weight": 1} for m in mailboxes]
             )
+        planned_delays = channels.channel_delays(plan, channels.EMAIL) if plan else []
         for order, step in enumerate(draft.steps, start=1):
+            if order <= len(planned_delays):
+                delay = planned_delays[order - 1]
+            else:
+                delay = max(0, int(step.delay_days)) if order > 1 else 0
             SequenceStep.objects.create(
                 sequence=sequence,
                 step_order=order,
-                delay_days=max(0, int(step.delay_days)) if order > 1 else 0,
+                delay_days=delay,
                 subject=step.subject[:500],
                 body_html=text_to_html(step.body),
+            )
+        linkedin_sequence = None
+        if accounts:
+            linkedin_sequence = channels.build_linkedin_sequence(
+                workspace=workspace, name=name or icp.name, steps=plan, copy=linkedin_copy, accounts=accounts, user=user
             )
         campaign = AutopilotCampaign.objects.create(
             workspace=workspace,
@@ -163,6 +235,8 @@ def auto_create_campaign(
             auto_created=auto_created,
             source_website=_suggested_from(workspace, icp),
             event_job=event_job,
+            linkedin_sequence=linkedin_sequence,
+            channel_steps=plan,
             created_by=user,
         )
         if mailboxes:

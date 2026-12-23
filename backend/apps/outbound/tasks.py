@@ -20,10 +20,12 @@ def run_active_autopilot_campaigns() -> dict:
 
 
 @shared_task(name="apps.outbound.tasks.run_autopilot_campaign", time_limit=900, soft_time_limit=840)
-def run_autopilot_campaign(campaign_id: str) -> dict:
+def run_autopilot_campaign(campaign_id: str, force: bool = False) -> dict:
+    """force=True: the first pass over a campaign that is not live yet (no
+    mailbox or credits), so the new segment still shows prospects."""
     from apps.outbound.services.autopilot import run_campaign_locked
 
-    result = run_campaign_locked(campaign_id)
+    result = run_campaign_locked(campaign_id, force=force)
     return result.__dict__ if result else {"status": "skipped"}
 
 
@@ -44,8 +46,9 @@ def analyze_company_profile(workspace_id: str, user_id: str | None = None) -> di
         profile.save(update_fields=["status", "error", "updated_at"])
         return {"status": "failed", "error": message}
 
+    site_meta: dict = {}
     try:
-        text = fetch_site_text(profile.website_url)
+        text = fetch_site_text(profile.website_url, meta=site_meta)
     except WebsiteFetchError as exc:
         return fail(str(exc))
     if len(text) < 200:
@@ -68,7 +71,7 @@ def analyze_company_profile(workspace_id: str, user_id: str | None = None) -> di
 
     from apps.outbound.services.autostart import apply_analysis, create_icps
 
-    apply_analysis(profile, analysis, source_text=text)
+    apply_analysis(profile, analysis, source_text=text, logo_url=site_meta.get("logo_url", ""))
     icps = create_icps(workspace_id, analysis.icps, user_id=user_id)
     return {"status": "ready", "icps": len(icps)}
 

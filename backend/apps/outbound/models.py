@@ -30,6 +30,8 @@ class CompanyProfile(models.Model):
     )
     website_url = models.URLField(max_length=500, blank=True, default="")
     company_name = models.CharField(max_length=255, blank=True, default="")
+    # The site's own icon/logo, found while reading the homepage.
+    logo_url = models.URLField(max_length=1000, blank=True, default="")
     summary = models.TextField(blank=True, default="")
     offering = models.TextField(blank=True, default="")
     value_props = models.JSONField(default=list, blank=True)
@@ -225,6 +227,19 @@ class AutopilotCampaign(models.Model):
         blank=True,
         related_name="autopilot_campaign",
     )
+    # LinkedIn steps of a multichannel sequence run on the LinkedIn engine
+    # (view profile, connection request, message); email steps on email_sequence.
+    linkedin_sequence = models.OneToOneField(
+        "linkedin_campaigns.LinkedInSequence",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="autopilot_campaign",
+    )
+    # The planned sequence across channels, in order:
+    # [{"channel": "email"|"linkedin", "action": "email"|"view_profile"|"invite"|"message", "wait_days": int}]
+    # wait_days counts from the previous step. Empty = the classic email-only sequence.
+    channel_steps = models.JSONField(default=list, blank=True)
     # Budget. Every field is optional; with none set the campaign runs until
     # the workspace runs out of credits.
     max_total_credits = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)

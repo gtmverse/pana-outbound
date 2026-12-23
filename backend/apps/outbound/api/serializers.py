@@ -11,6 +11,8 @@ FILTER_KEYS = (
     "q_organization_keyword_tags",
     "organization_industries",
     "technologies",
+    # Website checks from a free-text search, e.g. "Has a free trial button".
+    "site_checks",
 )
 
 
@@ -31,12 +33,12 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = CompanyProfile
         fields = [
-            "website_url", "company_name", "summary", "offering", "value_props",
+            "website_url", "company_name", "logo_url", "summary", "offering", "value_props",
             "proof_points", "target_customers", "competitors", "tone",
             "description", "booking_url", "reply_mode",
             "status", "error", "analyzed_at",
         ]
-        read_only_fields = ["status", "error", "analyzed_at"]
+        read_only_fields = ["status", "error", "analyzed_at", "logo_url"]
 
     def validate(self, attrs):
         for key in ("value_props", "proof_points", "target_customers", "competitors"):
@@ -169,7 +171,7 @@ class CampaignSerializer(serializers.ModelSerializer):
             "id", "name", "icp", "icp_name", "status", "pause_reason", "mode",
             "mailbox_ids", "email_sequence", "budget", "stats", "review_batch_size",
             "review_approved", "performance", "capacity_weight", "auto_created", "fit_score",
-            "source_website", "last_run_at", "created_at", "updated_at",
+            "source_website", "channel_steps", "linkedin_sequence", "last_run_at", "created_at", "updated_at",
         ]
         read_only_fields = fields
 
@@ -210,6 +212,15 @@ class AutoCreateSerializer(serializers.Serializer):
     mode = serializers.ChoiceField(choices=AutopilotCampaign.Mode.choices, default=AutopilotCampaign.Mode.REVIEW_FIRST)
     budget = BudgetSerializer(required=False)
     name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    # Multichannel plan: [{"channel": "email"|"linkedin", "action": ..., "wait_days": n}].
+    # Left out = the classic 3-email sequence.
+    channel_steps = serializers.ListField(child=serializers.DictField(), required=False, allow_empty=True, max_length=20)
+    linkedin_connection_ids = serializers.ListField(child=serializers.UUIDField(), required=False, allow_empty=True)
+
+
+class WriteCopySerializer(serializers.Serializer):
+    icp_id = serializers.UUIDField()
+    channel_steps = serializers.ListField(child=serializers.DictField(), allow_empty=False, max_length=20)
 
 
 class CampaignLeadSerializer(serializers.ModelSerializer):
@@ -250,3 +261,19 @@ class AccountSerializer(serializers.ModelSerializer):
             "id", "name", "domain", "industry", "employee_count", "city", "country",
             "linkedin_url", "website_url", "technologies", "contacts_count", "created_at",
         ]
+
+
+class ProspectSearchSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+    plan = serializers.DictField(required=False)
+    page = serializers.IntegerField(min_value=1, max_value=500, default=1)
+
+    def validate(self, attrs):
+        if not (attrs.get("text") or "").strip() and not attrs.get("plan"):
+            raise serializers.ValidationError("Describe who you want to find.")
+        return attrs
+
+
+class SiteCheckSerializer(serializers.Serializer):
+    checks = serializers.ListField(child=serializers.CharField(max_length=200), min_length=1, max_length=3)
+    domains = serializers.ListField(child=serializers.CharField(max_length=255), min_length=1, max_length=10)
