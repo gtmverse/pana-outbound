@@ -133,6 +133,11 @@ class Account(models.Model):
     website_url = models.URLField(max_length=500, blank=True, default="")
     technologies = models.JSONField(default=list, blank=True)
     raw = models.JSONField(default=dict, blank=True)
+    # What Quill learned from the company's website: {what_they_do,
+    # who_they_sell_to, details[], angles[], source_url}. Shared by everyone
+    # emailed at this company; refreshed after company_research.RESEARCH_TTL.
+    research = models.JSONField(default=dict, blank=True)
+    researched_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

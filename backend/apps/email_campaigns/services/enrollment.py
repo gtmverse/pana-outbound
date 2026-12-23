@@ -373,7 +373,78 @@ def _schedule_action_trigger_send(
     return _at_window_start(sequence, day)
 
 
+def _recipient_zone(sequence: EmailSequence, lead: Lead | None):
+    """The lead's own zone when the sequence sends in recipient time, else None."""
+    if lead is None or not getattr(sequence, 'use_recipient_timezone', False):
+        return None
+    name = (getattr(lead, 'local_timezone', '') or '').strip()
+    if not name or name == (sequence.timezone or 'UTC'):
+        return None
+    try:
+        return zoneinfo.ZoneInfo(name)
+    except Exception:
+        return None
+
+
+def _shift_to_recipient_window(
+    sequence: EmailSequence,
+    slot: datetime,
+    zone,
+    *,
+    floor: datetime,
+) -> datetime:
+    """
+    Move a slot from the sequence's window to the same point of the window in
+    the recipient's zone, on the same calendar date (or the next allowed one),
+    never earlier than ``floor``. Keeps the capacity spacing between sends.
+    """
+    seq_tz = _sequence_tz(sequence)
+    start, end = _window_bounds(sequence)
+    allowed = _allowed_weekdays(sequence)
+    local = slot.astimezone(seq_tz)
+    day = local.date()
+    seq_start = datetime.combine(day, start, tzinfo=seq_tz)
+    window_secs = (datetime.combine(day, end, tzinfo=seq_tz) - seq_start).total_seconds()
+    offset = min(max(0.0, (local - seq_start).total_seconds()), max(0.0, window_secs - 60))
+    for _ in range(14):
+        if day.weekday() in allowed:
+            win_start = datetime.combine(day, start, tzinfo=zone)
+            win_end = datetime.combine(day, end, tzinfo=zone)
+            target = max(win_start + timedelta(seconds=offset), floor)
+            if target < win_end:
+                return target.astimezone(timezone.get_current_timezone())
+        day = day + timedelta(days=1)
+    return slot
+
+
 def _compute_next_send_at(
+    sequence: EmailSequence,
+    step: SequenceStep,
+    *,
+    base_time: datetime | None = None,
+    queue_index: int = 0,
+    lead: Lead | None = None,
+) -> datetime:
+    """
+    Schedule within the send window. When the sequence sends in recipient
+    time and the lead's zone is known, the slot moves into their window.
+    """
+    slot = _compute_sequence_slot(
+        sequence, step, base_time=base_time, queue_index=queue_index
+    )
+    zone = _recipient_zone(sequence, lead)
+    if zone is None:
+        return slot
+    now = timezone.now()
+    base = base_time or now
+    floor = max(
+        base + timedelta(days=step.delay_days, hours=step.delay_hours),
+        now + timedelta(seconds=BEAT_PICKUP_BUFFER_SECONDS),
+    )
+    return _shift_to_recipient_window(sequence, slot, zone, floor=floor)
+
+
+def _compute_sequence_slot(
     sequence: EmailSequence,
     step: SequenceStep,
     *,
@@ -448,6 +519,7 @@ def defer_enrollment_to_next_capacity_day(enrollment: SequenceEnrollment) -> dat
             step,
             base_time=_at_window_start(sequence, tomorrow),
             queue_index=0,
+            lead=enrollment.lead,
         )
     enrollment.next_send_at = next_at
     enrollment.save(update_fields=['next_send_at'])
@@ -482,7 +554,7 @@ def rebalance_sequence_send_schedule(sequence: EmailSequence) -> int:
     SequenceEnrollment.objects.filter(id__in=ids).update(next_send_at=None)
 
     base = timezone.now()
-    for enrollment in SequenceEnrollment.objects.filter(id__in=ids).order_by(
+    for enrollment in SequenceEnrollment.objects.filter(id__in=ids).select_related('lead').order_by(
         'enrolled_at',
         'id',
     ):
@@ -497,6 +569,7 @@ def rebalance_sequence_send_schedule(sequence: EmailSequence) -> int:
             step,
             base_time=base,
             queue_index=0,
+            lead=enrollment.lead,
         )
         enrollment.save(update_fields=['current_step_order', 'next_send_at'])
         updated += 1
@@ -539,6 +612,7 @@ def enroll_lead_in_sequence(
                     sequence,
                     first_step,
                     queue_index=queue_index,
+                    lead=lead,
                 )
                 if first_step
                 else None
@@ -576,6 +650,7 @@ def enroll_lead_in_sequence(
             sequence,
             first_step,
             queue_index=queue_index,
+            lead=lead,
         ),
     )
 
@@ -863,6 +938,7 @@ def advance_enrollment_after_send(enrollment: SequenceEnrollment) -> None:
         next_step,
         base_time=enrollment.last_sent_at,
         queue_index=0,
+        lead=enrollment.lead,
     )
     enrollment.save(
         update_fields=['current_step_order', 'next_send_at', 'last_sent_at']

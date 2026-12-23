@@ -80,6 +80,18 @@ def fake_prospect_emails(*, profile, prospect, brief, sent=None):
     ])
 
 
+def fake_research(*, seller, company, url, site_text):
+    """Stand-in for the website research notes."""
+    from apps.outbound.services.ai import CompanyResearch
+
+    return CompanyResearch(
+        what_they_do=f"{company} sells billing software.",
+        who_they_sell_to="Finance teams.",
+        details=[f"{company} launched usage-based invoicing."],
+        angles=["New product launch needs pipeline."],
+    )
+
+
 class AutopilotTestBase(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(email="owner@test.com", password="secret123")
@@ -130,6 +142,10 @@ class AutopilotTestBase(TestCase):
 
     writer = staticmethod(fake_prospect_emails)
 
+    @staticmethod
+    def site(url, **kw):
+        return f"[Page] {url}\nWe make billing software."
+
     def run_tick(self, rows, *, unlock=None):
         unlock = unlock or (lambda apollo_id, workspace_id=None: full_person(apollo_id))
         pages = [rows, []]
@@ -144,7 +160,9 @@ class AutopilotTestBase(TestCase):
         with patch("apps.outbound.services.apollo_sourcing.fetch_next_page", side_effect=fake_page), \
                 patch("apps.outbound.services.apollo_sourcing.unlock_person", side_effect=unlock), \
                 patch("apps.outbound.services.ai.write_opener", return_value="Saw Acme is hiring SDRs."), \
-                patch("apps.outbound.services.ai.write_prospect_emails", side_effect=self.writer):
+                patch("apps.outbound.services.ai.write_prospect_emails", side_effect=self.writer), \
+                patch("apps.outbound.services.website.fetch_site_text", side_effect=self.site), \
+                patch("apps.outbound.services.ai.research_company", side_effect=fake_research):
             return autopilot.run_campaign(self.campaign)
 
 

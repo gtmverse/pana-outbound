@@ -120,6 +120,9 @@ class Lead(models.Model):
     city = models.CharField(max_length=100, blank=True)
     state = models.CharField(max_length=100, blank=True)
     country = models.CharField(max_length=100, blank=True)
+    # The person's own IANA time zone (e.g. "America/Chicago"), from enrichment.
+    # Sequences with use_recipient_timezone send inside their window in this zone.
+    local_timezone = models.CharField(max_length=64, blank=True, default="")
     website = models.URLField(max_length=500, blank=True)
     profile_image_url = models.URLField(max_length=1000, blank=True, default='')
 

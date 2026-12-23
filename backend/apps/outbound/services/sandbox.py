@@ -143,6 +143,24 @@ def write_opener(prospect: dict) -> str:
     ])
 
 
+def research_company(company: str, url: str):
+    """Deterministic stand-in for website research."""
+    from apps.outbound.services import ai
+
+    name = company or "The company"
+    rng = _rng("research", company, url)
+    market = rng.choice(["mid-market SaaS teams", "retail brands", "healthcare providers", "logistics operators"])
+    return ai.CompanyResearch(
+        what_they_do=f"{name} sells software to {market}.",
+        who_they_sell_to=market.capitalize() + ".",
+        details=[
+            f"{name} lists {rng.randint(3, 9)} open roles on its careers page.",
+            f"{name} recently launched a new {rng.choice(['analytics', 'integrations', 'self-serve'])} product.",
+        ],
+        angles=[f"A growing team at {name} needs a steady flow of qualified pipeline."],
+    )
+
+
 def write_prospect_emails(prospect: dict, brief: list[dict]):
     """Rule-based stand-in: each email built around the prospect's details."""
     from apps.outbound.services import ai

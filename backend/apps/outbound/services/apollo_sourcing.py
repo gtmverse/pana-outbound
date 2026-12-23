@@ -252,6 +252,10 @@ def upsert_lead(workspace_id, person: dict, *, account: Account | None, user=Non
         "website": (org.get("website_url") or "")[:500],
     }
 
+    from apps.leads.services.local_timezone import resolve as resolve_timezone
+
+    local_tz = resolve_timezone(person.get("time_zone"), person.get("country"))
+
     existing = Lead.objects.filter(
         workspace_id=workspace_id, apollo_person_id=str(person.get("id"))
     ).first() or find_duplicate_lead(
@@ -268,6 +272,9 @@ def upsert_lead(workspace_id, person: dict, *, account: Account | None, user=Non
             changed.append("apollo_person_id")
         existing.email_status = email_status(person)
         changed.append("email_status")
+        if local_tz and existing.local_timezone != local_tz:
+            existing.local_timezone = local_tz
+            changed.append("local_timezone")
         existing.save(update_fields=[*changed, "updated_at"])
         return existing
 
@@ -286,6 +293,7 @@ def upsert_lead(workspace_id, person: dict, *, account: Account | None, user=Non
         account=account,
         apollo_person_id=str(person.get("id") or "")[:64],
         email_status=email_status(person),
+        local_timezone=local_tz,
         source="autopilot",
         captured_by=user,
         status=get_default_status_slug(workspace_id),

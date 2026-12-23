@@ -78,6 +78,9 @@ class EmailSequence(models.Model):
         help_text='Allowed send weekdays as Python weekday ints (Mon=0 … Sun=6)',
     )
     timezone = models.CharField(max_length=64, blank=True, default='UTC')
+    # Send inside the window in each recipient's own time zone (Lead.local_timezone)
+    # when it's known; recipients without one use `timezone`.
+    use_recipient_timezone = models.BooleanField(default=False)
     require_consent = models.BooleanField(default=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
