@@ -102,7 +102,10 @@ export function LaunchPlan({
   onBack: () => void;
 }) {
   const router = useRouter();
-  const [steps, setStepsRaw] = useState<ChannelStep[]>(PRESETS[0].steps);
+  /** The sequence Quill builds for autopilot and review first. */
+  const [aiSteps, setStepsRaw] = useState<ChannelStep[]>(PRESETS[0].steps);
+  /** Manual: your own sequence, starting empty. */
+  const [manualSteps, setManualSteps] = useState<ChannelStep[]>([]);
   const [selected, setSelected] = useState(0);
   const [writing, setWriting] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -122,9 +125,11 @@ export function LaunchPlan({
   const [acceptedSig, setAcceptedSig] = useState("");
   const [previewAt, setPreviewAt] = useState<number | null>(null);
   const manual = mode === "manual";
+  const steps = manual ? manualSteps : aiSteps;
 
   const setSteps = (next: ChannelStep[], select?: number) => {
-    setStepsRaw(next);
+    if (manual) setManualSteps(next);
+    else setStepsRaw(next);
     setSelected(Math.min(next.length - 1, Math.max(0, select ?? selected)));
   };
 
@@ -229,8 +234,7 @@ export function LaunchPlan({
         ...(activeTone ? { tone: activeTone } : {}),
         ...(launch ? {} : { draft: true }),
         budget,
-        // Manual: only how many emails and when; you write each person's.
-        channel_steps: manual ? steps.map((st) => (st.channel === "email" ? { channel: st.channel, action: st.action, wait_days: st.wait_days } : st)) : steps,
+        channel_steps: steps,
         linkedin_connection_ids: usesLinkedIn ? linkedinIds : [],
         ...(name.trim() ? { name: name.trim() } : {}),
       });
@@ -256,7 +260,7 @@ export function LaunchPlan({
     ["People match", people !== null ? people.toLocaleString() : "—"],
     ["Run mode", MODE_LABEL[mode]],
     ...(mode === "autopilot" ? [["Tone", activeTone || "Company profile"] as [string, ReactNode]] : []),
-    ["Sequence", building ? "Building…" : manual ? `${emails} email${emails === 1 ? "" : "s"} you write` : `${steps.length} steps · ${liCount ? "email + LinkedIn" : "email"}`],
+    ["Sequence", building ? "Building…" : manual ? (steps.length ? `${steps.length} step${steps.length === 1 ? "" : "s"} you built` : "Empty: build it") : `${steps.length} steps · ${liCount ? "email + LinkedIn" : "email"}`],
     ...(mode === "review_first" && !building ? [["Your approval", accepted ? "Accepted" : "Needed"] as [string, ReactNode]] : []),
     ["Send from", `${mailboxIds.length} mailbox${mailboxIds.length === 1 ? "" : "es"}${usesLinkedIn && linkedinIds.length ? " + LinkedIn" : ""}`],
     ["Budget", describeBudgetShort(budget)],
@@ -321,9 +325,10 @@ export function LaunchPlan({
                         onClick={() => {
                           setMode(m);
                           // Leaving manual: Quill writes the words it skipped.
-                          if (m !== "manual" && steps.some(needsCopy)) {
+                          setSelected(0);
+                          if (m !== "manual" && aiSteps.some(needsCopy)) {
                             autoWrote.current = true;
-                            void writeCopy(steps);
+                            void writeCopy(aiSteps);
                           }
                         }}
                         className={cn("rounded-xl border p-3 text-left transition", on ? "border-gray-950 bg-gray-950 text-white ring-2 ring-[#c8f04a] dark:border-foreground" : "border-gray-200 bg-white hover:border-gray-300 dark:border-border dark:bg-card")}>
@@ -386,22 +391,25 @@ export function LaunchPlan({
               {manual ? (
                 <Section
                   n={2}
-                  title="Your emails"
-                  subtitle="No sequence is written for manual. You write each person's emails yourself."
-                  action={<SmallButton onClick={() => setEditorOpen(true)}><PenLine className="h-3 w-3" /> Change timing</SmallButton>}
+                  title="Your sequence"
+                  subtitle="Manual starts empty. You decide the steps and write them. Quill writes nothing."
+                  action={steps.length ? <SmallButton onClick={() => setEditorOpen(true)}><PenLine className="h-3 w-3" /> Edit sequence</SmallButton> : undefined}
                 >
-                  <div className="rounded-xl bg-gray-50 p-3 dark:bg-background/40">
-                    <div className="flex flex-wrap gap-1.5">
-                      {timed.filter((st) => st.channel === "email").map((st, i) => (
-                        <span key={i} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-dashed border-gray-300 bg-white px-2.5 text-xs text-gray-700 dark:border-border dark:bg-card dark:text-foreground">
-                          <Mail className="h-3 w-3 text-[#ea4335]" /> Email {i + 1} · {st.day === 0 ? "first" : `day ${st.day}`}
-                        </span>
-                      ))}
+                  {steps.length ? (
+                    <div className="rounded-xl bg-gray-50 p-3 dark:bg-background/40">
+                      <SequenceChips steps={steps} />
+                      <p className="mt-3 text-[11px] text-gray-500">
+                        {seqProblems[0] ?? "Each person Scout finds waits in Sequences with these steps for you to fill in and send."}
+                      </p>
                     </div>
-                    <p className="mt-3 text-[11px] leading-relaxed text-gray-500">
-                      When Scout finds someone, they wait in <span className="font-medium text-gray-700 dark:text-foreground">Sequences</span> with {emails} empty email{emails === 1 ? "" : "s"} for you to write. Nothing goes out until you write and send. Quill writes nothing, so there&apos;s no writing cost.
-                    </p>
-                  </div>
+                  ) : (
+                    <button type="button" onClick={() => setEditorOpen(true)}
+                      className="flex w-full flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-4 py-8 text-center transition hover:border-gray-400 hover:bg-gray-50 dark:border-border dark:bg-card">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-950 text-white dark:bg-foreground dark:text-background"><Plus className="h-4 w-4" /></span>
+                      <span className="mt-2 text-sm font-semibold text-gray-950 dark:text-foreground">Build your sequence</span>
+                      <span className="mt-0.5 text-xs text-gray-500">Add emails and LinkedIn steps, set the waits, write what you want.</span>
+                    </button>
+                  )}
                 </Section>
               ) : (
                 <Section
@@ -410,8 +418,40 @@ export function LaunchPlan({
                   subtitle={mode === "review_first"
                     ? "Read what Quill wrote. Accept it, or edit it first. Nothing launches until you do."
                     : "Quill wrote this. It starts on its own: email 1 goes out as soon as Scout finds each person."}
-                  action={<SmallButton onClick={() => setEditorOpen(true)}><PenLine className="h-3 w-3" /> Edit sequence</SmallButton>}
+                  action={<SmallButton onClick={() => setEditorOpen(true)}><PenLine className="h-3 w-3" /> Fine-tune</SmallButton>}
                 >
+                  <div className="mb-3">
+                    <p className="text-xs font-medium text-gray-900 dark:text-foreground">Which channels?</p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {(["email", "multi"] as const).map((id) => {
+                        const preset = PRESETS.find((p) => p.id === id)!;
+                        const on = aiSteps.some((st) => st.channel === "linkedin") === (id === "multi");
+                        return (
+                          <button key={id} type="button" disabled={writing} aria-pressed={on}
+                            onClick={() => {
+                              if (on) return;
+                              setStepsRaw(preset.steps);
+                              setSelected(0);
+                              setAcceptedSig("");
+                              autoWrote.current = true;
+                              void writeCopy(preset.steps);
+                            }}
+                            className={cn("flex items-center gap-3 rounded-xl border p-3 text-left transition disabled:opacity-60", on ? "border-gray-950 bg-gray-950 text-white dark:border-foreground dark:bg-foreground dark:text-background" : "border-gray-200 bg-white hover:border-gray-300 dark:border-border dark:bg-card")}>
+                            <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", on ? "bg-white/10" : "bg-gray-100 dark:bg-muted")}>
+                              {id === "email" ? <Mail className="h-4 w-4 text-[#ea4335]" /> : <span className="flex -space-x-1"><Mail className="h-3.5 w-3.5 text-[#ea4335]" /><Linkedin className="h-3.5 w-3.5" style={{ color: on ? "#fff" : LI_BLUE }} /></span>}
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-[13px] font-semibold">{preset.title}</span>
+                              <span className={cn("block text-[11px]", on ? "text-white/70 dark:text-background/70" : "text-gray-500")}>
+                                {preset.desc}{id === "multi" && !liAccounts.length && !accountsLoading ? " · connect LinkedIn first" : ""}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-2 text-[11px] text-gray-500">Quill picks the steps and timing and writes every message for you.</p>
+                  </div>
                   {mode === "review_first" && !writing && !unwritten ? (
                     <div className="space-y-2">
                       {timed.map((st, i) => (
@@ -609,6 +649,7 @@ export function LaunchPlan({
         writing={writing}
         onWriteMissing={() => (manual ? undefined : void writeCopy(steps))}
         onRewrite={(i) => (manual ? undefined : void writeCopy(steps, [i]))}
+        noAi={manual}
         mailboxLabel={mailboxLabel}
         linkedinLabel={linkedinLabel}
       />

@@ -169,6 +169,7 @@ function StepEditor({
   onChange,
   onRewrite,
   locked = false,
+  noAi = false,
 }: {
   steps: ChannelStep[];
   index: number;
@@ -178,6 +179,8 @@ function StepEditor({
   onRewrite: (i: number) => void;
   /** People are in the sequence: steps can't move or go. */
   locked?: boolean;
+  /** Manual: you write everything, Quill offers nothing. */
+  noAi?: boolean;
 }) {
   const [view, setView] = useState<"edit" | "preview">("edit");
   const subjectRef = useRef<VariableFieldHandle>(null);
@@ -350,18 +353,18 @@ function StepEditor({
                   <p className="px-2 pb-1.5 pt-2 text-[11px] text-gray-400">Tip: type {"{"} in the text to pick one.</p>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <button type="button" disabled={writing} onClick={() => onRewrite(index)}
+              {noAi ? null : <button type="button" disabled={writing} onClick={() => onRewrite(index)}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#eef8d0] px-3 text-xs font-medium text-[#14331f] hover:bg-[#e3f3b5] disabled:opacity-50">
                 {writing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AgentAvatar id="quill" size="xs" />}
                 {missing ? "Write" : "Rewrite"} with Quill · {WRITE_COST} credits
-              </button>
+              </button>}
             </div>
           </>
         )}
 
         {writes || problem ? (
           <p className={cn("rounded-lg px-3 py-2 text-[11px]", problem ? "bg-amber-50 text-amber-800" : "bg-gray-50 text-gray-500 dark:bg-background/40")}>
-            {problem || (s.action === "email" ? "Quill uses this as the brief and tailors it to each prospect." : meta.rule ?? meta.summary)}
+            {problem || (s.action === "email" ? (noAi ? "Your template. You still check and send each person's email yourself." : "Quill uses this as the brief and tailors it to each prospect.") : meta.rule ?? meta.summary)}
           </p>
         ) : null}
       </div>
@@ -501,6 +504,7 @@ export function SequenceEditor({
   locked = false,
   saved = false,
   stepBadge,
+  noAi = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -526,6 +530,8 @@ export function SequenceEditor({
   saved?: boolean;
   /** Extra line under a step on the canvas (e.g. its analytics). */
   stepBadge?: (index: number) => ReactNode;
+  /** Manual: no Quill writing anywhere in the builder. */
+  noAi?: boolean;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -599,7 +605,9 @@ export function SequenceEditor({
               </button>
             ))}
           </div>
-          {unwritten ? (
+          {noAi ? (
+            <p className="mt-6 text-xs text-gray-500">{steps.length ? "You write every step. Leave a message empty to write it per person later." : "Start empty: add the steps you want, in order."}</p>
+          ) : unwritten ? (
             <button type="button" disabled={writing || !!problems.length} onClick={onWriteMissing}
               className="mt-6 inline-flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#9bc53d] px-3 py-2.5 text-xs font-medium text-[#3f6d12] hover:bg-[#f6fbe6] disabled:opacity-50">
               {writing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
@@ -685,8 +693,15 @@ export function SequenceEditor({
               onChange={onChange}
               onRewrite={onRewrite}
               locked={locked}
+              noAi={noAi}
             />
-          ) : null}
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+              <Plus className="h-5 w-5 text-gray-300" />
+              <p className="mt-2 text-sm font-medium text-gray-900 dark:text-foreground">No steps yet</p>
+              <p className="mt-1 text-xs text-gray-500">Add an email or LinkedIn step from the canvas. You decide what goes in each one.</p>
+            </div>
+          )}
         </aside>
       </div>
     </div>
