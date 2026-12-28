@@ -529,6 +529,8 @@ export type ActivityPage = { results: ActivityItem[]; next: string | null };
 
 export type LiveAgentStatus = "running" | "idle" | "waiting" | "blocked";
 
+export type AgentStep = { at: string; kind: string; text: string };
+
 export type LiveAgent = {
   id: "atlas" | "scout" | "quill" | "relay" | "echo";
   status: LiveAgentStatus;
@@ -537,8 +539,18 @@ export type LiveAgent = {
     detail: string;
     started_at: string;
     progress: { done: number; total: number | null } | null;
+    steps?: AgentStep[];
+    cost_usd?: number;
   } | null;
-  last_run: { label: string; result: string; finished_at: string; status: "done" | "failed" } | null;
+  last_run: {
+    label: string;
+    result: string;
+    finished_at: string;
+    status: "done" | "failed";
+    /** What the agent did, step by step (agents that work in a loop). */
+    steps?: AgentStep[];
+    cost_usd?: number;
+  } | null;
   queue: { key: string; label: string; count: number }[];
   next_run_at: string | null;
   note: string;
@@ -616,11 +628,16 @@ export type DraftedSequence = {
 export type CompanyResearch = {
   company: string;
   source_url: string;
+  /** Pages Quill's research agent read the facts on. */
+  sources?: string[];
   researched_at: string | null;
+  by_agent?: boolean;
   what_they_do: string;
   who_they_sell_to: string;
   details: string[];
   angles: string[];
+  /** Public facts about the person's work, each with where it was found. */
+  person?: { text: string; source_url: string }[];
 };
 
 export type ProspectEmails = {
@@ -684,6 +701,9 @@ export type TriagedReply = {
   draft: string;
   sent_body: string;
   error?: string;
+  /** A time the prospect asked for that Echo confirmed is free; booked when the reply is sent. */
+  meeting_at?: string | null;
+  meeting_link?: string;
   received_at: string | null;
   snippet: string;
   lead: { id: string | null; slug?: string; name: string; title: string; company: string; email: string };

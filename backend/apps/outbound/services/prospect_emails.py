@@ -81,16 +81,23 @@ def _research(lead) -> dict | None:
     """What Quill read on the prospect's company website, if anything."""
     account = getattr(lead, "account", None)
     notes = (account.research or {}) if account else {}
-    if not notes:
+    person = [
+        n for n in (((lead.raw_payload or {}).get("outbound") or {}).get("person_research") or [])
+        if isinstance(n, dict) and n.get("text")
+    ]
+    if not notes and not person:
         return None
     return {
-        "company": account.name,
+        "company": account.name if account else (lead.company or ""),
         "source_url": notes.get("source_url", ""),
-        "researched_at": account.researched_at.isoformat() if account.researched_at else None,
+        "sources": notes.get("sources") or [],
+        "researched_at": account.researched_at.isoformat() if account and account.researched_at else None,
+        "by_agent": notes.get("by") == "agent",
         "what_they_do": notes.get("what_they_do", ""),
         "who_they_sell_to": notes.get("who_they_sell_to", ""),
         "details": notes.get("details") or [],
         "angles": notes.get("angles") or [],
+        "person": [{"text": n["text"], "source_url": n.get("source_url", "")} for n in person],
     }
 
 

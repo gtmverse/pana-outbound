@@ -13,6 +13,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from datetime import timezone as dt_timezone
 
 from django.db import transaction
 from django.utils import timezone
@@ -262,17 +263,17 @@ def _triage(reply, triage):
         triage.save()
         return triage
 
-    from apps.outbound.services import reply_ai
+    from apps.outbound.services import echo_agent, reply_ai
 
     try:
-        decision = reply_ai.classify_and_draft(
+        decision = echo_agent.decide(
+            ctx,
             profile=_profile_payload(ctx.profile),
             booking_url=(ctx.profile.booking_url if ctx.profile else ""),
             sender_name=_sender_name(ctx),
             prospect=_prospect_payload(ctx),
-            thread=ctx.thread,
             reply_subject=reply.subject,
-            reply_text=text,
+            text=text,
         )
     except Exception as exc:
         credits.release(reservation)
@@ -292,6 +293,7 @@ def _triage(reply, triage):
         summary=decision.summary,
         draft=(decision.reply_body or "").strip(),
         return_date=decision.return_date,
+        meeting_start=getattr(decision, "meeting_start", ""),
     )
     return triage
 
@@ -404,6 +406,7 @@ def _apply(
     summary: str,
     draft: str,
     return_date=None,
+    meeting_start: str = "",
 ) -> None:
     profile = ctx.profile
     reply_mode = profile.reply_mode if profile else "draft"
@@ -415,6 +418,7 @@ def _apply(
     triage.summary = (summary or "")[:500]
     triage.draft = draft if reply_mode != "off" else ""
     triage.resume_at = None
+    triage.meeting_at = _meeting_time(meeting_start) if intent == Intent.MEETING else None
 
     if intent in HOT_INTENTS:
         _set_stage(cl, Stage.MEETING if intent == Intent.MEETING else Stage.INTERESTED)
@@ -429,6 +433,12 @@ def _apply(
             and _prior_auto_replies(triage, enrollment) < MAX_AUTO_REPLIES_PER_THREAD
         ):
             try:
+                if triage.meeting_at:
+                    # Book first: the reply promises an invite, so don't send it if booking fails.
+                    from apps.outbound.services import echo_agent
+
+                    if not echo_agent.book(triage, ctx):
+                        raise ReplyActionError("couldn't create the calendar invite")
                 _send(triage, enrollment, draft)
                 triage.action = Action.AUTO_REPLIED
             except Exception as exc:
@@ -470,6 +480,19 @@ def _apply(
 
     if intent in (Intent.INTERESTED, Intent.MEETING):
         _notify_hot(triage, ctx)
+
+
+def _meeting_time(value: str):
+    """A confirmed meeting start in the future, else None."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=dt_timezone.utc)
+    return dt if dt > timezone.now() else None
 
 
 def _stop(enrollment: SequenceEnrollment | None, *, status: str | None = None) -> None:
@@ -522,7 +545,17 @@ def send_draft(triage: ReplyTriage, body: str | None = None) -> ReplyTriage:
         raise ReplyActionError(getattr(exc, "message", None) or str(exc) or "Send failed.") from exc
     triage.action = Action.SENT
     triage.error = ""
-    triage.save(update_fields=["sent_body", "action", "error", "handled_at"])
+    if triage.meeting_at and not triage.meeting_link:
+        # You approved the reply, so book the time Echo confirmed was free.
+        from apps.outbound.services import echo_agent
+
+        try:
+            if not echo_agent.book(triage, load_context(triage.reply)):
+                triage.error = "Reply sent. Connect Google Calendar to send the invite automatically."
+        except Exception as exc:
+            logger.warning("Booking failed for triage %s: %s", triage.id, exc)
+            triage.error = f"Reply sent, but the calendar invite couldn't be created: {exc}"[:1000]
+    triage.save(update_fields=["sent_body", "action", "error", "handled_at", "meeting_link"])
     return triage
 
 

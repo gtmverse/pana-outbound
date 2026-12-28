@@ -440,10 +440,31 @@ def prospect_facts(full: dict) -> dict:
     return {k: v for k, v in facts.items() if v not in (None, "", [], {})}
 
 
-def with_research(prospect: dict, account, profile: dict, *, org: dict | None = None) -> dict:
-    """prospect facts plus what their company's website says (when it can be read)."""
-    notes = company_research.for_prompt(company_research.research_for(account, profile, org=org))
-    return {**prospect, "company_research": notes} if notes else prospect
+def with_research(
+    prospect: dict, account, profile: dict, *, org: dict | None = None, campaign=None, lead=None
+) -> dict:
+    """prospect facts plus what Quill's research agent found (company and person).
+
+    Person facts are kept on the lead so the Emails tab can show what was used.
+    """
+    from apps.outbound.services import quill_agent
+
+    workspace_id = (
+        getattr(campaign, "workspace_id", None) or getattr(lead, "workspace_id", None)
+        or getattr(account, "workspace_id", None)
+    )
+    notes = quill_agent.research(
+        workspace_id=workspace_id, account=account, prospect=prospect, profile=profile,
+        campaign=campaign, org=org,
+    )
+    if lead is not None:
+        payload = dict(lead.raw_payload or {})
+        outbound_data = dict(payload.get("outbound") or {})
+        outbound_data["person_research"] = notes.get("person_notes") or []
+        payload["outbound"] = outbound_data
+        lead.raw_payload = payload
+        lead.save(update_fields=["raw_payload", "updated_at"])
+    return {**prospect, **quill_agent.for_prompt(notes)}
 
 
 def _write_emails(
@@ -599,7 +620,7 @@ def draft_for_lead(campaign: AutopilotCampaign, cl: CampaignLead, lead, profile:
             total=1, campaign=campaign,
         )
         try:
-            prospect = with_research(prospect, getattr(lead, "account", None), profile)
+            prospect = with_research(prospect, getattr(lead, "account", None), profile, campaign=campaign, lead=lead)
             opener, written = _write_emails(campaign, profile, prospect)
             _add_spend(campaign, cl, credits.confirm(res))
             used_site = " from their website" if prospect.get("company_research") else ""
@@ -937,6 +958,19 @@ def resume_credit_paused(workspace_id=None) -> list:
     return resumed
 
 
+def _queue_atlas_review(workspace_id) -> None:
+    """Atlas's daily review runs in the background so it never slows the tick."""
+    from apps.outbound.services import atlas_agent
+
+    try:
+        if atlas_agent.review_due(workspace_id):
+            from apps.outbound.tasks import run_atlas_review
+
+            run_atlas_review.delay(str(workspace_id))
+    except Exception:
+        logger.exception("Couldn't queue Atlas's review for workspace %s", workspace_id)
+
+
 def run_active_campaigns() -> dict:
     from apps.outbound.services.optimizer import rebalance_workspace
 
@@ -951,6 +985,7 @@ def run_active_campaigns() -> dict:
             rebalance_workspace(workspace_id)
         except Exception:
             logger.exception("Optimizer failed for workspace %s", workspace_id)
+        _queue_atlas_review(workspace_id)
     summary = {}
     for campaign_id in AutopilotCampaign.objects.filter(
         status=AutopilotCampaign.Status.ACTIVE

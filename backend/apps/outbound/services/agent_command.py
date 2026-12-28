@@ -55,7 +55,7 @@ def _result(kind: str, label: str, ok: bool = True, campaign_id=None) -> dict:
     return {"type": kind, "label": label, "ok": ok, "campaign_id": str(campaign_id) if campaign_id else None}
 
 
-def _add_segment(workspace, user, profile, text: str) -> dict:
+def _add_segment(workspace, user, profile, text: str, *, mode: str = AutopilotCampaign.Mode.AUTOPILOT) -> dict:
     from apps.outbound.services import autostart
     from apps.outbound.services.campaign_builder import auto_create_campaign
 
@@ -84,7 +84,7 @@ def _add_segment(workspace, user, profile, text: str) -> dict:
             workspace=workspace,
             icp=icp,
             mailbox_ids=[m.id for m in mailboxes],
-            mode=AutopilotCampaign.Mode.AUTOPILOT,
+            mode=mode,
             user=user,
             auto_created=True,
             allow_no_mailbox=True,
@@ -108,6 +108,7 @@ def _add_segment(workspace, user, profile, text: str) -> dict:
         campaign.save(update_fields=["pause_reason", "updated_at"])
         return _result("add_segment", f"Added segment: {campaign.name} (starts once you add credits)", campaign_id=campaign.id)
 
+    # A review-first segment drafts its first prospects, then waits for approval.
     autostart._activate(campaign)
     from apps.outbound.tasks import run_autopilot_campaign
 

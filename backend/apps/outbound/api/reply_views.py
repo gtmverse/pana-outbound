@@ -35,6 +35,9 @@ def serialize_triage(t: ReplyTriage) -> dict:
         "sent_body": t.sent_body,
         "error": t.error,
         "resume_at": t.resume_at.isoformat() if t.resume_at else None,
+        # A time Echo confirmed is free; booked when the reply is sent.
+        "meeting_at": t.meeting_at.isoformat() if t.meeting_at else None,
+        "meeting_link": t.meeting_link,
         "received_at": received.isoformat() if received else None,
         "subject": reply.subject,
         "snippet": reply_agent.reply_text(reply)[:300],

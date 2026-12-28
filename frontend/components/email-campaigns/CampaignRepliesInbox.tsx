@@ -817,6 +817,8 @@ export function CampaignRepliesInbox({ workspaceId }) {
                     summary={t.summary || ""}
                     action={t.action || "none"}
                     draft={t.draft}
+                    meetingAt={t.meeting_at}
+                    meetingLink={t.meeting_link}
                     sentBody={t.sent_body}
                     onChanged={() => {
                       mutateThread?.();

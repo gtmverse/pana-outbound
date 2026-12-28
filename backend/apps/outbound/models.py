@@ -541,6 +541,10 @@ class ReplyTriage(models.Model):
     draft = models.TextField(blank=True, default="")
     sent_body = models.TextField(blank=True, default="")
     resume_at = models.DateTimeField(null=True, blank=True)
+    # A time the prospect asked for and Echo confirmed is free; booked (with the
+    # Meet link) when the reply is sent, by Echo in auto mode or by you.
+    meeting_at = models.DateTimeField(null=True, blank=True)
+    meeting_link = models.URLField(max_length=500, blank=True, default="")
     error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     handled_at = models.DateTimeField(null=True, blank=True)
@@ -645,6 +649,10 @@ class AgentRun(models.Model):
     progress_done = models.PositiveIntegerField(default=0)
     progress_total = models.PositiveIntegerField(null=True, blank=True)
     result = models.CharField(max_length=300, blank=True, default="")
+    # For agents that work in a loop: what each step did ({at, kind, text}) and
+    # what the AI usage cost, in US dollars.
+    steps = models.JSONField(default=list, blank=True)
+    cost_usd = models.DecimalField(max_digits=8, decimal_places=4, default=0)
     campaign = models.ForeignKey(
         AutopilotCampaign, on_delete=models.SET_NULL, null=True, blank=True, related_name="agent_runs"
     )

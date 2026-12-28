@@ -314,6 +314,18 @@ function siteLabel(url: string): string {
   }
 }
 
+/** "bonsai.io/blog/usage" — enough to tell several pages on one site apart. */
+function pageLabel(url: string): string {
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/\/$/, "");
+    const label = u.hostname.replace(/^www\./, "") + path;
+    return label.length > 40 ? `${label.slice(0, 39)}…` : label;
+  } catch {
+    return url;
+  }
+}
+
 function ResearchCard({ r }: { r: CompanyResearch }) {
   const [open, setOpen] = useState(false);
   return (
@@ -329,7 +341,7 @@ function ResearchCard({ r }: { r: CompanyResearch }) {
         </span>
         <span className="min-w-0 flex-1 text-sm">
           <span className="block font-medium text-gray-900 dark:text-foreground">
-            What Quill read about {r.company}
+            {r.by_agent ? "What Quill found" : "What Quill read"} about {r.company}
           </span>
           <span className="block truncate text-xs text-muted-foreground">
             {r.what_they_do || `From ${siteLabel(r.source_url)}`}
@@ -353,6 +365,26 @@ function ResearchCard({ r }: { r: CompanyResearch }) {
               </ul>
             </div>
           ) : null}
+          {r.person?.length ? (
+            <div>
+              <p className="text-xs font-medium uppercase tracking-[0.06em] text-gray-400">About them</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-700 dark:text-foreground">
+                {r.person.map((p) => (
+                  <li key={p.text}>
+                    {p.text}
+                    {p.source_url ? (
+                      <>
+                        {" "}
+                        <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-500 underline underline-offset-2">
+                          {pageLabel(p.source_url)}
+                        </a>
+                      </>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {r.angles.length ? (
             <div>
               <p className="text-xs font-medium uppercase tracking-[0.06em] text-gray-400">Why it may matter to them</p>
@@ -361,13 +393,18 @@ function ResearchCard({ r }: { r: CompanyResearch }) {
               </ul>
             </div>
           ) : null}
-          {r.source_url ? (
+          {(r.sources?.length ? r.sources : r.source_url ? [r.source_url] : []).length ? (
             <p className="text-[11px] text-gray-500">
-              Source:{" "}
-              <a href={r.source_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-                {siteLabel(r.source_url)}
-              </a>
-              {r.researched_at ? ` · read ${new Date(r.researched_at).toLocaleDateString()}` : null}
+              {r.by_agent ? "Researched by Quill from " : "Source: "}
+              {(r.sources?.length ? r.sources : [r.source_url]).map((u, i) => (
+                <span key={u}>
+                  {i ? ", " : ""}
+                  <a href={u} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                    {pageLabel(u)}
+                  </a>
+                </span>
+              ))}
+              {r.researched_at ? ` · ${new Date(r.researched_at).toLocaleDateString()}` : null}
             </p>
           ) : null}
         </div>
