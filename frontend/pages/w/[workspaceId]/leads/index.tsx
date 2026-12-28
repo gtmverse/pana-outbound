@@ -1,8 +1,9 @@
 
 
+import Link from "next/link";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/router";
-import { Download, Upload } from "lucide-react";
+import { Ban, Download, Upload } from "lucide-react";
 import MainLayout from "@/components/main-layout";
 import { SplitActionButton } from "@/components/ui/split-action-button";
 import { useHeader } from "@/lib/HeaderContext";
@@ -2627,6 +2628,14 @@ function LeadsListPage({ workspaceId, profileLoading, currentUserId }) {
               Everyone Scout found for your segments, plus anyone you add. Click a person to see their emails and replies.
             </p>
           </div>
+          {workspaceId ? (
+            <Link
+              href={workspacePath(workspaceId, "/leads/do-not-contact")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3.5 text-sm font-medium text-gray-800 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground"
+            >
+              <Ban className="h-4 w-4 text-red-500" /> Do not contact
+            </Link>
+          ) : null}
         </div>
         {workspaceId ? <LockedProspects workspaceId={workspaceId} className="mb-4" /> : null}
         {contactsLimitReached && workspaceId ? (

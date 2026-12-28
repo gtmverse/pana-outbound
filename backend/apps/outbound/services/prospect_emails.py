@@ -239,7 +239,7 @@ def send(workspace_id, lead, *, body: str, subject: str = "", new_thread: bool =
     from apps.email_campaigns.models import EmailSendLog, SendLogStatus
     from apps.email_campaigns.services.mailbox_send import send_via_mailbox
     from apps.email_campaigns.services.reply_detection import _resolve_check_connection
-    from apps.email_campaigns.services.unsubscribe import is_unsubscribed
+    from apps.email_campaigns.services.unsubscribe import is_excluded, is_unsubscribed
     from apps.outbound.models import ProspectMessage
     from apps.outbound.services.autostart import healthy_workspace_mailboxes
 
@@ -254,6 +254,8 @@ def send(workspace_id, lead, *, body: str, subject: str = "", new_thread: bool =
         raise SendError("This prospect has no email address.")
     if is_unsubscribed(workspace_id, to_email):
         raise SendError("This prospect unsubscribed, so the team can't email them.")
+    if is_excluded(workspace_id, to_email):
+        raise SendError("This prospect is on your do-not-contact list.")
     if new_thread and not subject:
         raise SendError("Add a subject for a new email.")
 

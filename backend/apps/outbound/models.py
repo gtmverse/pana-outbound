@@ -297,8 +297,11 @@ class CampaignLead(models.Model):
         MEETING = "meeting", "Meeting booked"
         NOT_INTERESTED = "not_interested", "Not interested"
         BOUNCED = "bounced", "Bounced"
+        UNSUBSCRIBED = "unsubscribed", "Unsubscribed"
         FINISHED = "finished", "Finished"
         SKIPPED = "skipped", "Skipped"
+        # On the workspace's do-not-contact list.
+        EXCLUDED = "excluded", "Excluded"
         FAILED = "failed", "Failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

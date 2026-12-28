@@ -11,6 +11,7 @@ from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -1050,3 +1051,110 @@ class AccountDetailView(OutboundView, generics.RetrieveAPIView):
         return Account.objects.filter(workspace_id=self.kwargs["workspace_id"]).annotate(
             contacts_count=Count("contacts")
         )
+
+
+# ------------------------------------------------------------- do not contact
+
+
+class ExclusionListView(OutboundView, APIView):
+    """The workspace's do-not-contact list.
+
+    GET ?q=&kind=email|domain&page=: entries, newest first, plus counts.
+    POST (multipart "file", or JSON "text"; optional "list_name", "dry_run"):
+      read a list of emails / domains. dry_run says what it would do; without
+      it the list is saved and matching prospects are stopped at once.
+    DELETE {ids: [...]}: take entries off the list (stopped prospects stay
+      stopped; new searches may find them again).
+    """
+
+    area = "prospects"
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get(self, request, workspace_id):
+        from apps.email_campaigns.models import EmailExclusion
+        from apps.outbound.services import exclusions
+
+        qs = EmailExclusion.objects.filter(workspace_id=workspace_id)
+        kind = request.query_params.get("kind")
+        if kind in ("email", "domain"):
+            qs = qs.filter(kind=kind)
+        q = (request.query_params.get("q") or "").strip().lower()
+        if q:
+            qs = qs.filter(value__icontains=q)
+        paginator = OutboundPagination()
+        page = paginator.paginate_queryset(qs.order_by("-created_at", "value"), request, view=self)
+        rows = [
+            {
+                "id": str(e.id),
+                "kind": e.kind,
+                "value": e.value,
+                "source": e.source,
+                "list_name": e.list_name,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in page
+        ]
+        response = paginator.get_paginated_response(rows)
+        response.data["summary"] = exclusions.summary(workspace_id)
+        return response
+
+    def post(self, request, workspace_id):
+        from apps.email_campaigns.models import ExclusionSource
+        from apps.outbound.services import exclusions
+
+        upload = request.FILES.get("file")
+        list_name = str(request.data.get("list_name") or "").strip()
+        if upload:
+            if upload.size > exclusions.MAX_UPLOAD_BYTES:
+                return _error("That file is too big. Keep it under 5 MB.")
+            name = (upload.name or "").lower()
+            if not name.endswith((".csv", ".txt", ".tsv")):
+                return _error("Upload a .csv or .txt file.")
+            text = exclusions.decode_upload(upload.read())
+            list_name = list_name or upload.name or ""
+            source = ExclusionSource.UPLOAD
+        else:
+            text = str(request.data.get("text") or "")
+            source = ExclusionSource.MANUAL if len(text.split()) <= 1 else ExclusionSource.UPLOAD
+        parsed = exclusions.parse_list(text)
+        if not parsed.total:
+            message = "We couldn't find any emails or company domains in that."
+            if parsed.personal_domains:
+                message = "Personal email domains (like gmail.com) can't be excluded as a whole. Add the people's emails instead."
+            return _error(message)
+        dry_run = str(request.data.get("dry_run") or "").lower() in ("1", "true", "yes")
+        if dry_run:
+            return Response(exclusions.preview(workspace_id, parsed))
+        result = exclusions.add(workspace_id, parsed, source=source, list_name=list_name, user=request.user)
+        return Response({**result, "summary": exclusions.summary(workspace_id)}, status=status.HTTP_201_CREATED)
+
+    def delete(self, request, workspace_id):
+        from apps.email_campaigns.models import EmailExclusion
+        from apps.outbound.services import exclusions
+
+        ids = request.data.get("ids") if isinstance(request.data, dict) else None
+        if not isinstance(ids, list) or not ids:
+            return _error("Pick the entries to remove.")
+        try:
+            ids = [uuid.UUID(str(i)) for i in ids][:1000]
+        except ValueError:
+            return _error("Pick the entries to remove.")
+        removed, _ = EmailExclusion.objects.filter(workspace_id=workspace_id, pk__in=ids).delete()
+        return Response({"removed": removed, "summary": exclusions.summary(workspace_id)})
+
+
+class UnsubscribeListView(OutboundView, APIView):
+    """GET ?q=&page=: people who unsubscribed, with the segment and step
+    they unsubscribed from. They are never emailed again."""
+
+    area = "prospects"
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services import exclusions
+
+        qs = exclusions.unsubscribe_rows(workspace_id, q=request.query_params.get("q") or "")
+        paginator = OutboundPagination()
+        page = paginator.paginate_queryset(qs, request, view=self)
+        response = paginator.get_paginated_response(exclusions.serialize_unsubscribes(workspace_id, page))
+        response.data["summary"] = exclusions.summary(workspace_id)
+        return response

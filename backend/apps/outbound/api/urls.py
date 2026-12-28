@@ -45,6 +45,8 @@ urlpatterns = [
     ),
     path("accounts/", views.AccountListView.as_view(), name="outbound-accounts"),
     path("accounts/<uuid:account_id>/", views.AccountDetailView.as_view(), name="outbound-account-detail"),
+    path("exclusions/", views.ExclusionListView.as_view(), name="outbound-exclusions"),
+    path("unsubscribes/", views.UnsubscribeListView.as_view(), name="outbound-unsubscribes"),
     path("prospects/search/", views.ProspectSearchView.as_view(), name="outbound-prospect-search"),
     path("prospects/check-sites/", views.ProspectSiteCheckView.as_view(), name="outbound-prospect-check-sites"),
     path("prospects/locked/", views.LockedProspectsView.as_view(), name="outbound-prospects-locked"),

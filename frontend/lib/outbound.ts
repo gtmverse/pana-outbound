@@ -158,6 +158,10 @@ export type CampaignStats = {
   meetings: number;
   /** Found and waiting for you (approval, or your emails in manual mode). */
   waiting?: number;
+  /** Unsubscribed from this segment's emails (link or reply). */
+  unsubscribed?: number;
+  /** Stopped or skipped: on the do-not-contact list. */
+  excluded?: number;
   credits_spent: number | string;
 };
 
@@ -233,8 +237,10 @@ export type CampaignLeadStage =
   | "meeting"
   | "not_interested"
   | "bounced"
+  | "unsubscribed"
   | "finished"
   | "skipped"
+  | "excluded"
   | "failed";
 
 export type CampaignLead = {
@@ -750,6 +756,9 @@ function isNotFound(err: unknown): boolean {
   return e?.status === 404 || e?.response?.status === 404;
 }
 
+/** Longest "describe your ideal customer" text the API takes (ICPFromTextSerializer). */
+export const ICP_TEXT_LIMIT = 2000;
+
 const base = (workspaceId: string) => `/v1/${workspaceId}/outbound`;
 
 /** Lists come back paginated or as a bare array depending on the endpoint. */
@@ -783,7 +792,106 @@ export type LockedProspect = {
 
 export type LockedProspects = { count: number; results: LockedProspect[] };
 
+/* ------------------------------------------------------------------ */
+/* Do not contact                                                      */
+/* ------------------------------------------------------------------ */
+
+export type ExclusionKind = "email" | "domain";
+
+export type Exclusion = {
+  id: string;
+  kind: ExclusionKind;
+  value: string;
+  source: "upload" | "manual";
+  list_name: string;
+  created_at: string;
+};
+
+export type ExclusionSummary = {
+  emails: number;
+  domains: number;
+  unsubscribed: number;
+  /** Prospects stopped or skipped because of the list. */
+  excluded_prospects: number;
+};
+
+export type ExclusionPreview = {
+  emails: number;
+  domains: number;
+  new: number;
+  already: number;
+  unreadable: number;
+  personal_domains: string[];
+  truncated: boolean;
+  matched_prospects: number;
+  sample: string[];
+};
+
+export type ExclusionResult = {
+  added: number;
+  already: number;
+  unreadable: number;
+  personal_domains: string[];
+  truncated: boolean;
+  stopped_prospects: number;
+  summary: ExclusionSummary;
+};
+
+export type Unsubscribe = {
+  id: string;
+  email: string;
+  source: "link" | "manual" | "bounce" | "reply";
+  unsubscribed_at: string | null;
+  lead_id: string | null;
+  name: string;
+  company: string;
+  title: string;
+  segment: { id: string; name: string } | null;
+  step_order: number | null;
+  subject: string;
+  sent_at: string | null;
+};
+
+export type ExclusionInput = { file?: File; text?: string; list_name?: string };
+
+function exclusionBody(input: ExclusionInput, dryRun: boolean): FormData | Record<string, unknown> {
+  if (input.file) {
+    const form = new FormData();
+    form.append("file", input.file);
+    if (input.list_name) form.append("list_name", input.list_name);
+    if (dryRun) form.append("dry_run", "1");
+    return form;
+  }
+  return { text: input.text ?? "", list_name: input.list_name ?? "", ...(dryRun ? { dry_run: true } : {}) };
+}
+
+function query(params: Record<string, string | number | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
 export const outbound = {
+  /** The do-not-contact list, with counts for the whole workspace. */
+  listExclusions: (
+    ws: string,
+    params: { q?: string; kind?: ExclusionKind | ""; page?: number } = {},
+  ): Promise<Paginated<Exclusion> & { summary: ExclusionSummary }> =>
+    apiClient.get(`${base(ws)}/exclusions/${query(params)}`),
+  /** What adding this list would do. Changes nothing. */
+  previewExclusions: (ws: string, input: ExclusionInput): Promise<ExclusionPreview> =>
+    apiClient.post(`${base(ws)}/exclusions/`, exclusionBody(input, true)),
+  /** Save the list; prospects on it stop at once. */
+  addExclusions: (ws: string, input: ExclusionInput): Promise<ExclusionResult> =>
+    apiClient.post(`${base(ws)}/exclusions/`, exclusionBody(input, false)),
+  removeExclusions: (ws: string, ids: string[]): Promise<{ removed: number; summary: ExclusionSummary }> =>
+    apiClient.delete(`${base(ws)}/exclusions/`, { body: JSON.stringify({ ids }) }),
+  listUnsubscribes: (
+    ws: string,
+    params: { q?: string; page?: number } = {},
+  ): Promise<Paginated<Unsubscribe> & { summary: ExclusionSummary }> =>
+    apiClient.get(`${base(ws)}/unsubscribes/${query(params)}`),
   /** Icons the websites behind this workspace's segments declare for themselves. */
   siteIcons: (ws: string): Promise<{ icons: Record<string, string> }> => apiClient.get(`${base(ws)}/site-icons/`),
   getCompanyProfile: (ws: string): Promise<CompanyProfile> =>
@@ -1042,8 +1150,10 @@ export const STAGE_LABEL: Record<CampaignLeadStage, string> = {
   meeting: "Meeting booked",
   not_interested: "Not interested",
   bounced: "Bounced",
+  unsubscribed: "Unsubscribed",
   finished: "Finished",
   skipped: "Skipped",
+  excluded: "Do not contact",
   failed: "Failed",
 };
 

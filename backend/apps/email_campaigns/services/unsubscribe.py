@@ -102,16 +102,19 @@ def build_unsubscribe_url(workspace_id, email: str, tracking_token: str = '') ->
     """
     Build absolute unsubscribe URL.
 
-    ``tracking_token`` is accepted for call-site compatibility but the path token
-    is always an HMAC bound to workspace + email (not the open/click token).
+    The path token is always an HMAC bound to workspace + email. The send's
+    ``tracking_token`` rides along as ``t`` only to say which email (segment,
+    step) the person unsubscribed from; it grants nothing on its own.
     """
-    del tracking_token  # unused — kept for backward-compatible callers
     token = build_unsubscribe_token(workspace_id, email)
     path = f'/api/v1/unsubscribe/{workspace_id}/{token}/'
     url = _absolute_api_url(path)
+    params = []
     if email:
-        return f'{url}?email={quote(str(email), safe="@.+-_")}'
-    return url
+        params.append(f'email={quote(str(email), safe="@.+-_")}')
+    if tracking_token:
+        params.append(f't={quote(str(tracking_token), safe="")}')
+    return f'{url}?{"&".join(params)}' if params else url
 
 
 def list_unsubscribe_headers(unsubscribe_url: str) -> dict[str, str]:
@@ -193,17 +196,86 @@ def stop_enrollments_for_unsubscribe(workspace_id, email: str) -> int:
     ).update(status=EnrollmentStatus.UNSUBSCRIBED, next_send_at=None)
 
 
-def record_unsubscribe(workspace_id, email: str, source: str = UnsubscribeSource.LINK) -> bool:
+def _unsubscribed_from(workspace_id, email: str, tracking_token: str = ''):
+    """The email this person unsubscribed from: the one whose link they
+    clicked, else the last one we sent them. None when we never emailed them."""
+    from apps.email_campaigns.models import EmailSendLog, SendLogStatus
+
+    logs = EmailSendLog.objects.filter(workspace_id=workspace_id, recipient_email__iexact=email)
+    if tracking_token:
+        log = logs.filter(tracking_token=tracking_token).first()
+        if log:
+            return log
+    return logs.filter(status=SendLogStatus.SENT).order_by('-sent_at', '-created_at').first()
+
+
+def record_unsubscribe(
+    workspace_id,
+    email: str,
+    source: str = UnsubscribeSource.LINK,
+    *,
+    tracking_token: str = '',
+) -> bool:
+    """Put this email on the workspace's unsubscribe list, note which email
+    it came from, and stop every sequence still emailing them."""
     normalized = EmailUnsubscribe.normalize_email(email)
     if not normalized:
         return False
-    _, created = EmailUnsubscribe.objects.get_or_create(
+    log = _unsubscribed_from(workspace_id, normalized, tracking_token)
+    if log and not log.unsubscribed_at:
+        log.unsubscribed_at = timezone.now()
+        log.save(update_fields=['unsubscribed_at'])
+    obj, created = EmailUnsubscribe.objects.get_or_create(
         workspace_id=workspace_id,
         email=normalized,
-        defaults={'source': source},
+        defaults={'source': source, 'send_log': log},
     )
+    if not created and log and not obj.send_log_id:
+        obj.send_log = log
+        obj.save(update_fields=['send_log'])
     stop_enrollments_for_unsubscribe(workspace_id, normalized)
     return created
+
+
+# ------------------------------------------------------------ do not contact
+
+
+def email_domain(email: str) -> str:
+    return (email or '').strip().lower().rpartition('@')[2].strip('.')
+
+
+def domain_suffixes(domain: str) -> list[str]:
+    """mail.eu.acme.com -> [mail.eu.acme.com, eu.acme.com, acme.com]: an
+    excluded acme.com also covers its subdomains."""
+    parts = [p for p in (domain or '').lower().strip('.').split('.') if p]
+    return ['.'.join(parts[i:]) for i in range(len(parts) - 1)]
+
+
+def is_excluded(workspace_id, email: str = '', *, domain: str = '') -> bool:
+    """True when this email, or its company's domain, is on the workspace's
+    do-not-contact list."""
+    from django.db.models import Q
+
+    from apps.email_campaigns.models import EmailExclusion, ExclusionKind
+
+    normalized = EmailUnsubscribe.normalize_email(email)
+    domains = set(domain_suffixes(email_domain(normalized))) if normalized else set()
+    domains.update(domain_suffixes(domain))
+    if not normalized and not domains:
+        return False
+    match = Q(kind=ExclusionKind.DOMAIN, value__in=domains) if domains else Q(pk__in=[])
+    if normalized:
+        match |= Q(kind=ExclusionKind.EMAIL, value=normalized)
+    return EmailExclusion.objects.filter(match, workspace_id=workspace_id).exists()
+
+
+def suppression_reason(workspace_id, email: str) -> str:
+    """'unsubscribed', 'excluded' or '' when we may email this person."""
+    if is_unsubscribed(workspace_id, email):
+        return 'unsubscribed'
+    if is_excluded(workspace_id, email):
+        return 'excluded'
+    return ''
 
 
 def append_tracking_pixel(html: str, tracking_url: str) -> str:

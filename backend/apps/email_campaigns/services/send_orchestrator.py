@@ -27,6 +27,7 @@ from apps.email_campaigns.services.unsubscribe import (
     build_tracking_pixel_url,
     build_unsubscribe_url,
     generate_tracking_token,
+    is_excluded,
     is_unsubscribed,
     list_unsubscribe_headers,
     wrap_tracked_links,
@@ -174,6 +175,8 @@ def send_campaign_email_to_lead(campaign: EmailCampaign, lead: Lead) -> dict:
 
     if is_unsubscribed(campaign.workspace_id, email):
         return {'status': 'skipped', 'reason': 'unsubscribed'}
+    if is_excluded(campaign.workspace_id, email):
+        return {'status': 'skipped', 'reason': 'excluded'}
 
     from apps.email_campaigns.services.sender_pool import resolve_campaign_sender
 
@@ -298,6 +301,8 @@ def send_campaign_email_to_recipient(
 
     if is_unsubscribed(campaign.workspace_id, email):
         return _mark(CampaignRecipientStatus.SKIPPED, reason='unsubscribed')
+    if is_excluded(campaign.workspace_id, email):
+        return _mark(CampaignRecipientStatus.SKIPPED, reason='excluded')
 
     if lead is None:
         return _mark(CampaignRecipientStatus.SKIPPED, reason='lead_missing')
@@ -431,6 +436,12 @@ def send_sequence_step_email(enrollment: SequenceEnrollment) -> dict:
         enrollment.next_send_at = None
         enrollment.save(update_fields=['status', 'next_send_at'])
         return {'status': 'skipped', 'reason': 'unsubscribed'}
+    if is_excluded(sequence.workspace_id, email):
+        # Added to the do-not-contact list after they were enrolled.
+        enrollment.status = EnrollmentStatus.REMOVED
+        enrollment.next_send_at = None
+        enrollment.save(update_fields=['status', 'next_send_at'])
+        return {'status': 'skipped', 'reason': 'excluded'}
 
     step = sequence.steps.filter(
         step_order=enrollment.current_step_order,

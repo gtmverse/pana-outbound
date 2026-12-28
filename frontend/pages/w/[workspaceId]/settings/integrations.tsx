@@ -40,6 +40,7 @@ import {
 } from "@/components/integrations/CrmAutoPushCheckbox";
 import { findConnection } from "@/lib/integrations/client";
 import { ConnectLinkedInModal } from "@/components/linkedin-campaigns/ConnectLinkedInModal";
+import { SETUP_CONNECTED_EVENT, SetupReturnBanner } from "@/components/outbound/setup-return-banner";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useWorkspaceAdminSettingsAccess } from "@/lib/permissions";
 import McpIntegrationTab from "@/components/integrations/McpIntegrationTab";
@@ -2159,6 +2160,7 @@ export default function IntegrationsPage() {
             title="Integrations"
             subtitle="Mailboxes the team sends from, and the tools thalir connects to."
           />
+          <SetupReturnBanner />
         </div>
 
         <div className="mt-2 flex min-h-0 flex-1 gap-10">
@@ -3086,6 +3088,7 @@ export default function IntegrationsPage() {
         onOpenChange={setLinkedInConnectOpen}
         workspaceId={workspaceId}
         onSuccess={() => {
+          window.dispatchEvent(new Event(SETUP_CONNECTED_EVENT));
           void mutateIntegrations();
           void mutateLinkedInConnections();
         }}
