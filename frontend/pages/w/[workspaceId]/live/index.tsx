@@ -384,7 +384,8 @@ function LivePage() {
     try {
       const updated = await outbound.setTeamPaused(workspaceId, pausing);
       await mutate(updated, false);
-      toast.success(pausing ? "Team paused" : "Team resumed");
+      if (updated.paused === pausing) toast.success(pausing ? "Team paused" : "Team resumed");
+      else if (!(updated.problems ?? []).length) toast(pausing ? "Nothing to pause right now" : "Nothing to resume right now");
       (updated.problems ?? []).slice(0, 3).forEach((msg) => toast(msg, { icon: "⚠️" }));
     } catch (err) {
       toast.error(errorMessage(err, "That didn't work. Try again."));
