@@ -33,7 +33,7 @@ STEPS = [
     ("emails", "Writing personal emails"),
     ("send", "Sending and booking meetings"),
 ]
-MAX_SEGMENTS = 3
+MAX_SEGMENTS = 5
 # You may keep up to this many segments while reviewing (Atlas proposes MAX_SEGMENTS).
 MAX_REVIEW_SEGMENTS = 5
 MAX_CHAT_TEXT = 1000
@@ -84,6 +84,9 @@ def review_payload(job: AutostartJob) -> dict:
         "booking_url": profile.booking_url if profile else "",
         "chat": job.chat or [],
         "max_segments": MAX_REVIEW_SEGMENTS,
+        "sample_size": job.sample_size,
+        "cost_per_lead": float(credits.cost_per_lead() or 0),
+        "has_mailbox": bool(healthy_workspace_mailboxes(job.workspace_id)),
     }
 
 
@@ -342,9 +345,12 @@ def _build_campaigns(job: AutostartJob, icps: list[ICP], user) -> list[Autopilot
                 )
             except credits.InsufficientCredits as exc:
                 raise AutostartBlocked(Blocker.CREDITS, "Add credits to write your emails.") from exc
+            campaign.sample_size = job.sample_size
+            update = ["sample_size", "updated_at"]
             if not mailboxes:
                 campaign.pause_reason = "Connect a mailbox to start sending."
-                campaign.save(update_fields=["pause_reason", "updated_at"])
+                update.append("pause_reason")
+            campaign.save(update_fields=update)
             job.campaigns.add(campaign)
         campaigns.append(campaign)
     return campaigns
@@ -669,7 +675,21 @@ def _clean_booking_url(url: str) -> str:
     return normalize_url(url)[:500]
 
 
-def approve(job: AutostartJob, icp_ids: list, *, booking_url: str | None = None) -> AutostartJob:
+MAX_SAMPLE = 5000
+
+
+def clean_sample_size(value) -> int:
+    """People to find before a mailbox: 0 means all of them."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        raise ReviewError("Choose how many people to find.")
+    if n < 0 or n > MAX_SAMPLE:
+        raise ReviewError(f"Choose between 1 and {MAX_SAMPLE:,} people, or all of them.")
+    return n
+
+
+def approve(job: AutostartJob, icp_ids: list, *, booking_url: str | None = None, sample_size=None) -> AutostartJob:
     """You picked the segments to run (and maybe a meeting link): carry on."""
     _reviewable(job)
     ids = {str(i) for i in icp_ids}
@@ -682,13 +702,17 @@ def approve(job: AutostartJob, icp_ids: list, *, booking_url: str | None = None)
         profile, _ = CompanyProfile.objects.get_or_create(workspace_id=job.workspace_id)
         profile.booking_url = _clean_booking_url(booking_url)
         profile.save(update_fields=["booking_url", "updated_at"])
+    fields = ["approved_at", "status", "blocker"]
+    if sample_size is not None:
+        job.sample_size = clean_sample_size(sample_size)
+        fields.append("sample_size")
     job.icps.set(chosen)
     names = ", ".join(i.name for i in chosen)
     _set_step(job, "segments", "done", f"You approved {len(chosen)} segment{'s' if len(chosen) != 1 else ''}: {names}")
     job.approved_at = timezone.now()
     job.status = Status.RUNNING
     job.blocker = ""
-    job.save(update_fields=["approved_at", "status", "blocker"])
+    job.save(update_fields=fields)
     dispatch(job)
     return job
 

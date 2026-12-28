@@ -64,7 +64,7 @@ REGIONS = ["United States", "United Kingdom", "Canada", "Australia", "Germany", 
 
 
 def _new_segments(past, exclude: str) -> list:
-    """Three segments you don't run yet: the base ones first, then each in a new region."""
+    """Five segments you don't run yet: the base ones first, then each in a new region."""
     from apps.outbound.services.segment_history import _norm
 
     taken = {_norm(p.name) for p in past or []}
@@ -78,7 +78,7 @@ def _new_segments(past, exclude: str) -> list:
             draft.name = name
             draft.fit_score = max(40, seg[5] - 6 * k)
             out.append(draft)
-            if len(out) == 3:
+            if len(out) == 5:
                 return out
     return out
 

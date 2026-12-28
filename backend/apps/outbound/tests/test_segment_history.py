@@ -78,6 +78,7 @@ class SegmentHistoryTests(AutostartBase):
     def test_sandbox_moves_on_to_new_segments(self):
         taken = [segment_history.PastSegment(name=s[0], description="", filters={}) for s in sandbox.SEGMENTS]
         drafts = sandbox._new_segments(taken, "seller.com")
-        self.assertEqual(len(drafts), 3)
-        self.assertTrue(all(d.name.endswith("in United Kingdom") for d in drafts))
+        self.assertEqual(len(drafts), 5)
+        self.assertTrue(all(d.name.endswith("in United Kingdom") for d in drafts[:3]))
+        self.assertTrue(drafts[3].name.endswith("in Canada"))
         self.assertEqual(drafts[0].filters.organization_locations, ["United Kingdom"])

@@ -735,6 +735,26 @@ def approve_review(campaign: AutopilotCampaign) -> int:
     return count
 
 
+# "Find everyone" (sample_size 0): effectively no cap; credits, budget and
+# the segment running out stop it.
+UNLIMITED_SAMPLE = 1_000_000
+
+
+def sample_cap(campaign: AutopilotCampaign) -> int:
+    """People to find and draft before a mailbox is connected."""
+    size = campaign.sample_size if campaign.sample_size is not None else DRAFT_ONLY_CAP
+    return size or UNLIMITED_SAMPLE
+
+
+def filling_sample(campaign: AutopilotCampaign) -> bool:
+    """An autostart segment with no mailbox yet that still has people to find."""
+    if campaign.status != AutopilotCampaign.Status.DRAFT or not campaign.auto_created:
+        return False
+    if not is_draft_only(campaign) or campaign.icp.is_exhausted:
+        return False
+    return campaign.campaign_leads.filter(stage=Stage.DRAFTED).count() < sample_cap(campaign)
+
+
 def is_draft_only(campaign: AutopilotCampaign) -> bool:
     """No mailbox attached at all: source and draft samples, never enroll."""
     return not campaign.mailboxes.exists()
@@ -780,7 +800,7 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
 
     # Drafted leads wait (not enrolled) under review_first or without a mailbox.
     hold = draft_only or holds_for_you(campaign)
-    hold_cap = DRAFT_ONLY_CAP if draft_only else campaign.review_batch_size
+    hold_cap = sample_cap(campaign) if draft_only else campaign.review_batch_size
     if draft_only and holds_for_you(campaign):
         hold_cap = min(hold_cap, campaign.review_batch_size)
     if hold:
@@ -1047,6 +1067,19 @@ def run_active_campaigns() -> dict:
                 summary[str(campaign_id)] = res.__dict__
         except Exception:
             logger.exception("Autopilot tick failed for campaign %s", campaign_id)
+    # Segments waiting for a mailbox keep finding people up to the number you set.
+    drafts = AutopilotCampaign.objects.filter(
+        status=AutopilotCampaign.Status.DRAFT, auto_created=True, mailboxes__isnull=True
+    ).select_related("icp")
+    for campaign in drafts:
+        if not filling_sample(campaign):
+            continue
+        try:
+            res = run_campaign_locked(campaign.id, force=True)
+            if res is not None:
+                summary[str(campaign.id)] = res.__dict__
+        except Exception:
+            logger.exception("Sample tick failed for campaign %s", campaign.id)
     return summary
 
 

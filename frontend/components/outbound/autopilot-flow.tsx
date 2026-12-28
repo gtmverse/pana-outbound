@@ -40,6 +40,7 @@ import { Input } from "@/components/ui/input";
 import { ListInput } from "@/components/outbound/outbound-ui";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { normalizeUrl } from "@/components/outbound/autostart-hero";
+import { SampleSizePicker, sampleLabel } from "@/components/outbound/sample-size";
 import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents";
 import { SegmentReview } from "@/components/outbound/segment-review";
 import { cn } from "@/lib/utils";
@@ -996,6 +997,73 @@ function SendSettings({ workspaceId, profile, mailboxes, campaigns, connect, onS
   );
 }
 
+/* ---------------------------------------------------------------- Find more */
+
+/** Before a mailbox: change how many people each segment finds first. */
+function FindMore({ workspaceId, campaigns, rows, onSaved }: { workspaceId: string; campaigns: Campaign[]; rows: number; onSaved: () => void }) {
+  const waiting = campaigns.filter((c) => c.status === "draft" && !(c.mailbox_ids?.length));
+  const current = waiting[0]?.sample_size ?? 10;
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(current);
+  const [saving, setSaving] = useState(false);
+  const { data: estimate } = useSWR(open && waiting[0] ? ["outbound-campaign-estimate", workspaceId, waiting[0].id] : null, () =>
+    outbound.getCampaignEstimate(workspaceId, waiting[0].id),
+  );
+  if (!waiting.length) return null;
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await Promise.all(waiting.map((c) => outbound.updateCampaign(workspaceId, c.id, { sample_size: value })));
+      toast.success(value === 0 ? "Scout is finding everyone in your segments" : `Scout will find ${value.toLocaleString()} people per segment`);
+      setOpen(false);
+      onSaved();
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't change it."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => { setValue(current); setOpen(true); }}
+        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-gray-950 px-3.5 text-xs font-medium text-white hover:bg-gray-800 dark:bg-foreground dark:text-background"
+      >
+        <Users className="h-3.5 w-3.5" /> Find more people
+      </button>
+      <SettingDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        icon={<Users className="h-4 w-4" />}
+        title="How many people to find"
+        description={`Right now each segment finds ${sampleLabel(current).toLowerCase()} and waits for a mailbox (${rows.toLocaleString()} found so far). Raise it to fill your segments now.`}
+        footer={
+          <>
+            <Button variant="outline" size="sm" disabled={saving} onClick={() => setOpen(false)}>Cancel</Button>
+            <Button size="sm" disabled={saving || value === current} onClick={() => void save()} className="gap-1.5">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Find them
+            </Button>
+          </>
+        }
+      >
+        <SampleSizePicker
+          value={value}
+          onChange={setValue}
+          segments={waiting.length}
+          costPerLead={estimate ? Number(estimate.cost_per_lead) : undefined}
+          reachable={undefined}
+        />
+        <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2 text-[11px] text-muted-foreground dark:bg-background/40">
+          Applies to {waiting.length} segment{waiting.length === 1 ? "" : "s"} waiting for a mailbox. Once a mailbox is connected, Scout finds more every day within your sending limits.
+        </p>
+      </SettingDialog>
+    </>
+  );
+}
+
 /* -------------------------------------------------------------------- Flow */
 
 export function AutopilotFlow({
@@ -1021,7 +1089,7 @@ export function AutopilotFlow({
   const { data: profile, mutate: mutateProfile } = useSWR(["outbound-company-profile", workspaceId], () => outbound.getCompanyProfile(workspaceId), {
     refreshInterval: job.status === "running" ? 4000 : 0,
   });
-  const { data: list } = useSWR(ids.length ? ["outbound-campaigns", workspaceId] : null, () => outbound.listCampaigns(workspaceId), {
+  const { data: list, mutate: mutateList } = useSWR(ids.length ? ["outbound-campaigns", workspaceId] : null, () => outbound.listCampaigns(workspaceId), {
     refreshInterval: job.status === "running" ? 5000 : 0,
   });
   const campaigns = useMemo(() => {
@@ -1240,7 +1308,12 @@ export function AutopilotFlow({
         {view === "companies" ? (
           <>
             <PageHead title="Find companies" agent="scout" hint={rows.length ? `${companyCount} companies that match your segments.` : "Scout searches for companies that match each segment."}
-              action={rows.length ? <Button size="sm" variant="outline" className="gap-1.5" onClick={() => go("people")}>See decision makers <ArrowRight className="h-3.5 w-3.5" /></Button> : null} />
+              action={rows.length ? (
+                <div className="flex flex-wrap gap-2">
+                  <FindMore workspaceId={workspaceId} campaigns={campaigns} rows={campaigns.reduce((n, c) => n + (c.stats?.sourced ?? 0), 0)} onSaved={() => void mutateList()} />
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => go("people")}>See decision makers <ArrowRight className="h-3.5 w-3.5" /></Button>
+                </div>
+              ) : null} />
             {rows.length ? (
               <Companies rows={rows} animate={playing("companies")} onPeople={(c) => { setPeopleQuery(c); go("people"); }} />
             ) : statusOf("prospects") === "running" ? (
@@ -1253,7 +1326,8 @@ export function AutopilotFlow({
 
         {view === "people" ? (
           <>
-            <PageHead title="Find decision makers" agent="scout" hint={rows.length ? `${rows.length} people with verified emails. Click a name for everything Scout found.` : "The person to email at each company, with a verified email."} />
+            <PageHead title="Find decision makers" agent="scout" hint={rows.length ? `${rows.length} people with verified emails. Click a name for everything Scout found.` : "The person to email at each company, with a verified email."}
+              action={rows.length ? <FindMore workspaceId={workspaceId} campaigns={campaigns} rows={campaigns.reduce((n, c) => n + (c.stats?.sourced ?? 0), 0)} onSaved={() => void mutateList()} /> : null} />
             {rows.length ? (
               <People workspaceId={workspaceId} rows={rows} filter={peopleQuery} onFilter={setPeopleQuery} animate={playing("people")} />
             ) : statusOf("prospects") === "running" ? (

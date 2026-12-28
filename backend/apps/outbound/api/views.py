@@ -222,7 +222,10 @@ class AutostartReviewView(OutboundView, APIView):
                 if not isinstance(ids, list):
                     return _error("Pick at least one segment to start.")
                 booking = request.data.get("booking_url")
-                autostart.approve(job, ids, booking_url=None if booking is None else str(booking))
+                autostart.approve(
+                    job, ids, booking_url=None if booking is None else str(booking),
+                    sample_size=request.data.get("sample_size"),
+                )
                 job.refresh_from_db()
                 return Response(autostart.job_payload(job))
             if action == "chat":
@@ -770,9 +773,20 @@ class CampaignDetailView(OutboundView, APIView):
         if "tone" in data:
             campaign.tone = data["tone"].strip()
             fields.append("tone")
+        grow = False
+        if "sample_size" in data and data["sample_size"] != campaign.sample_size:
+            campaign.sample_size = data["sample_size"]
+            fields.append("sample_size")
+            grow = True
         fields += _apply_budget(campaign, data.get("budget") or {})
         if fields:
             campaign.save(update_fields=[*fields, "updated_at"])
+        if grow and autopilot.filling_sample(campaign):
+            # Find the extra people now instead of at the next scheduled run.
+            from apps.outbound.tasks import run_autopilot_campaign
+
+            cid = str(campaign.id)
+            transaction.on_commit(lambda: run_autopilot_campaign.delay(cid, force=True))
         if "mailbox_ids" in data:
             mailboxes = list(MailboxConnection.objects.filter(workspace_id=workspace_id, id__in=data["mailbox_ids"]))
             if not mailboxes:

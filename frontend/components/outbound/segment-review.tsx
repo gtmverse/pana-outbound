@@ -12,6 +12,7 @@ import { ArrowRight, CalendarClock, Check, Loader2, Pencil, Send, Users } from "
 import { Button } from "@/components/ui/button";
 import { IcpEditor } from "@/components/outbound/outbound-ui";
 import { AgentAvatar } from "@/components/outbound/agents";
+import { SampleSizePicker } from "@/components/outbound/sample-size";
 import { cn } from "@/lib/utils";
 import {
   errorMessage,
@@ -301,6 +302,7 @@ export function SegmentReview({
   const [booking, setBooking] = useState(review?.booking_url ?? "");
   const bookingTouched = useRef(false);
   const [approving, setApproving] = useState(false);
+  const [sample, setSample] = useState<number>(review?.sample_size ?? 10);
 
   // New segments (first load, or added by Atlas) start ticked; removed ones drop out.
   useEffect(() => {
@@ -327,7 +329,7 @@ export function SegmentReview({
     }
     setApproving(true);
     try {
-      await outbound.approveAutostart(workspaceId, job.id, { icp_ids: selected, booking_url: booking.trim() });
+      await outbound.approveAutostart(workspaceId, job.id, { icp_ids: selected, booking_url: booking.trim(), sample_size: sample });
       toast.success(`Starting ${selected.length} segment${selected.length === 1 ? "" : "s"}. Scout is finding people now.`);
       onChanged();
     } catch (err) {
@@ -365,6 +367,24 @@ export function SegmentReview({
           </ul>
           {selected.length >= max ? <p className="text-[11px] text-muted-foreground">Up to {max} segments at a time.</p> : null}
 
+          {!review.has_mailbox ? (
+            <div className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-border dark:bg-card">
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-gray-950 dark:text-foreground">
+                <Users className="h-4 w-4 text-gray-400" /> People to find before you connect a mailbox
+              </p>
+              <p className="mb-3 mt-0.5 text-[12px] text-muted-foreground">
+                Scout finds this many people in each segment and Quill writes to them, so they&apos;re ready the moment a mailbox is connected. After that, sending runs every day.
+              </p>
+              <SampleSizePicker
+                value={sample}
+                onChange={setSample}
+                costPerLead={review.cost_per_lead}
+                segments={Math.max(1, selected.length)}
+                reachable={people || undefined}
+              />
+            </div>
+          ) : null}
+
           <div className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-border dark:bg-card">
             <label htmlFor="review-booking" className="flex items-center gap-2 text-[13px] font-semibold text-gray-950 dark:text-foreground">
               <CalendarClock className="h-4 w-4 text-gray-400" /> Meeting link <span className="font-normal text-muted-foreground">(optional)</span>
@@ -394,6 +414,7 @@ export function SegmentReview({
             {selected.length ? `${selected.length} segment${selected.length === 1 ? "" : "s"} picked` : "Pick at least one segment"}
           </span>
           {selected.length && people ? ` · about ${people.toLocaleString()} people` : ""}
+          {!review.has_mailbox && selected.length ? ` · finds ${sample === 0 ? "everyone" : sample.toLocaleString()} per segment` : ""}
           {booking.trim() ? " · meeting link set" : ""}
         </p>
         <button
