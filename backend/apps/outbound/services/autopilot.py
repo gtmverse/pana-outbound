@@ -29,7 +29,7 @@ from apps.email_campaigns.models import (
 )
 from apps.outbound.models import AutopilotCampaign, CampaignLead, CompanyProfile
 from apps.outbound.services import agent_runs, ai, apollo_sourcing, company_research, credits, event_prospects
-from apps.outbound.services.campaign_builder import profile_payload
+from apps.outbound.services.campaign_builder import profile_payload, with_tone
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +254,16 @@ def ensure_sequence_active(campaign: AutopilotCampaign) -> None:
 def review_gate_closed(campaign: AutopilotCampaign) -> bool:
     """review_first campaigns hold drafted leads until the user approves."""
     return campaign.mode == AutopilotCampaign.Mode.REVIEW_FIRST and not campaign.review_approved
+
+
+def is_manual(campaign: AutopilotCampaign) -> bool:
+    """Manual: Scout finds people; you write and send each person's emails."""
+    return campaign.mode == AutopilotCampaign.Mode.MANUAL
+
+
+def holds_for_you(campaign: AutopilotCampaign) -> bool:
+    """Found people wait (not enrolled) until you approve or send them."""
+    return review_gate_closed(campaign) or is_manual(campaign)
 
 
 def _add_spend(campaign: AutopilotCampaign, cl: CampaignLead, amount: Decimal) -> None:
@@ -570,10 +580,12 @@ def draft_for_lead(campaign: AutopilotCampaign, cl: CampaignLead, lead, profile:
         prospect = {**prospect, "posted_about_event": True, "event_hashtag": cl.preview.get("hashtag") or ""}
     opener = ""
     written: dict = {}
+    res = None
     try:
-        res = credits.reserve(
-            campaign.workspace_id, credits.ACTION_AI_PERSONALIZE, campaign=campaign, reference=str(lead.id)
-        )
+        if not is_manual(campaign):  # manual: you write the emails, nothing is charged
+            res = credits.reserve(
+                campaign.workspace_id, credits.ACTION_AI_PERSONALIZE, campaign=campaign, reference=str(lead.id)
+            )
     except credits.InsufficientCredits:
         res = None
     if res:
@@ -695,9 +707,9 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
         return result
 
     # Drafted leads wait (not enrolled) under review_first or without a mailbox.
-    hold = draft_only or review_gate_closed(campaign)
+    hold = draft_only or holds_for_you(campaign)
     hold_cap = DRAFT_ONLY_CAP if draft_only else campaign.review_batch_size
-    if draft_only and review_gate_closed(campaign):
+    if draft_only and holds_for_you(campaign):
         hold_cap = min(hold_cap, campaign.review_batch_size)
     if hold:
         drafted = campaign.campaign_leads.filter(stage=Stage.DRAFTED).count()
@@ -714,7 +726,9 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
         result.stopped = reason or "no quota"
         return result
 
-    profile = profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first())
+    profile = with_tone(
+        profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first()), campaign.tone
+    )
     icp = campaign.icp
     with agent_runs.track(
         campaign.workspace_id, "scout", "Finding prospects",
@@ -990,6 +1004,7 @@ def campaign_stats(campaign: AutopilotCampaign) -> dict:
         "replied": replied,
         "positive": positive,
         "meetings": meetings,
+        "waiting": counts.get(Stage.DRAFTED, 0),
         "credits_spent": str(campaign.credits_spent),
     }
 
@@ -1008,3 +1023,86 @@ def campaign_estimate(campaign: AutopilotCampaign) -> dict:
         "estimated_leads": estimated,
         "daily_capacity": daily_new_lead_capacity(campaign),
     }
+
+
+# ------------------------------------------------------------ manual mode
+
+
+def _html_to_text(body_html: str) -> str:
+    import re
+    from html import unescape
+
+    text = re.sub(r"</p>\s*<p[^>]*>", "\n\n", body_html or "")
+    return unescape(re.sub(r"<[^>]+>", "", text.replace("<br>", "\n"))).strip()
+
+
+def waiting_drafts(campaign: AutopilotCampaign) -> list[dict]:
+    """People found for this segment who wait for you (manual: to write and
+    send; review first: to approve), with each step's current email as plain
+    text. Placeholders ({lead_first_name}, {sender_name}...) are kept: they are
+    filled in when the email is sent."""
+    from apps.email_campaigns.services.template_render import step_content_for_lead
+
+    steps = list(campaign.email_sequence.steps.order_by("step_order")) if campaign.email_sequence_id else []
+    out = []
+    rows = campaign.campaign_leads.filter(stage=Stage.DRAFTED).exclude(lead=None).select_related("lead")
+    for cl in rows.order_by("created_at"):
+        lead = cl.lead
+        emails = []
+        for step in steps:
+            subject, body_html = step_content_for_lead(step, lead)
+            emails.append({
+                "step": step.step_order,
+                "delay_days": step.delay_days,
+                "subject": subject,
+                "body": _html_to_text(body_html.replace("{personalized_line}", "")),
+            })
+        out.append({
+            "id": str(cl.id),
+            "lead_id": str(lead.id),
+            "name": lead.display_name or " ".join(x for x in (lead.first_name, lead.last_name) if x),
+            "title": lead.job_title,
+            "company": lead.company,
+            "email": lead.email or "",
+            "emails": emails,
+        })
+    return out
+
+
+def save_manual_emails(campaign: AutopilotCampaign, cl: CampaignLead, emails: list[dict], *, send: bool) -> CampaignLead:
+    """Store the emails you wrote for one person; with send, enroll them so
+    the sequence sends exactly these. emails: [{step, subject, body}]."""
+    from apps.outbound.services.campaign_builder import text_to_html
+
+    if cl.stage != Stage.DRAFTED or cl.lead is None or not campaign.email_sequence_id:
+        raise ValueError("This person isn't waiting for emails.")
+    orders = set(campaign.email_sequence.steps.values_list("step_order", flat=True))
+    steps = {}
+    for e in emails:
+        order = int(e.get("step") or 0)
+        subject, body = str(e.get("subject") or "").strip(), str(e.get("body") or "").strip()
+        if order not in orders:
+            continue
+        if not subject or not body:
+            raise ValueError(f"Email {order} needs a subject and a message.")
+        steps[str(order)] = {"subject": subject[:500], "body_html": text_to_html(body)}
+    if send and set(steps) != {str(o) for o in orders}:
+        raise ValueError("Write every email in the sequence before sending.")
+    lead = cl.lead
+    payload = dict(lead.raw_payload or {})
+    outbound_data = dict(payload.get("outbound") or {})
+    current = outbound_data.get("emails") or {}
+    if current.get("sequence_id") == str(campaign.email_sequence_id):
+        steps = {**(current.get("steps") or {}), **steps}
+    outbound_data.update(
+        campaign_id=str(campaign.id),
+        emails={"sequence_id": str(campaign.email_sequence_id), "steps": steps},
+    )
+    payload["outbound"] = outbound_data
+    lead.raw_payload = payload
+    lead.save(update_fields=["raw_payload", "updated_at"])
+    cl.personalization = {**(cl.personalization or {}), "emails": outbound_data["emails"], "written_by": "you"}
+    cl.save(update_fields=["personalization", "updated_at"])
+    if send:
+        enroll(campaign, cl)
+    return cl

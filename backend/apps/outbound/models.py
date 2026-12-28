@@ -185,6 +185,8 @@ class AutopilotCampaign(models.Model):
     class Mode(models.TextChoices):
         REVIEW_FIRST = "review_first", "Review first batch"
         AUTOPILOT = "autopilot", "Full autopilot"
+        # Scout finds people; you write each person's emails and send them.
+        MANUAL = "manual", "Manual"
 
     class Performance(models.TextChoices):
         LEARNING = "learning", "Learning"
@@ -203,6 +205,9 @@ class AutopilotCampaign(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
     pause_reason = models.CharField(max_length=255, blank=True, default="")
     mode = models.CharField(max_length=16, choices=Mode.choices, default=Mode.AUTOPILOT)
+    # How Quill should sound for this segment ("Friendly", "Direct, no fluff"...).
+    # Blank = the company profile's tone.
+    tone = models.CharField(max_length=255, blank=True, default="")
     performance = models.CharField(max_length=16, choices=Performance.choices, default=Performance.LEARNING)
     # Share of the workspace's daily sending capacity, set by the optimizer.
     capacity_weight = models.DecimalField(max_digits=5, decimal_places=2, default=1)

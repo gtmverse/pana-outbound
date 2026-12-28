@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ChevronDown, ChevronRight, Globe, Loader2, Pause, PenLine, Play, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Globe, Loader2, Pause, PenLine, Play, Plus, Trash2 } from "lucide-react";
 import MainLayout from "@/components/main-layout";
 import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
+import { DeleteDialog } from "@/components/ui/delete-dialog";
 import { describeBudget } from "@/components/outbound/outbound-ui";
 import { PerformanceBadge } from "@/components/outbound/agent";
 import { AgentAvatar } from "@/components/outbound/agents";
@@ -78,6 +79,7 @@ function SegmentsPage() {
   const [startText, setStartText] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [toDelete, setToDelete] = useState<Campaign | null>(null);
 
   useEffect(() => {
     try {
@@ -111,6 +113,7 @@ function SegmentsPage() {
   const access = useAccess();
   const canCreate = access.can("segments", "create");
   const canChange = access.can("segments", "edit");
+  const canRemove = access.can("segments", "delete");
 
   useEffect(() => {
     if (!workspaceId || !canCreate) return;
@@ -127,16 +130,35 @@ function SegmentsPage() {
   const toggle = async (e: MouseEvent, c: Campaign) => {
     e.stopPropagation();
     if (!workspaceId) return;
+    // A draft may still need a mailbox: finish it on its own screen.
+    if (c.status === "draft") {
+      void router.push(workspacePath(workspaceId, `/autopilot/${c.id}`));
+      return;
+    }
     setBusyId(c.id);
     try {
       if (c.status === "active") await outbound.pauseCampaign(workspaceId, c.id);
-      else if (c.status === "draft") await outbound.launchCampaign(workspaceId, c.id);
       else await outbound.resumeCampaign(workspaceId, c.id);
       await mutate();
     } catch (err) {
       toast.error(errorMessage(err, "Could not update the segment"));
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const remove = async () => {
+    const c = toDelete;
+    if (!workspaceId || !c) return;
+    try {
+      // The server refuses to delete a live segment, so stop it first.
+      if (c.status === "active") await outbound.pauseCampaign(workspaceId, c.id);
+      await outbound.deleteCampaign(workspaceId, c.id);
+      toast.success(`Deleted "${c.name}"`);
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not delete the segment"));
+    } finally {
+      await mutate();
     }
   };
 
@@ -278,7 +300,7 @@ function SegmentsPage() {
                 type="button"
                 onClick={(e) => void toggle(e, c)}
                 disabled={busy}
-                title={c.status === "active" ? "Pause" : c.status === "draft" ? "Launch" : "Resume"}
+                title={c.status === "active" ? "Pause" : c.status === "draft" ? "Finish setting up" : "Resume"}
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white hover:text-gray-900 hover:shadow-sm disabled:opacity-50 dark:hover:bg-card"
               >
                 {busy ? (
@@ -288,6 +310,21 @@ function SegmentsPage() {
                 ) : (
                   <Play className="h-4 w-4" />
                 )}
+              </button>
+            ) : null}
+            {canRemove ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setToDelete(c);
+                }}
+                disabled={busy}
+                title="Delete"
+                aria-label={`Delete ${c.name}`}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white hover:text-red-600 hover:shadow-sm disabled:opacity-50 dark:hover:bg-card"
+              >
+                <Trash2 className="h-4 w-4" />
               </button>
             ) : null}
             <ChevronRight className="h-4 w-4 text-gray-300 transition-transform group-hover:translate-x-0.5 group-hover:text-gray-500" />
@@ -459,6 +496,19 @@ function SegmentsPage() {
           </div>
         </div>
       </div>
+      <DeleteDialog
+        open={!!toDelete}
+        onOpenChange={(open) => {
+          if (!open) setToDelete(null);
+        }}
+        onConfirm={remove}
+        title={toDelete ? `Delete "${toDelete.name}"?` : "Delete segment?"}
+        description={
+          (toDelete?.status === "active" ? "This segment is live. It will be paused, then deleted. " : "") +
+          "Its sequence and schedule go away for good, and no more emails are sent from it. The people it found stay in your leads. This can't be undone."
+        }
+        confirmText="Delete segment"
+      />
     </div>
   );
 }

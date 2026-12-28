@@ -119,7 +119,27 @@ export type IcpPreview = {
 };
 
 export type CampaignStatus = "draft" | "active" | "paused" | "completed" | "stopped";
-export type CampaignMode = "review_first" | "autopilot";
+export type CampaignMode = "review_first" | "autopilot" | "manual";
+
+export const MODE_LABEL: Record<CampaignMode, string> = {
+  autopilot: "Full autopilot",
+  review_first: "Review first",
+  manual: "Manual",
+};
+
+/** Tone presets offered for autopilot; anything else is typed by the user. */
+export const TONE_PRESETS = ["Friendly", "Professional", "Direct", "Casual"] as const;
+
+/** A person found for a segment who waits for you (manual: to write; review first: to approve). */
+export type CampaignDraft = {
+  id: string;
+  lead_id: string;
+  name: string;
+  title: string;
+  company: string;
+  email: string;
+  emails: { step: number; delay_days: number; subject: string; body: string }[];
+};
 
 export type CampaignBudget = {
   max_total_credits: number | null;
@@ -136,6 +156,8 @@ export type CampaignStats = {
   replied: number;
   positive: number;
   meetings: number;
+  /** Found and waiting for you (approval, or your emails in manual mode). */
+  waiting?: number;
   credits_spent: number | string;
 };
 
@@ -147,6 +169,8 @@ export type Campaign = {
   status: CampaignStatus;
   pause_reason?: string | null;
   mode: CampaignMode;
+  /** How Quill sounds for this segment; "" = the company profile's tone. */
+  tone?: string;
   mailbox_ids: string[];
   email_sequence: string | null;
   budget: CampaignBudget;
@@ -583,7 +607,7 @@ export type UpcomingEmail = {
 /** Emails Quill wrote that aren't scheduled yet, and why. */
 export type DraftedSequence = {
   segment: { id: string; name: string };
-  blocker: "mailbox" | "segment" | "approval" | "next_run";
+  blocker: "mailbox" | "segment" | "manual" | "approval" | "next_run";
   to: string;
   emails: { step: number; delay_days: number; subject: string; body_html: string }[];
 };
@@ -787,13 +811,16 @@ export const outbound = {
       icp_id: string;
       mailbox_ids: string[];
       mode: CampaignMode;
+      tone?: string;
+      /** Save as draft: no mailbox needed yet. */
+      draft?: boolean;
       budget: CampaignBudget;
       name?: string;
       channel_steps?: ChannelStep[];
       linkedin_connection_ids?: string[];
     },
   ): Promise<Campaign> => apiClient.post(`${base(ws)}/campaigns/auto-create/`, data),
-  writeCopy: (ws: string, data: { icp_id: string; channel_steps: ChannelStep[] }): Promise<{ steps: ChannelStep[] }> =>
+  writeCopy: (ws: string, data: { icp_id: string; channel_steps: ChannelStep[]; tone?: string }): Promise<{ steps: ChannelStep[] }> =>
     apiClient.post(`${base(ws)}/campaigns/write-copy/`, data),
   listLinkedInAccounts: (ws: string): Promise<LinkedInAccount[]> =>
     apiClient
@@ -808,6 +835,22 @@ export const outbound = {
   /** Review-first: approve the drafted batch, enroll it and switch to autopilot. */
   approveCampaign: (ws: string, id: string): Promise<Campaign> =>
     apiClient.post(`${base(ws)}/campaigns/${id}/approve/`, {}),
+  /** The segment's steps as the sequence builder edits them; locked = people are in it. */
+  getCampaignSequence: (ws: string, id: string): Promise<{ steps: ChannelStep[]; locked: boolean }> =>
+    apiClient.get(`${base(ws)}/campaigns/${id}/sequence/`),
+  saveCampaignSequence: (ws: string, id: string, steps: ChannelStep[]): Promise<{ steps: ChannelStep[]; locked: boolean }> =>
+    apiClient.put(`${base(ws)}/campaigns/${id}/sequence/`, { channel_steps: steps }),
+  /** People waiting for you in a segment, with their emails. */
+  listCampaignDrafts: (ws: string, id: string): Promise<{ mode: CampaignMode; drafts: CampaignDraft[] }> =>
+    apiClient.get(`${base(ws)}/campaigns/${id}/drafts/`),
+  /** Manual: save the emails you wrote for one person; send=true schedules them. */
+  saveCampaignDraft: (
+    ws: string,
+    id: string,
+    draftId: string,
+    data: { emails: { step: number; subject: string; body: string }[]; send: boolean },
+  ): Promise<{ id: string; stage: string }> =>
+    apiClient.post(`${base(ws)}/campaigns/${id}/drafts/${draftId}/`, data),
   getCampaignEstimate: (ws: string, id: string): Promise<CampaignEstimate> =>
     apiClient.get(`${base(ws)}/campaigns/${id}/estimate/`),
   listCampaignLeads: (

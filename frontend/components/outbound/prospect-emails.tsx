@@ -244,6 +244,7 @@ function UpcomingCard({ u, defaultOpen }: { u: UpcomingEmail; defaultOpen: boole
 const DRAFT_BLOCKER: Record<DraftedSequence["blocker"], string> = {
   mailbox: "Not scheduled: connect a mailbox and Relay starts sending.",
   segment: "Not scheduled: this segment isn't live yet.",
+  manual: "Not scheduled: this is a manual segment. Write and send these from Sequences.",
   approval: "Not scheduled: waiting for your approval of the first batch.",
   next_run: "Relay schedules these on its next run.",
 };

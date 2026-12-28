@@ -37,6 +37,12 @@ def profile_payload(profile: CompanyProfile | None) -> dict:
     }
 
 
+def with_tone(profile: dict, tone: str | None) -> dict:
+    """The profile Quill writes from, with this segment's tone when one is set."""
+    tone = (tone or "").strip()
+    return {**profile, "tone": tone} if tone else profile
+
+
 def icp_payload(icp: ICP) -> dict:
     return {
         "name": icp.name,
@@ -70,13 +76,13 @@ def _suggested_from(workspace, icp: ICP) -> str:
     return (site or "")[:500]
 
 
-def write_plan_copy(*, workspace, icp: ICP, plan: list[dict], user=None) -> list[dict]:
+def write_plan_copy(*, workspace, icp: ICP, plan: list[dict], user=None, tone: str = "") -> list[dict]:
     """Write the words for every step of a channel plan that has none yet.
 
     Charged once (ACTION_SEQUENCE_WRITE). Steps that already have copy keep it.
     Returns the plan with copy on every step.
     """
-    profile = profile_payload(CompanyProfile.objects.filter(workspace=workspace).first())
+    profile = with_tone(profile_payload(CompanyProfile.objects.filter(workspace=workspace).first()), tone)
     target = icp_payload(icp)
     reservation = credits.reserve(workspace.id, credits.ACTION_SEQUENCE_WRITE, reference=f"icp:{icp.id}")
     try:
@@ -119,6 +125,7 @@ def auto_create_campaign(
     event_job=None,
     channel_steps: list[dict] | None = None,
     linkedin_connection_ids: list | None = None,
+    tone: str = "",
 ) -> AutopilotCampaign:
     """Write the sequence and create the campaign (status DRAFT).
 
@@ -163,7 +170,7 @@ def auto_create_campaign(
         # Multichannel plan: copy the user wrote or edited is used as-is; only
         # steps without copy are written (and only then is writing charged).
         if channels.missing_copy(plan):
-            plan = write_plan_copy(workspace=workspace, icp=icp, plan=plan, user=user)
+            plan = write_plan_copy(workspace=workspace, icp=icp, plan=plan, user=user, tone=tone)
         draft = ai.SequenceDraft(steps=[
             ai.SequenceStepDraft(delay_days=0, subject=s.get("subject") or "", body=s.get("body") or "")
             for s in plan if s["channel"] == channels.EMAIL
@@ -174,7 +181,7 @@ def auto_create_campaign(
             workspace.id, credits.ACTION_SEQUENCE_WRITE, reference=f"icp:{icp.id}"
         )
         try:
-            draft = ai.write_sequence(profile_payload(profile), icp_payload(icp), steps=3)
+            draft = ai.write_sequence(with_tone(profile_payload(profile), tone), icp_payload(icp), steps=3)
             if not draft.steps:
                 raise CampaignBuildError("The AI did not return any emails; try again.")
             draft.steps = draft.steps[:3]
@@ -229,6 +236,7 @@ def auto_create_campaign(
             name=(name or icp.name)[:255],
             icp=icp,
             mode=mode if mode in AutopilotCampaign.Mode.values else AutopilotCampaign.Mode.REVIEW_FIRST,
+            tone=(tone or "").strip()[:255],
             email_sequence=sequence,
             max_total_credits=_budget_value(budget, "max_total_credits"),
             max_daily_credits=_budget_value(budget, "max_daily_credits"),
@@ -256,3 +264,85 @@ def attach_mailboxes(campaign: AutopilotCampaign, mailboxes: list) -> None:
             campaign.email_sequence,
             [{"mailbox_id": str(m.id), "weight": 1} for m in campaign.mailboxes.all()],
         )
+
+
+# ------------------------------------------------------- editing a sequence
+
+
+def _linkedin_part(plan: list[dict]) -> list[tuple]:
+    return [(s["action"], s.get("text") or "") for s in plan if s["channel"] == channels.LINKEDIN]
+
+
+def campaign_plan(campaign: AutopilotCampaign) -> list[dict]:
+    """The segment's sequence as the builder edits it: every step in order,
+    email steps carrying the copy that is in the sequence now."""
+    from apps.outbound.services.autopilot import _html_to_text
+
+    email_steps = list(campaign.email_sequence.steps.order_by("step_order")) if campaign.email_sequence_id else []
+    plan = [dict(s) for s in (campaign.channel_steps or [])]
+    if not plan:
+        plan = [{"channel": channels.EMAIL, "action": channels.EMAIL, "wait_days": s.delay_days} for s in email_steps]
+    e = 0
+    for s in plan:
+        if s["channel"] == channels.EMAIL and e < len(email_steps):
+            step = email_steps[e]
+            s["subject"] = step.subject
+            s["body"] = _html_to_text(step.body_html)
+            e += 1
+    return plan
+
+
+def sequence_locked(campaign: AutopilotCampaign) -> bool:
+    """People are in the sequence: the words and waits can change, the steps can't."""
+    from apps.email_campaigns.models import SequenceEnrollment
+
+    return bool(campaign.email_sequence_id) and SequenceEnrollment.objects.filter(sequence_id=campaign.email_sequence_id).exists()
+
+
+def update_campaign_plan(campaign: AutopilotCampaign, raw_steps: list[dict]) -> list[dict]:
+    """Save the builder's steps onto the segment's email sequence.
+
+    Copy and waits can always change; adding, removing or reordering steps
+    only while nobody is in the sequence. LinkedIn steps are fixed once the
+    segment exists (their sequence runs separately). People Quill already
+    wrote for keep their own emails; new people get this version.
+    """
+    try:
+        plan = channels.clean_steps(raw_steps)
+    except channels.ChannelPlanError as exc:
+        raise CampaignBuildError(str(exc)) from exc
+    current = campaign_plan(campaign)
+    if _linkedin_part(plan) != _linkedin_part(current) or [s["channel"] for s in plan if s["channel"] == channels.LINKEDIN] != [
+        s["channel"] for s in current if s["channel"] == channels.LINKEDIN
+    ]:
+        raise CampaignBuildError("LinkedIn steps can't be changed after the segment is created.")
+    email_plan = [s for s in plan if s["channel"] == channels.EMAIL]
+    if any(not (s.get("subject") and s.get("body")) for s in email_plan):
+        raise CampaignBuildError("Every email needs a subject and a message.")
+    if not campaign.email_sequence_id:
+        raise CampaignBuildError("This segment has no email sequence.")
+    existing = list(campaign.email_sequence.steps.order_by("step_order"))
+    if len(email_plan) != len(existing) and sequence_locked(campaign):
+        raise CampaignBuildError(
+            "People are already in this sequence: you can change the words and the waits, not add or remove emails."
+        )
+    delays = channels.channel_delays(plan, channels.EMAIL)
+    with transaction.atomic():
+        for order, s in enumerate(email_plan, start=1):
+            fields = {"subject": s["subject"][:500], "body_html": text_to_html(s["body"]), "delay_days": delays[order - 1] if order > 1 else 0}
+            if order <= len(existing):
+                step = existing[order - 1]
+                for k, v in fields.items():
+                    setattr(step, k, v)
+                step.save(update_fields=[*fields, "updated_at"])
+            else:
+                SequenceStep.objects.create(sequence=campaign.email_sequence, step_order=order, **fields)
+        for step in existing[len(email_plan):]:
+            step.delete()
+        if campaign.channel_steps:
+            campaign.channel_steps = [
+                {k: v for k, v in s.items() if k not in ("subject", "body")} if s["channel"] == channels.EMAIL else s
+                for s in plan
+            ]
+            campaign.save(update_fields=["channel_steps", "updated_at"])
+    return campaign_plan(campaign)

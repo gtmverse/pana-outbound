@@ -1,4 +1,4 @@
-import { carryCopy, describePlan, mk, needsCopy, planProblems, PRESETS, presetOf, renderSample, withDays } from "@/lib/sequencePlan";
+import { variableProblems, carryCopy, describePlan, mk, needsCopy, planProblems, PRESETS, presetOf, renderSample, withDays } from "@/lib/sequencePlan";
 
 describe("sequencePlan", () => {
   it("validates like the backend", () => {
@@ -26,5 +26,20 @@ describe("sequencePlan", () => {
     expect(withDays(PRESETS[1].steps).map((s) => s.day)).toEqual([0, 1, 2, 5, 7, 11]);
     expect(describePlan(PRESETS[1].steps)).toMatch(/6 steps over 11 days: 3 emails and 3 LinkedIn touches/);
     expect(renderSample("Hi {{first_name}} at {company}")).toBe("Hi Alex at Northwind");
+  });
+});
+
+describe("variableProblems", () => {
+  it("accepts every variable the sender fills in", () => {
+    expect(variableProblems("Hi {lead_first_name} at {lead_company}, {personalized_line} {sender_name}", "email")).toEqual([]);
+    expect(variableProblems("Hi {first_name}, {{First Name}} at [COMPANY]", "linkedin")).toEqual([]);
+  });
+  it("flags an unknown name and an unfinished brace", () => {
+    expect(variableProblems("Hi {firstname}", "email")).toEqual(["{firstname} isn't a variable"]);
+    expect(variableProblems("re: quick idea for {lead_company}, {sen", "email")).toEqual(['"{sen" is missing its closing }']);
+    expect(variableProblems("Hi {lead_first_name}", "linkedin")).toEqual(["{lead_first_name} isn't a variable"]);
+  });
+  it("blocks the plan until it's fixed", () => {
+    expect(planProblems([{ ...mk("email", 0), subject: "hi {sen", body: "b" }])).toContain("Fix the variables in step 1.");
   });
 });

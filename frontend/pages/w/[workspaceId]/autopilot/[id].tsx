@@ -29,6 +29,7 @@ import MainLayout from "@/components/main-layout";
 import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
 import { BudgetFields, describeBudget } from "@/components/outbound/outbound-ui";
+import { DraftSetup } from "@/components/outbound/draft-setup";
 import { PerformanceBadge } from "@/components/outbound/agent";
 import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents";
 import { useHeader } from "@/lib/HeaderContext";
@@ -160,7 +161,9 @@ function SegmentDetailPage() {
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState<CampaignBudget>(EMPTY_BUDGET);
   const [savingBudget, setSavingBudget] = useState(false);
-  const canChange = useAccess().can("segments", "edit");
+  const access = useAccess();
+  const canChange = access.can("segments", "edit");
+  const canDelete = access.can("segments", "delete");
 
   const ready = Boolean(workspaceId && campaignId);
   const { data: campaign, error, isLoading, mutate } = useSWR(
@@ -321,7 +324,7 @@ function SegmentDetailPage() {
               ) : null}
             </div>
           </div>
-          {done || !canChange ? null : (
+          {done || !canChange || campaign.status === "draft" ? null : (
             <Button
               size="sm"
               variant={campaign.status === "active" ? "outline" : "default"}
@@ -336,7 +339,7 @@ function SegmentDetailPage() {
               ) : (
                 <Play className="h-4 w-4" />
               )}
-              {campaign.status === "active" ? "Pause segment" : campaign.status === "draft" ? "Launch segment" : "Resume segment"}
+              {campaign.status === "active" ? "Pause segment" : "Resume segment"}
             </Button>
           )}
         </div>
@@ -383,6 +386,11 @@ function SegmentDetailPage() {
           )
         ) : null}
 
+        {campaign.status === "draft" ? (
+          <DraftSetup workspaceId={ws} campaign={campaign} canEdit={canChange} canDelete={canDelete}
+            onUpdated={(u) => mutate(u, false)} />
+        ) : (
+          <>
         {/* Funnel */}
         <div className={cn(card, "mt-6 flex flex-wrap items-stretch gap-y-3 px-2 py-3")}>
           {funnel.map((f, i) => (
@@ -672,9 +680,7 @@ function SegmentDetailPage() {
                 </div>
               ) : !leads?.results?.length ? (
                 <p className="px-5 py-12 text-center text-sm text-muted-foreground">
-                  {campaign.status === "draft"
-                    ? "Launch the segment and Scout starts finding prospects."
-                    : phase !== "all" || stage !== "all" || debounced
+                  {phase !== "all" || stage !== "all" || debounced
                       ? "No prospects match these filters."
                       : "No prospects yet."}
                 </p>
@@ -780,6 +786,8 @@ function SegmentDetailPage() {
             </div>
           </Section>
         </div>
+          </>
+        )}
       </div>
     </div>
   );
