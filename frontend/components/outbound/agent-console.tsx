@@ -590,6 +590,8 @@ function NeedsYou({ workspaceId, overview, onChanged }: { workspaceId: string; o
                     summary={r.summary}
                     action={r.action}
                     draft={r.draft}
+                    meetingAt={r.meeting_at}
+                    meetingLink={r.meeting_link}
                     receivedAt={r.received_at}
                     onChanged={() => {
                       mutate();

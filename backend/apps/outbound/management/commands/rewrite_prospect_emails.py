@@ -43,7 +43,9 @@ def _facts(cl: CampaignLead, profile: dict) -> dict:
             "company": lead.company,
         }
         org = {}
-    return autopilot.with_research(facts, getattr(lead, "account", None), profile, org=org)
+    return autopilot.with_research(
+        facts, getattr(lead, "account", None), profile, org=org, campaign=cl.campaign, lead=lead
+    )
 
 
 def _has_personal_emails(lead, sequence_id) -> bool:

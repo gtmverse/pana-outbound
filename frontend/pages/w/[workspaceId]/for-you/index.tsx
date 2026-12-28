@@ -227,6 +227,8 @@ function ForYouPage() {
                           summary={r.summary}
                           action={r.action}
                           draft={r.draft}
+                          meetingAt={r.meeting_at}
+                          meetingLink={r.meeting_link}
                           receivedAt={r.received_at}
                           error={r.error}
                           onChanged={data.refresh}

@@ -21,7 +21,7 @@ import { pageTitle } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { workspacePath } from "@/lib/workspacePath";
-import { errorMessage, outbound, type AgentsLive, type LiveAgent } from "@/lib/outbound";
+import { errorMessage, outbound, type AgentStep, type AgentsLive, type LiveAgent } from "@/lib/outbound";
 import { useAccess } from "@/lib/permissions";
 
 const PIPELINE: AgentId[] = ["scout", "quill", "relay", "echo"];
@@ -310,10 +310,38 @@ function Queues({ agents, now }: { agents: LiveAgent[]; now: number }) {
                   · {ago(agent.last_run.finished_at, now)}
                 </p>
               ) : null}
+              {agent.last_run?.steps?.length ? <RunSteps steps={agent.last_run.steps} cost={agent.last_run.cost_usd} /> : null}
             </div>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** The steps an agent took on its last run: what it searched, read and checked. */
+function RunSteps({ steps, cost }: { steps: AgentStep[]; cost?: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-1">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="text-[11px] font-medium text-gray-500 underline-offset-2 hover:underline dark:text-muted-foreground"
+      >
+        {open ? "Hide" : "Show"} {steps.length} step{steps.length === 1 ? "" : "s"}
+        {typeof cost === "number" && cost > 0 ? ` · $${cost.toFixed(cost < 0.01 ? 3 : 2)}` : ""}
+      </button>
+      {open ? (
+        <ol className="mt-1 space-y-0.5 border-l border-gray-200 pl-3 dark:border-border">
+          {steps.map((s, i) => (
+            <li key={`${s.at}-${i}`} className="text-[11px] text-gray-600 dark:text-muted-foreground">
+              {s.text}
+            </li>
+          ))}
+        </ol>
+      ) : null}
     </div>
   );
 }

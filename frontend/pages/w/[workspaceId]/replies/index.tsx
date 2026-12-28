@@ -261,6 +261,8 @@ function RepliesPage() {
                     summary={r.summary}
                     action={r.action}
                     draft={r.draft}
+                    meetingAt={r.meeting_at}
+                    meetingLink={r.meeting_link}
                     sentBody={r.sent_body}
                     receivedAt={r.received_at}
                     error={r.error}

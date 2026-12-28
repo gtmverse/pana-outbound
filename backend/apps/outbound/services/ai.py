@@ -198,7 +198,17 @@ class EventGroups(BaseModel):
 # ---------------------------------------------------------------- client
 
 
+def _running_tests() -> bool:
+    import sys
+
+    return "pytest" in sys.modules or sys.argv[1:2] == ["test"]
+
+
 def _client() -> openai.OpenAI:
+    # Tests never reach the real API (and never spend money): anything that
+    # isn't mocked behaves as if AI were unavailable.
+    if _running_tests():
+        raise AIError("AI is disabled while tests run.")
     key = getattr(settings, "OPENAI_API_KEY", "") or None
     if not key:
         raise AIError("AI is not configured. Set OPENAI_API_KEY.")
@@ -640,6 +650,9 @@ def write_prospect_emails(
         "- months_in_current_role under 6 means they're new in the role: a new-role angle can fit, once. "
         "Use previous_role, company_headcount_growth_12m, company_founded or company_tech only when it makes "
         "the point sharper, never as small talk.\n"
+        "- person_research holds public facts about the person's work (from Quill's research). You may use one, "
+        "plainly and once, if it makes the email more relevant; never anything personal or non-professional, "
+        "and never imply you have been watching them.\n"
         "- When company_research is given, build email 1 around one of its details (and an angle, if one fits), "
         "and let a follow-up use a different detail. Mention a detail plainly; don't claim to have read more "
         "than that, and don't list several.\n"

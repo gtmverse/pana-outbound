@@ -19,6 +19,18 @@ def run_active_autopilot_campaigns() -> dict:
     return run_active_campaigns()
 
 
+@shared_task(name="apps.outbound.tasks.run_atlas_review", time_limit=300, soft_time_limit=270)
+def run_atlas_review(workspace_id: str) -> dict:
+    """Atlas's daily strategy review for one workspace."""
+    from apps.outbound.services import atlas_agent
+    from apps.workspaces.models import Workspace
+
+    workspace = Workspace.objects.filter(pk=workspace_id).first()
+    if workspace is None or not atlas_agent.review_due(workspace_id):
+        return {"status": "skipped"}
+    return atlas_agent.review(workspace) or {"status": "no_review"}
+
+
 @shared_task(name="apps.outbound.tasks.run_autopilot_campaign", time_limit=900, soft_time_limit=840)
 def run_autopilot_campaign(campaign_id: str, force: bool = False) -> dict:
     """force=True: the first pass over a campaign that is not live yet (no

@@ -73,18 +73,22 @@ def _capacity(workspace_id) -> dict | None:
 def _run_payload(run: AgentRun | None, *, finished: bool = False) -> dict | None:
     if run is None:
         return None
+    # Agents that work in a loop record each step (what they searched, read, checked).
+    trace = {"steps": run.steps or [], "cost_usd": float(run.cost_usd or 0)} if run.steps else {}
     if finished:
         return {
             "label": run.label,
             "result": run.result or run.detail,
             "finished_at": _iso(run.finished_at),
             "status": "failed" if run.status == AgentRun.Status.FAILED else "done",
+            **trace,
         }
     return {
         "label": run.label,
         "detail": run.detail,
         "started_at": _iso(run.started_at),
         "progress": {"done": run.progress_done, "total": run.progress_total},
+        **trace,
     }
 
 

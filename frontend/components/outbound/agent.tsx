@@ -596,6 +596,8 @@ export function ReplyDecision({
   onChanged,
   compact,
   extra,
+  meetingAt,
+  meetingLink,
 }: {
   workspaceId: string;
   id: string;
@@ -611,6 +613,8 @@ export function ReplyDecision({
   onChanged: () => void;
   compact?: boolean;
   extra?: ReactNode;
+  meetingAt?: string | null;
+  meetingLink?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(draft || "");
@@ -643,6 +647,24 @@ export function ReplyDecision({
             {subtitle ? <span className="font-normal text-gray-500"> · {subtitle}</span> : null}
           </p>
           {summary ? <p className="mt-0.5 text-sm text-gray-600">{summary}</p> : null}
+          {meetingAt ? (
+            <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">
+              Meeting time checked on your calendar:{" "}
+              <span className="font-medium text-gray-900 dark:text-foreground">
+                {new Date(meetingAt).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+              </span>
+              {meetingLink ? (
+                <>
+                  {" · "}
+                  <a href={meetingLink} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                    invite sent
+                  </a>
+                </>
+              ) : (
+                " · Echo books it when this reply is sent"
+              )}
+            </p>
+          ) : null}
           {error && action === "failed" ? <p className="mt-0.5 text-xs text-red-600">{error}</p> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
