@@ -79,6 +79,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
       "/w/[workspaceId]/demo-bookings/[id]": "Meetings",
       "/w/[workspaceId]/sequences": "Sequences",
       "/w/[workspaceId]/sequences/[id]": "Sequences",
+      "/w/[workspaceId]/autopilot/site/[host]": "Segments",
       "/w/[workspaceId]/email-campaigns": "Sequences",
       "/w/[workspaceId]/email-campaigns/logs": "Send logs",
       "/w/[workspaceId]/email-campaigns/sequences/[id]": "Sequences",

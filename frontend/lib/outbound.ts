@@ -784,6 +784,8 @@ export type LockedProspect = {
 export type LockedProspects = { count: number; results: LockedProspect[] };
 
 export const outbound = {
+  /** Icons the websites behind this workspace's segments declare for themselves. */
+  siteIcons: (ws: string): Promise<{ icons: Record<string, string> }> => apiClient.get(`${base(ws)}/site-icons/`),
   getCompanyProfile: (ws: string): Promise<CompanyProfile> =>
     apiClient.get(`${base(ws)}/company-profile/`),
   saveCompanyProfile: (ws: string, data: Partial<CompanyProfile>): Promise<CompanyProfile> =>

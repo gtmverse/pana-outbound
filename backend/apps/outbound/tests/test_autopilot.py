@@ -536,6 +536,19 @@ class RewriteCommandTests(AutopilotTestBase):
 
 
 
+class SiteIconsApiTests(AutopilotTestBase):
+    def test_only_the_workspaces_own_sites(self):
+        self.campaign.source_website = "https://www.Acme.io/pricing"
+        self.campaign.save(update_fields=["source_website"])
+        client = APIClient()
+        client.force_authenticate(self.user)
+        with patch("apps.outbound.services.website.site_icons", return_value={"acme.io": "https://acme.io/i.png"}) as icons:
+            resp = client.get(f"/api/v1/{self.workspace.id}/outbound/site-icons/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["icons"], {"acme.io": "https://acme.io/i.png"})
+        icons.assert_called_once_with(["acme.io"])
+
+
 class ManualModeTests(AutopilotTestBase):
     def setUp(self):
         super().setUp()
@@ -544,6 +557,22 @@ class ManualModeTests(AutopilotTestBase):
         self.client = APIClient()
         self.client.force_authenticate(self.user)
         self.base = f"/api/v1/{self.workspace.id}/outbound/campaigns/{self.campaign.id}"
+
+    def test_creating_a_manual_segment_writes_no_sequence(self):
+        plan = [{"channel": "email", "action": "email", "wait_days": d} for d in (0, 2, 5)]
+        with patch("apps.outbound.services.ai.write_sequence", side_effect=AssertionError("no AI")), \
+                patch("apps.outbound.services.campaign_builder.write_plan_copy", side_effect=AssertionError("no AI")):
+            resp = self.client.post(f"/api/v1/{self.workspace.id}/outbound/campaigns/auto-create/",
+                                    {"icp_id": str(self.icp.id), "mode": "manual", "draft": True, "channel_steps": plan}, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        new = AutopilotCampaign.objects.get(pk=resp.json()["id"])
+        steps = list(new.email_sequence.steps.order_by("step_order"))
+        self.assertEqual([(s.subject, s.body_html, s.delay_days) for s in steps], [("", "", 0), ("", "", 2), ("", "", 5)])
+        # Timing can still change; leaving manual needs words first.
+        url = f"/api/v1/{self.workspace.id}/outbound/campaigns/{new.id}/"
+        plan[1]["wait_days"] = 3
+        self.assertEqual(self.client.put(url + "sequence/", {"channel_steps": plan}, format="json").status_code, 200)
+        self.assertEqual(self.client.patch(url, {"mode": "autopilot"}, format="json").status_code, 409)
 
     def test_manual_finds_people_but_writes_and_sends_nothing(self):
         def never(**kw):
@@ -624,6 +653,23 @@ class SequenceEditTests(AutopilotTestBase):
         resp = self.client.put(self.url, {"channel_steps": steps[:2]}, format="json")
         self.assertEqual(resp.status_code, 400)
         self.assertTrue(self.client.get(self.url).json()["locked"])
+
+    def test_new_segment_on_an_old_audience_keeps_its_website(self):
+        from apps.outbound.models import ICP, CompanyProfile
+
+        self.icp.source = ICP.Source.WEBSITE_AI
+        self.icp.save(update_fields=["source"])
+        self.campaign.source_website = "https://qrboomi.com"
+        self.campaign.save(update_fields=["source_website"])
+        CompanyProfile.objects.update_or_create(workspace=self.workspace, defaults={"website_url": "https://pana.space"})
+        with patch("apps.outbound.services.ai.write_sequence") as write:
+            from apps.outbound.services.ai import SequenceDraft, SequenceStepDraft
+
+            write.return_value = SequenceDraft(steps=[SequenceStepDraft(delay_days=0, subject="s", body="b")] * 3)
+            resp = self.client.post(f"/api/v1/{self.workspace.id}/outbound/campaigns/auto-create/",
+                                    {"icp_id": str(self.icp.id), "mode": "autopilot", "draft": True}, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(resp.json()["source_website"], "https://qrboomi.com")
 
     def test_draft_needs_no_mailbox(self):
         with patch("apps.outbound.services.ai.write_sequence") as write:

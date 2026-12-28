@@ -69,9 +69,22 @@ def _budget_value(budget: dict, key: str):
 
 
 def _suggested_from(workspace, icp: ICP) -> str:
-    """The website a suggested segment came from: the one analyzed for this workspace."""
+    """The website a suggested segment came from: its audience's, else the one analyzed for this workspace."""
     if icp.source != ICP.Source.WEBSITE_AI:
         return ""
+    # A new segment on an audience used before stays with that audience's
+    # website, even after another site has been read since.
+    earlier = icp.campaigns.exclude(source_website="").values_list("source_website", flat=True).first()
+    if earlier:
+        return earlier
+    from apps.outbound.models import AutostartJob
+
+    earlier = (
+        AutostartJob.objects.filter(campaigns__icp=icp).exclude(website_url="")
+        .order_by("started_at").values_list("website_url", flat=True).first()
+    )
+    if earlier:
+        return earlier[:500]
     site = CompanyProfile.objects.filter(workspace_id=workspace.id).values_list("website_url", flat=True).first()
     return (site or "")[:500]
 
@@ -166,6 +179,16 @@ def auto_create_campaign(
             )
             for s in steps
         ])
+    elif mode == AutopilotCampaign.Mode.MANUAL:
+        # Manual: you write each person's emails, so no shared copy is written
+        # (and nothing is charged). The steps only set how many and when.
+        plan = plan or [
+            {"channel": channels.EMAIL, "action": channels.EMAIL, "wait_days": d} for d in (0, 3, 4)
+        ]
+        draft = ai.SequenceDraft(steps=[
+            ai.SequenceStepDraft(delay_days=0, subject=s.get("subject") or "", body=s.get("body") or "")
+            for s in plan if s["channel"] == channels.EMAIL
+        ])
     elif plan:
         # Multichannel plan: copy the user wrote or edited is used as-is; only
         # steps without copy are written (and only then is writing charged).
@@ -254,6 +277,14 @@ def auto_create_campaign(
     return campaign
 
 
+def has_shared_copy(campaign: AutopilotCampaign) -> bool:
+    """Every email step has words: what Quill needs to write from (not manual)."""
+    if not campaign.email_sequence_id:
+        return False
+    steps = list(campaign.email_sequence.steps.all())
+    return bool(steps) and all(s.subject.strip() and s.body_html.strip() for s in steps)
+
+
 def attach_mailboxes(campaign: AutopilotCampaign, mailboxes: list) -> None:
     """Add mailboxes to a campaign and its sequence's sender pool."""
     if not mailboxes:
@@ -317,7 +348,8 @@ def update_campaign_plan(campaign: AutopilotCampaign, raw_steps: list[dict]) -> 
     ]:
         raise CampaignBuildError("LinkedIn steps can't be changed after the segment is created.")
     email_plan = [s for s in plan if s["channel"] == channels.EMAIL]
-    if any(not (s.get("subject") and s.get("body")) for s in email_plan):
+    # Manual segments have no shared words: each person's emails are written by hand.
+    if campaign.mode != AutopilotCampaign.Mode.MANUAL and any(not (s.get("subject") and s.get("body")) for s in email_plan):
         raise CampaignBuildError("Every email needs a subject and a message.")
     if not campaign.email_sequence_id:
         raise CampaignBuildError("This segment has no email sequence.")
@@ -329,7 +361,7 @@ def update_campaign_plan(campaign: AutopilotCampaign, raw_steps: list[dict]) -> 
     delays = channels.channel_delays(plan, channels.EMAIL)
     with transaction.atomic():
         for order, s in enumerate(email_plan, start=1):
-            fields = {"subject": s["subject"][:500], "body_html": text_to_html(s["body"]), "delay_days": delays[order - 1] if order > 1 else 0}
+            fields = {"subject": (s.get("subject") or "")[:500], "body_html": text_to_html(s.get("body") or ""), "delay_days": delays[order - 1] if order > 1 else 0}
             if order <= len(existing):
                 step = existing[order - 1]
                 for k, v in fields.items():

@@ -255,3 +255,42 @@ def fetch_site_text(
         if sum(len(s) for s in sections) >= total_chars:
             break
     return "\n\n".join(sections)[:total_chars]
+
+
+SITE_ICON_TTL = 7 * 24 * 3600
+SITE_ICON_MISS_TTL = 24 * 3600
+
+
+def site_icon(host: str) -> str:
+    """The icon a site declares for itself, cached ("" when it can't be read).
+
+    Many sites have no /favicon.ico and only link their icon from the page,
+    so read the home page once and remember the answer.
+    """
+    from django.core.cache import cache
+
+    host = (host or "").strip().lower()
+    if not host or block_reason(f"https://{host}"):
+        return ""
+    key = f"outbound:site-icon:{host}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    try:
+        html = _get(f"https://{host}")
+    except Exception:  # noqa: BLE001 - an unreachable site just has no icon
+        html = ""
+    icon = find_logo_url(html, f"https://{host}") if html else ""
+    cache.set(key, icon, SITE_ICON_TTL if icon else SITE_ICON_MISS_TTL)
+    return icon
+
+
+def site_icons(hosts: list[str]) -> dict[str, str]:
+    """site_icon for several hosts at once."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    unique = list(dict.fromkeys(h for h in hosts if h))
+    if not unique:
+        return {}
+    with ThreadPoolExecutor(max_workers=min(6, len(unique))) as pool:
+        return dict(zip(unique, pool.map(site_icon, unique)))

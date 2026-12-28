@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 import uuid
 
 from django.db import transaction
@@ -718,6 +720,17 @@ class CampaignDetailView(OutboundView, APIView):
             campaign.name = data["name"]
             fields.append("name")
         if "mode" in data:
+            from apps.outbound.services.campaign_builder import has_shared_copy
+
+            if (
+                campaign.mode == AutopilotCampaign.Mode.MANUAL
+                and data["mode"] != AutopilotCampaign.Mode.MANUAL
+                and not has_shared_copy(campaign)
+            ):
+                return _error(
+                    "This segment has no written sequence yet. Write it in Edit sequence first, then switch.",
+                    status.HTTP_409_CONFLICT,
+                )
             campaign.mode = data["mode"]
             fields.append("mode")
         if "tone" in data:
@@ -751,6 +764,27 @@ class CampaignDetailView(OutboundView, APIView):
             sequence.status = SequenceStatus.ARCHIVED
             sequence.save(update_fields=["status", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SiteIconsView(OutboundView, APIView):
+    """Icons for the websites this workspace's segments came from.
+
+    Only those sites, so the endpoint can't be used to fetch arbitrary pages.
+    """
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services.website import site_icons
+
+        hosts = []
+        for url in (
+            AutopilotCampaign.objects.filter(workspace_id=workspace_id)
+            .exclude(source_website="")
+            .values_list("source_website", flat=True)
+            .distinct()[:40]
+        ):
+            host = urlparse(url if "://" in url else f"https://{url}").hostname or ""
+            hosts.append(host.lower().removeprefix("www."))
+        return Response({"icons": site_icons(hosts)})
 
 
 class CampaignActionView(OutboundView, APIView):

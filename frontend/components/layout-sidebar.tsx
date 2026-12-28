@@ -264,6 +264,13 @@ export default function LayoutSidebar() {
     { shouldRetryOnError: false, refreshInterval: 60000 },
   );
   const allCampaigns = listResults(campaignsData).filter((c) => c.status !== "stopped");
+  // The server reads each site's icon once and caches it; it rarely changes.
+  const siteKey = [...new Set(allCampaigns.map((c) => c.source_website).filter(Boolean))].sort().join(",");
+  const { data: siteIconData } = useSWR(
+    workspaceId && siteKey ? ["outbound-site-icons", workspaceId, siteKey] : null,
+    () => outbound.siteIcons(workspaceId as string),
+    { revalidateOnFocus: false, dedupingInterval: 3600_000 },
+  );
   // Segments that wait on you: manual ones with people to write for, review-first ones to approve.
   const sequencesWaiting = allCampaigns.filter(
     (c) =>
@@ -546,6 +553,12 @@ export default function LayoutSidebar() {
                       segmentHref={(id) => w(`/autopilot/${id}`)}
                       activeSegmentId={rel.startsWith("/autopilot/") ? rel.split("/")[2] || null : null}
                       allHref={segmentsPath}
+                      icons={siteIconData?.icons}
+                      newHref={segmentAction?.path}
+                      newFromSiteHref={
+                        segmentAction ? (host) => w(`/autopilot/site/${encodeURIComponent(host)}#new`) : undefined
+                      }
+                      siteHref={(host) => w(`/autopilot/site/${encodeURIComponent(host)}`)}
                       onNavigate={handleNavClick}
                     />
                   ) : null}
