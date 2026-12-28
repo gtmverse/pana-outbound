@@ -20,6 +20,7 @@ import {
   Send,
   Sparkles,
   X,
+  Hand,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Panel, StatTile } from "@/components/outbound/outbound-ui";
 import { AGENTS, AgentAvatar, stepAgent } from "@/components/outbound/agents";
 import { AutostartHero, normalizeUrl } from "@/components/outbound/autostart-hero";
+import { AutopilotFlow } from "@/components/outbound/autopilot-flow";
 import apiClient from "@/lib/apiClient";
 import { BRAND_NAME } from "@/lib/brand";
 import { startMailboxOAuthConnect } from "@/lib/mailboxConnect";
@@ -173,6 +175,12 @@ function StepIcon({ status }: { status: AutostartStep["status"] }) {
         <X className="h-4 w-4" strokeWidth={3} />
       </span>
     );
+  if (status === "review")
+    return (
+      <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-700 ring-2 ring-amber-300">
+        <Hand className="h-4 w-4" />
+      </span>
+    );
   if (status === "blocked")
     return (
       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-700">
@@ -182,8 +190,126 @@ function StepIcon({ status }: { status: AutostartStep["status"] }) {
   return <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-gray-200 bg-white dark:bg-card" />;
 }
 
-export function AgentTimeline({ job }: { job: AutostartJob }) {
+/** The pill links under a finished step: open, edit or review what it made. */
+function StepLinks({ links }: { links: { href: string; label: string; icon?: ReactNode }[] }) {
+  if (!links.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {links.map((l) => (
+        <Link
+          key={l.href + l.label}
+          href={l.href}
+          className="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 hover:border-gray-300 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground"
+        >
+          {l.icon ?? <Pencil className="h-3 w-3 shrink-0 text-gray-400" />}
+          <span className="truncate">{l.label}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/** "What you sell", editable in place: Quill writes from it. */
+function LearnEditor({ workspaceId, fallback }: { workspaceId: string; fallback?: string }) {
+  const { data: profile, mutate } = useSWR(["outbound-company-profile", workspaceId], () => outbound.getCompanyProfile(workspaceId));
+  const [editing, setEditing] = useState(false);
+  const [summary, setSummary] = useState("");
+  const [offering, setOffering] = useState("");
+  const [saving, setSaving] = useState(false);
+  const text = profile?.summary || fallback || "";
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const saved = await outbound.saveCompanyProfile(workspaceId, { summary: summary.trim(), offering: offering.trim() });
+      await mutate(saved, false);
+      setEditing(false);
+      toast.success("Saved. New emails use this.");
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't save."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <>
+        {text ? <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{text}</p> : null}
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setSummary(profile?.summary || fallback || "");
+              setOffering(profile?.offering || "");
+              setEditing(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 hover:border-gray-300 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground"
+          >
+            <Pencil className="h-3 w-3 text-gray-400" /> Edit what you sell
+          </button>
+          <Link
+            href={workspacePath(workspaceId, "/settings/company-profile")}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-gray-500 hover:text-gray-900 dark:hover:text-foreground"
+          >
+            Full profile <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+      </>
+    );
+  }
+  return (
+    <div className="mt-2 space-y-2.5 rounded-xl border border-gray-200 bg-gray-50/60 p-3 dark:border-border dark:bg-background/40">
+      <div>
+        <Label htmlFor="learn-summary" className="text-[11px] text-gray-600">What your company does</Label>
+        <Textarea id="learn-summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} className="mt-1 bg-white text-[13px] dark:bg-card" />
+      </div>
+      <div>
+        <Label htmlFor="learn-offering" className="text-[11px] text-gray-600">What you offer buyers</Label>
+        <Textarea id="learn-offering" value={offering} onChange={(e) => setOffering(e.target.value)} rows={2} className="mt-1 bg-white text-[13px] dark:bg-card" />
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="outline" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
+        <Button size="sm" disabled={saving || !summary.trim()} onClick={() => void save()}>
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function AgentTimeline({ job, workspaceId }: { job: AutostartJob; workspaceId?: string }) {
   const steps = mergedSteps(job);
+  const ids = job.campaign_ids || [];
+  const { data: list } = useSWR(workspaceId && ids.length ? ["outbound-campaigns", workspaceId] : null, () =>
+    outbound.listCampaigns(workspaceId as string),
+  );
+  const all = Array.isArray(list) ? list : list?.results ?? [];
+  const mine = ids.map((id) => all.find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c);
+  const ws = workspaceId ?? "";
+  const linksFor = (step: AutostartStep): { href: string; label: string; icon?: ReactNode }[] => {
+    if (!workspaceId || step.status === "pending" || step.status === "running" || step.status === "review") return [];
+    if (step.key === "segments")
+      return [
+        ...mine.map((c) => ({ href: workspacePath(ws, `/autopilot/${c.id}`), label: c.name })),
+        ...(mine.length ? [{ href: workspacePath(ws, "/settings/icp"), label: "Edit targeting", icon: <Pencil className="h-3 w-3 text-gray-400" /> }] : []),
+      ];
+    if (step.key === "prospects")
+      return mine.map((c) => ({
+        href: workspacePath(ws, `/autopilot/${c.id}?tab=prospects`),
+        label: `${c.stats?.sourced ?? 0} · ${c.name}`,
+        icon: <AgentAvatar id="scout" size="xs" />,
+      }));
+    if (step.key === "emails")
+      return mine.map((c) => ({
+        href: workspacePath(ws, `/sequences/${c.id}`),
+        label: `Edit emails · ${c.name}`,
+        icon: <AgentAvatar id="quill" size="xs" />,
+      }));
+    if (step.key === "send" && step.status === "done")
+      return [{ href: workspacePath(ws, "/settings/integrations"), label: "Mailboxes and sending limits" }];
+    return [];
+  };
   return (
     <ol className="relative">
       {steps.map((step, i) => (
@@ -196,8 +322,10 @@ export function AgentTimeline({ job }: { job: AutostartJob }) {
               )}
             />
           ) : null}
-          <StepIcon status={step.status} />
-          <div className="min-w-0 pt-1">
+          <span className="relative z-[1] shrink-0">
+            <StepIcon status={step.status} />
+          </span>
+          <div className="min-w-0 flex-1 pt-1">
             <p
               className={cn(
                 "text-sm font-medium",
@@ -210,10 +338,17 @@ export function AgentTimeline({ job }: { job: AutostartJob }) {
               <AgentAvatar id={stepAgent(step.key)} size="xs" working={step.status === "running"} />
               <span className={cn("font-semibold", AGENTS[stepAgent(step.key)].text)}>{AGENTS[stepAgent(step.key)].name}</span>
               <span className="text-gray-400">
-                {step.status === "running" ? "is on it" : step.status === "done" ? "done" : AGENTS[stepAgent(step.key)].role}
+                {step.status === "running" ? "is on it" : step.status === "done" ? "done" : step.status === "review" ? "is waiting for you" : AGENTS[stepAgent(step.key)].role}
               </span>
             </p>
-            {step.detail ? <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{step.detail}</p> : null}
+            {step.key === "learn" && step.status === "done" && workspaceId ? (
+              <LearnEditor workspaceId={workspaceId} fallback={step.detail} />
+            ) : (
+              <>
+                {step.detail ? <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{step.detail}</p> : null}
+                <StepLinks links={linksFor(step)} />
+              </>
+            )}
           </div>
         </li>
       ))}
@@ -373,13 +508,15 @@ export function AgentProgress({
 }: {
   workspaceId: string;
   job: AutostartJob;
-  onRetry: () => void;
+  onRetry: () => unknown;
   /** Re-open the website/description form to start over with new input. */
   onEdit?: () => void;
 }) {
   const [retrying, setRetrying] = useState(false);
   const title =
-    job.status === "failed"
+    job.blocker === "review"
+      ? "Check who your team will reach"
+      : job.status === "failed"
       ? "The agent hit a problem"
       : job.status === "waiting"
         ? "Almost there"
@@ -399,51 +536,56 @@ export function AgentProgress({
     }
   };
 
-  return (
-    <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-foreground">{title}</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          {job.status === "running"
-            ? "This takes a few minutes. You can leave this page — the agent keeps going."
-            : `${BRAND_NAME} runs every step for you.`}
-        </p>
+  const failed = job.status === "failed" ? (
+    <div className="flex items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      <div className="min-w-0">
+        <p className="font-semibold">{title}</p>
+        <p className="mt-0.5">{job.error || "Something went wrong."}</p>
+        {job.website_url || job.description ? (
+          <p className="mt-1 truncate text-xs text-red-700/80">
+            {job.website_url ? `Website: ${job.website_url}` : `Description: ${job.description}`}
+          </p>
+        ) : null}
       </div>
-
-      {job.blocker === "mailbox" ? <ConnectMailboxCard workspaceId={workspaceId} /> : null}
-      {job.blocker === "credits" ? <AddCreditsCard workspaceId={workspaceId} /> : null}
-
-      {job.status === "failed" ? (
-        <div className="flex items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          <div className="min-w-0">
-            <p>{job.error || "Something went wrong."}</p>
-            {job.website_url || job.description ? (
-              <p className="mt-1 truncate text-xs text-red-700/80">
-                {job.website_url ? `Website: ${job.website_url}` : `Description: ${job.description}`}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 gap-2">
-            {onEdit ? (
-              <Button size="sm" variant="outline" onClick={onEdit} disabled={retrying}>
-                <Pencil className="h-4 w-4" />
-                {job.website_url ? "Change website" : "Edit"}
-              </Button>
-            ) : null}
-            <Button size="sm" variant="outline" onClick={retry} disabled={retrying}>
-              {retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
-              Retry
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      <Panel>
-        <AgentTimeline job={job} />
-      </Panel>
-
-      {job.blocker === "mailbox" ? <DraftPreview workspaceId={workspaceId} campaignIds={job.campaign_ids || []} /> : null}
+      <div className="flex shrink-0 gap-2">
+        {onEdit ? (
+          <Button size="sm" variant="outline" onClick={onEdit} disabled={retrying}>
+            <Pencil className="h-4 w-4" />
+            {job.website_url ? "Change website" : "Edit"}
+          </Button>
+        ) : null}
+        <Button size="sm" variant="outline" onClick={retry} disabled={retrying}>
+          {retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
+          Retry
+        </Button>
+      </div>
     </div>
+  ) : null;
+
+  const working = job.status === "running" ? (
+    <div className="flex items-center gap-2.5 rounded-2xl border border-amber-200/70 bg-amber-50/60 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
+      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+      <span><span className="font-semibold">{title}.</span> Open any step to see what&apos;s done so far. You can leave this page: the team keeps going.</span>
+    </div>
+  ) : null;
+
+  return (
+    <AutopilotFlow
+      workspaceId={workspaceId}
+      job={job}
+      onChanged={onRetry}
+      connect={<ConnectMailboxCard workspaceId={workspaceId} />}
+      banner={
+        failed || working || job.blocker === "mailbox" || job.blocker === "credits" ? (
+          <>
+            {failed}
+            {working}
+            {job.blocker === "mailbox" ? <ConnectMailboxCard workspaceId={workspaceId} /> : null}
+            {job.blocker === "credits" ? <AddCreditsCard workspaceId={workspaceId} /> : null}
+          </>
+        ) : null
+      }
+    />
   );
 }
 

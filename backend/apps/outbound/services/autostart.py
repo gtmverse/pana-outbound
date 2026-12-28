@@ -34,6 +34,9 @@ STEPS = [
     ("send", "Sending and booking meetings"),
 ]
 MAX_SEGMENTS = 3
+# You may keep up to this many segments while reviewing (Atlas proposes MAX_SEGMENTS).
+MAX_REVIEW_SEGMENTS = 5
+MAX_CHAT_TEXT = 1000
 MAX_EXPANSIONS_PER_ROOT = 3
 
 Status = AutostartJob.Status
@@ -64,6 +67,23 @@ def job_payload(job: AutostartJob | None) -> dict | None:
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         "campaign_ids": [str(cid) for cid in job.campaigns.values_list("id", flat=True)],
         "steps": job.steps or initial_steps(),
+        "review": review_payload(job) if job.review_segments else None,
+    }
+
+
+def review_payload(job: AutostartJob) -> dict:
+    """What the review screen shows: the proposed segments, the meeting link
+    and the conversation with Atlas."""
+    from apps.outbound.api.serializers import ICPSerializer
+
+    profile = CompanyProfile.objects.filter(workspace_id=job.workspace_id).first()
+    icps = sorted(job.icps.all(), key=lambda i: (-(i.fit_score or 0), i.created_at))
+    return {
+        "approved": bool(job.approved_at),
+        "segments": ICPSerializer(icps, many=True).data,
+        "booking_url": profile.booking_url if profile else "",
+        "chat": job.chat or [],
+        "max_segments": MAX_REVIEW_SEGMENTS,
     }
 
 
@@ -140,7 +160,9 @@ def _finish(job: AutostartJob, status: str, *, blocker: str = "", error: str = "
 # ------------------------------------------------------------------ start
 
 
-def start(workspace, *, user=None, website_url: str = "", description: str = "", booking_url: str = "") -> AutostartJob:
+def start(
+    workspace, *, user=None, website_url: str = "", description: str = "", booking_url: str = "", review: bool = False,
+) -> AutostartJob:
     """Record the inputs, create the job and queue the run (after commit)."""
     profile, _ = CompanyProfile.objects.get_or_create(workspace=workspace)
     fields = ["updated_at"]
@@ -160,6 +182,7 @@ def start(workspace, *, user=None, website_url: str = "", description: str = "",
         website_url=website_url,
         description=description,
         steps=initial_steps(),
+        review_segments=review,
         created_by=user if getattr(user, "pk", None) else None,
     )
     dispatch(job)
@@ -241,9 +264,14 @@ def _learn(job: AutostartJob, profile: CompanyProfile, user_id) -> ai.CompanyAna
         reservation = credits.reserve(job.workspace_id, credits.ACTION_COMPANY_ANALYZE, reference=job.website_url or "description")
     except credits.InsufficientCredits as exc:
         raise AutostartBlocked(Blocker.CREDITS, "Add credits to start.") from exc
+    from apps.outbound.services.segment_history import past_segments
+
+    past = past_segments(job.workspace_id)  # so Atlas proposes new segments, not these again
     try:
         analysis = (
-            ai.analyze_company(job.website_url, text) if job.website_url else ai.describe_business(job.description)
+            ai.analyze_company(job.website_url, text, past=past)
+            if job.website_url
+            else ai.describe_business(job.description, past=past)
         )
     except Exception:
         credits.release(reservation)
@@ -255,9 +283,19 @@ def _learn(job: AutostartJob, profile: CompanyProfile, user_id) -> ai.CompanyAna
 
 
 def _segments(job: AutostartJob, analysis: ai.CompanyAnalysis | None, user_id) -> list[ICP]:
-    _set_step(job, "segments", "running", "Scoring possible buyers")
+    if job.approved_at and job.icps.exists():
+        return list(job.icps.all())  # you approved these; run them as they are
+    from apps.outbound.services.segment_history import fresh, used_icps
+
+    running = len(used_icps(job.workspace_id))
+    _set_step(job, "segments", "running", f"Comparing with the {running} segments you already run" if running else "Scoring possible buyers")
     if analysis is not None:
-        icps = create_icps(job.workspace_id, analysis.icps, user_id=user_id)
+        drafts, _repeats = fresh(job.workspace_id, analysis.icps)
+        if not drafts:
+            raise ai.AIError(
+                "Atlas only came up with segments you already run. Try again, or describe a new buyer to go after."
+            )
+        icps = create_icps(job.workspace_id, drafts, user_id=user_id)
     else:  # resumed run: learn already done
         icps = _job_icps(job)
     if not icps:
@@ -267,8 +305,12 @@ def _segments(job: AutostartJob, analysis: ai.CompanyAnalysis | None, user_id) -
             apollo_sourcing.preview(icp)
         except Exception:
             logger.warning("Apollo preview failed for ICP %s", icp.id, exc_info=True)
+    job.icps.set(icps)
     parts = [f"{icp.name} ({icp.fit_score}%)" if icp.fit_score else icp.name for icp in icps]
-    _set_step(job, "segments", "done", f"Found {len(icps)} segment{'s' if len(icps) != 1 else ''}: " + ", ".join(parts))
+    if job.review_segments and not job.approved_at:
+        return icps  # run() stops here for your review
+    new = " new" if running else ""
+    _set_step(job, "segments", "done", f"Found {len(icps)}{new} segment{'s' if len(icps) != 1 else ''}: " + ", ".join(parts))
     return icps
 
 
@@ -432,6 +474,16 @@ def run(job_id) -> AutostartJob | None:
             icps = _segments(job, analysis, user_id)
         else:
             icps = [c.icp for c in job.campaigns.select_related("icp")]
+        if job.review_segments and not job.approved_at:
+            from apps.outbound.services.segment_history import used_icps
+
+            running = len(used_icps(job.workspace_id))
+            found = f"Atlas found {len(icps)} new segment{'s' if len(icps) != 1 else ''}" + (
+                f", different from the {running} you already run" if running else ""
+            )
+            _set_step(job, "segments", "review", found + ". Pick, edit and approve them to start.")
+            _finish(job, Status.WAITING, blocker=Blocker.REVIEW)
+            return job
         current = "prospects"
         campaigns = _build_campaigns(job, icps, user)
         mailboxes = healthy_workspace_mailboxes(job.workspace_id)
@@ -590,3 +642,124 @@ def expand_campaign(campaign: AutopilotCampaign) -> AutopilotCampaign | None:
     if campaign.status == AutopilotCampaign.Status.ACTIVE and new_campaign.mailboxes.exists():
         _activate(new_campaign)
     return new_campaign
+
+
+# ------------------------------------------------------------------ review
+
+
+class ReviewError(Exception):
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+def _reviewable(job: AutostartJob) -> None:
+    if job.blocker != Blocker.REVIEW or job.approved_at:
+        raise ReviewError("These segments are already running.", 409)
+
+
+def _clean_booking_url(url: str) -> str:
+    from apps.outbound.services.website import normalize_url
+
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if " " in url or "." not in url:
+        raise ReviewError("That meeting link doesn't look right. Paste the full link, e.g. https://cal.com/you.")
+    return normalize_url(url)[:500]
+
+
+def approve(job: AutostartJob, icp_ids: list, *, booking_url: str | None = None) -> AutostartJob:
+    """You picked the segments to run (and maybe a meeting link): carry on."""
+    _reviewable(job)
+    ids = {str(i) for i in icp_ids}
+    chosen = [i for i in job.icps.all() if str(i.id) in ids]
+    if not chosen:
+        raise ReviewError("Pick at least one segment to start.")
+    if len(chosen) > MAX_REVIEW_SEGMENTS:
+        raise ReviewError(f"Pick up to {MAX_REVIEW_SEGMENTS} segments.")
+    if booking_url is not None:
+        profile, _ = CompanyProfile.objects.get_or_create(workspace_id=job.workspace_id)
+        profile.booking_url = _clean_booking_url(booking_url)
+        profile.save(update_fields=["booking_url", "updated_at"])
+    job.icps.set(chosen)
+    names = ", ".join(i.name for i in chosen)
+    _set_step(job, "segments", "done", f"You approved {len(chosen)} segment{'s' if len(chosen) != 1 else ''}: {names}")
+    job.approved_at = timezone.now()
+    job.status = Status.RUNNING
+    job.blocker = ""
+    job.save(update_fields=["approved_at", "status", "blocker"])
+    dispatch(job)
+    return job
+
+
+def _apply_revision(job: AutostartJob, rev: ai.SegmentRevision, existing: dict, user_id) -> ICP:
+    filters = {k: v for k, v in rev.filters.model_dump().items() if v}
+    icp = existing.get(rev.id)
+    fit = max(0, min(100, int(rev.fit_score or 0))) or None
+    if icp is None:
+        icp = ICP.objects.create(
+            workspace_id=job.workspace_id, name=rev.name[:255], description=rev.description,
+            source=ICP.Source.WEBSITE_AI, filters=filters, persona=rev.persona.model_dump(),
+            exclusions={}, fit_score=fit, created_by_id=user_id,
+        )
+        changed = True
+    else:
+        changed = icp.filters != filters
+        icp.name, icp.description = rev.name[:255] or icp.name, rev.description or icp.description
+        icp.filters, icp.persona = filters or icp.filters, rev.persona.model_dump()
+        icp.fit_score = fit or icp.fit_score
+        icp.save()
+    if changed:
+        try:
+            apollo_sourcing.preview(icp)
+        except Exception:
+            logger.warning("Apollo preview failed for ICP %s", icp.id, exc_info=True)
+    return icp
+
+
+def chat(job: AutostartJob, message: str, *, user=None) -> dict:
+    """Ask Atlas to change the proposed segments. Returns Atlas's reply."""
+    from apps.outbound.api.serializers import ICPSerializer
+    from apps.outbound.services.campaign_builder import profile_payload
+
+    _reviewable(job)
+    text = (message or "").strip()[:MAX_CHAT_TEXT]
+    if not text:
+        raise ReviewError("Tell Atlas what to change.")
+    profile = CompanyProfile.objects.filter(workspace_id=job.workspace_id).first()
+    current = list(job.icps.all())
+    existing = {str(i.id): i for i in current}
+    segments = [
+        {k: v for k, v in ICPSerializer(i).data.items() if k in ("id", "name", "description", "filters", "persona", "fit_score", "estimated_total")}
+        for i in current
+    ]
+    try:
+        reservation = credits.reserve(job.workspace_id, credits.ACTION_AGENT_COMMAND, reference=f"autostart-chat:{job.id}")
+    except credits.InsufficientCredits as exc:
+        raise ReviewError("Not enough credits. Add credits to chat with Atlas.", 402) from exc
+    try:
+        result = ai.revise_segments(profile_payload(profile) if profile else {}, segments, job.chat or [], text)
+    except ai.AIError as exc:
+        credits.release(reservation)
+        raise ReviewError(str(exc), 503) from exc
+    except Exception:
+        credits.release(reservation)
+        raise
+    credits.confirm(reservation, user_id=getattr(user, "id", None))
+
+    user_id = getattr(user, "id", None)
+    kept = [_apply_revision(job, rev, existing, user_id) for rev in result.segments[:MAX_REVIEW_SEGMENTS] if rev.name.strip()]
+    if kept:
+        job.icps.set(kept)
+    reply = result.reply.strip() or "Done."
+    if result.booking_url and profile:
+        try:
+            profile.booking_url = _clean_booking_url(result.booking_url)
+            profile.save(update_fields=["booking_url", "updated_at"])
+        except ReviewError:
+            reply += " That meeting link didn't look right, so I didn't save it."
+    now = timezone.now().isoformat()
+    job.chat = [*(job.chat or []), {"role": "user", "text": text, "at": now}, {"role": "atlas", "text": reply, "at": now}][-40:]
+    job.save(update_fields=["chat"])
+    return {"reply": reply, "review": review_payload(job)}

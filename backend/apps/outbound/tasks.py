@@ -70,8 +70,10 @@ def analyze_company_profile(workspace_id: str, user_id: str | None = None) -> di
         reservation = credits.reserve(workspace_id, credits.ACTION_COMPANY_ANALYZE, reference=profile.website_url)
     except credits.InsufficientCredits:
         return fail("Not enough credits to analyze the website.")
+    from apps.outbound.services.segment_history import fresh, past_segments
+
     try:
-        analysis = ai.analyze_company(profile.website_url, text)
+        analysis = ai.analyze_company(profile.website_url, text, past=past_segments(workspace_id))
     except ai.AIError as exc:
         credits.release(reservation)
         return fail(str(exc))
@@ -84,7 +86,8 @@ def analyze_company_profile(workspace_id: str, user_id: str | None = None) -> di
     from apps.outbound.services.autostart import apply_analysis, create_icps
 
     apply_analysis(profile, analysis, source_text=text, logo_url=site_meta.get("logo_url", ""))
-    icps = create_icps(workspace_id, analysis.icps, user_id=user_id)
+    drafts, _ = fresh(workspace_id, analysis.icps)  # never the segments you already run
+    icps = create_icps(workspace_id, drafts, user_id=user_id)
     return {"status": "ready", "icps": len(icps)}
 
 

@@ -145,10 +145,7 @@ function HomePage() {
     return <SectionLoader />;
   }
 
-  const refresh = () => {
-    mutateJob();
-    mutateOverview();
-  };
+  const refresh = () => Promise.all([mutateJob(), mutateOverview()]);
 
   const hasSegments = (effectiveOverview?.segments?.length ?? 0) > 0;
 
@@ -166,7 +163,7 @@ function HomePage() {
         }}
       />
     );
-  } else if (job && (job.status === "running" || job.status === "failed" || (job.status === "waiting" && !hasSegments))) {
+  } else if (job && (job.status === "running" || job.status === "failed" || (job.status === "waiting" && (!hasSegments || job.blocker === "review")))) {
     content = (
       <AgentProgress workspaceId={workspaceId} job={job} onRetry={refresh} onEdit={() => setEditing(true)} />
     );

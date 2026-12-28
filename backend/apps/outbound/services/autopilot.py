@@ -1152,6 +1152,8 @@ def waiting_drafts(campaign: AutopilotCampaign) -> list[dict]:
             "title": lead.job_title,
             "company": lead.company,
             "email": lead.email or "",
+            "opener": (cl.personalization or {}).get("opener") or "",
+            "written_by": (cl.personalization or {}).get("written_by") or "",
             "emails": emails,
         })
     return out

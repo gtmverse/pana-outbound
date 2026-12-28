@@ -4,6 +4,7 @@ from apps.outbound.api import reply_views, views
 
 urlpatterns = [
     path("autostart/", views.AutostartView.as_view(), name="outbound-autostart"),
+    path("autostart/<uuid:job_id>/<str:action>/", views.AutostartReviewView.as_view(), name="outbound-autostart-review"),
     path("events/hashtags/", views.EventHashtagsView.as_view(), name="outbound-event-hashtags"),
     path("events/read/", views.EventReadView.as_view(), name="outbound-event-read"),
     path("events/", views.EventProspectJobListView.as_view(), name="outbound-event-jobs"),

@@ -59,7 +59,31 @@ SEGMENTS = [
 ]
 
 
-def analyze_company(website_url: str, site_text: str, *, description: str = ""):
+# Where the sandbox looks next once a segment already runs in the US.
+REGIONS = ["United States", "United Kingdom", "Canada", "Australia", "Germany", "India"]
+
+
+def _new_segments(past, exclude: str) -> list:
+    """Three segments you don't run yet: the base ones first, then each in a new region."""
+    from apps.outbound.services.segment_history import _norm
+
+    taken = {_norm(p.name) for p in past or []}
+    out = []
+    for k, region in enumerate(REGIONS):
+        for seg in SEGMENTS:
+            name = seg[0] if k == 0 else f"{seg[0]} in {region}"
+            if _norm(name) in taken:
+                continue
+            draft = _icp_draft(*seg, exclude=exclude, location=region)
+            draft.name = name
+            draft.fit_score = max(40, seg[5] - 6 * k)
+            out.append(draft)
+            if len(out) == 3:
+                return out
+    return out
+
+
+def analyze_company(website_url: str, site_text: str, *, description: str = "", past=None):
     from apps.outbound.services import ai
 
     name = _company_from_url(website_url) if website_url else "Your company"
@@ -76,11 +100,11 @@ def analyze_company(website_url: str, site_text: str, *, description: str = ""):
         target_customers=[s[0] for s in SEGMENTS],
         competitors=["[Sandbox] Competitor A", "[Sandbox] Competitor B"],
         tone="Friendly, direct, no hype",
-        icps=[_icp_draft(*s, exclude=urlparse(website_url).hostname if website_url else "") for s in SEGMENTS],
+        icps=_new_segments(past, urlparse(website_url).hostname if website_url else ""),
     )
 
 
-def _icp_draft(name, titles, seniorities, sizes, tags, fit, pains, angle, *, exclude=""):
+def _icp_draft(name, titles, seniorities, sizes, tags, fit, pains, angle, *, exclude="", location="United States"):
     from apps.outbound.services import ai
 
     return ai.ICPDraft(
@@ -90,7 +114,7 @@ def _icp_draft(name, titles, seniorities, sizes, tags, fit, pains, angle, *, exc
             person_titles=titles,
             person_seniorities=seniorities,
             organization_num_employees_ranges=sizes,
-            organization_locations=["United States"],
+            organization_locations=[location],
             q_organization_keyword_tags=tags,
         ),
         persona=ai.Persona(pains=pains, angle=angle),
@@ -469,3 +493,34 @@ def interpret_command(context: dict, text: str):
                f"and got {counts.get('hot_leads', 0)} hot leads. [sandbox]"),
         actions=[CommandAction(type="none")],
     )
+
+
+def revise_segments(profile: dict, segments: list[dict], history: list[dict], message: str):
+    """Keyword rules standing in for Atlas: 'add ...' adds a segment, 'drop/remove <name>'
+    drops one, a link becomes the meeting link."""
+    from apps.outbound.services.ai import ApolloFilters, Persona, SegmentChat, SegmentRevision
+
+    t = (message or "").strip()
+    low = t.lower()
+    keep = [
+        SegmentRevision(
+            id=str(s.get("id") or ""), name=s.get("name") or "", description=s.get("description") or "",
+            filters=ApolloFilters(**{k: v for k, v in (s.get("filters") or {}).items() if k in ApolloFilters.model_fields}),
+            persona=Persona(**(s.get("persona") or {})), fit_score=int(s.get("fit_score") or 0),
+        )
+        for s in segments
+    ]
+    reply = "Kept the segments as they are."
+    if low.startswith(("drop", "remove")):
+        before = len(keep)
+        keep = [s for s in keep if s.name.lower() not in low] or keep
+        if len(keep) < before:
+            reply = "Removed that segment."
+    elif low.startswith("add"):
+        draft = icp_from_text(t[3:].strip() or t)
+        keep.append(SegmentRevision(name=draft.name, description=draft.description, filters=draft.filters,
+                                    persona=draft.persona, fit_score=draft.fit_score))
+        reply = f"Added {draft.name}."
+    link = re.search(r"https?://\S+", t)
+    return SegmentChat(reply=reply if not link else reply + " Saved your meeting link.", segments=keep[:5],
+                       booking_url=link.group(0) if link else "")
