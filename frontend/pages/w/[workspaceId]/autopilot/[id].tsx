@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
@@ -11,6 +11,11 @@ import {
   Globe,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
+  LayoutGrid,
+  ListOrdered,
+  PenLine,
+  Users,
   Loader2,
   Pause,
   Play,
@@ -30,6 +35,8 @@ import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
 import { BudgetFields, describeBudget } from "@/components/outbound/outbound-ui";
 import { DraftSetup } from "@/components/outbound/draft-setup";
+import { CampaignSequence, pct, sequencePlanKey, useSequenceAnalytics, type CampaignSequenceHandle } from "@/components/outbound/sequence-view";
+import { renderSample, withDays } from "@/lib/sequencePlan";
 import { PerformanceBadge } from "@/components/outbound/agent";
 import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents";
 import { useHeader } from "@/lib/HeaderContext";
@@ -41,6 +48,7 @@ import { websiteHost } from "@/lib/segmentGroups";
 import {
   CAMPAIGN_STATUS_LABEL,
   EMPTY_BUDGET,
+  MODE_LABEL,
   STAGE_LABEL,
   errorMessage,
   formatCredits,
@@ -107,6 +115,47 @@ const STATUS_DOT: Record<CampaignStatus, string> = {
 const card = "rounded-2xl border border-gray-200/80 bg-white dark:border-border dark:bg-card";
 const label = "text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400";
 
+type Tab = "overview" | "sequence" | "prospects";
+const TABS: Tab[] = ["overview", "sequence", "prospects"];
+
+function TabBar({ tab, onTab, counts }: { tab: Tab; onTab: (t: Tab) => void; counts: Partial<Record<Tab, ReactNode>> }) {
+  const items: { key: Tab; label: string; icon: ReactNode }[] = [
+    { key: "overview", label: "Overview", icon: <LayoutGrid className="h-3.5 w-3.5" /> },
+    { key: "sequence", label: "Sequence", icon: <ListOrdered className="h-3.5 w-3.5" /> },
+    { key: "prospects", label: "Prospects", icon: <Users className="h-3.5 w-3.5" /> },
+  ];
+  return (
+    <div role="tablist" aria-label="Segment" className="mt-8 flex gap-1 border-b border-gray-200/80 dark:border-border">
+      {items.map((t) => {
+        const on = tab === t.key;
+        return (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onTab(t.key)}
+            className={cn(
+              "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 pb-2.5 pt-1 text-[13px] font-medium transition-colors",
+              on
+                ? "border-gray-950 text-gray-950 dark:border-foreground dark:text-foreground"
+                : "border-transparent text-gray-500 hover:text-gray-900 dark:hover:text-foreground",
+            )}
+          >
+            {t.icon}
+            {t.label}
+            {counts[t.key] !== undefined ? (
+              <span className={cn("rounded-full px-1.5 py-px text-[10px] tabular-nums", on ? "bg-gray-950 text-white dark:bg-foreground dark:text-background" : "bg-gray-100 text-gray-600 dark:bg-muted")}>
+                {counts[t.key]}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Section({
   title,
   hint,
@@ -166,6 +215,10 @@ function SegmentDetailPage() {
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState<CampaignBudget>(EMPTY_BUDGET);
   const [savingBudget, setSavingBudget] = useState(false);
+  const seq = useRef<CampaignSequenceHandle>(null);
+  const tab: Tab = TABS.includes(router.query.tab as Tab) ? (router.query.tab as Tab) : "overview";
+  const setTab = (t: Tab) =>
+    void router.replace({ query: { ...router.query, tab: t } }, undefined, { shallow: true, scroll: false });
   const access = useAccess();
   const canChange = access.can("segments", "edit");
   const canDelete = access.can("segments", "delete");
@@ -191,6 +244,13 @@ function SegmentDetailPage() {
       }),
     { keepPreviousData: true, refreshInterval: 30000 },
   );
+
+  const { data: plan } = useSWR(
+    ready ? sequencePlanKey(workspaceId as string, campaignId as string) : null,
+    () => outbound.getCampaignSequence(workspaceId as string, campaignId as string),
+  );
+
+  const { data: seqStats } = useSequenceAnalytics(workspaceId, campaign?.email_sequence);
 
   useEffect(() => () => clearHeader(), [clearHeader]);
 
@@ -373,7 +433,7 @@ function SegmentDetailPage() {
         ) : null}
 
         {campaign.status === "paused" && campaign.pause_reason ? (
-          /by (the )?user/i.test(campaign.pause_reason) ? (
+          /by (the )?(user|you)\b/i.test(campaign.pause_reason) ? (
             <div className="mt-5 flex items-center gap-2.5 rounded-2xl border border-gray-200/80 bg-white px-4 py-3 text-sm text-gray-700 dark:border-border dark:bg-card dark:text-foreground">
               <Pause className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
               <span>
@@ -392,8 +452,14 @@ function SegmentDetailPage() {
         ) : null}
 
         {campaign.status === "draft" ? (
-          <DraftSetup workspaceId={ws} campaign={campaign} canEdit={canChange} canDelete={canDelete}
-            onUpdated={(u) => mutate(u, false)} />
+          <>
+            <DraftSetup workspaceId={ws} campaign={campaign} canEdit={canChange} canDelete={canDelete}
+              onUpdated={(u) => mutate(u, false)} onEditSequence={() => seq.current?.edit()}
+              onPreview={() => seq.current?.preview()} />
+            <div className="mt-8">
+              <CampaignSequence ref={seq} workspaceId={ws} campaign={campaign} canEdit={canChange} />
+            </div>
+          </>
         ) : (
           <>
         {/* Funnel */}
@@ -420,8 +486,18 @@ function SegmentDetailPage() {
           ))}
         </div>
 
+        <TabBar
+          tab={tab}
+          onTab={setTab}
+          counts={{
+            sequence: plan ? plan.steps.length : undefined,
+            prospects: Object.values(stageCounts).reduce((t: number, v) => t + (v ?? 0), 0).toLocaleString(),
+          }}
+        />
+
         {/* Settings + forecast */}
-        <div className="mt-8 grid gap-5 lg:grid-cols-3">
+        {tab === "overview" ? (
+        <div className="mt-6 grid gap-5 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <Section
               title="How Atlas runs this segment"
@@ -461,7 +537,7 @@ function SegmentDetailPage() {
                     <div>
                       <dt className={label}>Mode</dt>
                       <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-foreground">
-                        {campaign.mode === "autopilot" ? "Full autopilot" : "Review first"}
+                        {MODE_LABEL[campaign.mode] ?? campaign.mode}
                       </dd>
                     </div>
                     <div>
@@ -481,16 +557,18 @@ function SegmentDetailPage() {
                     <div>
                       <dt className={label}>Emails</dt>
                       <dd className="mt-1 text-sm font-medium">
-                        {campaign.email_sequence ? (
-                          <Link
-                            className="inline-flex items-center gap-1.5 text-primary hover:underline"
-                            href={workspacePath(ws, `/email-campaigns/sequences/${campaign.email_sequence}`)}
-                          >
-                            <AgentAvatar id="quill" size="xs" /> Written by Quill
-                          </Link>
-                        ) : (
-                          <span className="text-muted-foreground">Quill hasn&apos;t written them yet</span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setTab("sequence")}
+                          className="inline-flex items-center gap-1.5 text-primary hover:underline"
+                        >
+                          {campaign.mode === "manual" ? <PenLine className="h-3.5 w-3.5" /> : <AgentAvatar id="quill" size="xs" />}
+                          {plan?.steps.length
+                            ? `${plan.steps.filter((x) => x.channel === "email").length} emails · view sequence`
+                            : campaign.mode === "manual"
+                              ? "You write them · build sequence"
+                              : "Quill writes them · view sequence"}
+                        </button>
                       </dd>
                     </div>
                     <div className="col-span-2">
@@ -548,9 +626,86 @@ function SegmentDetailPage() {
             </div>
           </Section>
         </div>
+        ) : null}
+
+        {tab === "overview" && plan?.steps.length ? (
+          <div className="mt-8">
+            <Section
+              title="Sequence"
+              agent={campaign.mode === "manual" ? undefined : "quill"}
+              hint="What each person gets, in order. A reply stops the rest."
+              action={
+                <Button size="sm" variant="ghost" className="gap-1 text-muted-foreground" onClick={() => setTab("sequence")}>
+                  Open sequence <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              }
+            >
+              <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {withDays(plan.steps).map((st, i, all) => {
+                  const order = all.slice(0, i + 1).filter((x) => x.channel === "email").length;
+                  const m = st.channel === "email" ? seqStats?.steps?.find((x) => x.step_order === order) : undefined;
+                  return (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        onClick={() => setTab("sequence")}
+                        className={cn(card, "block h-full w-full p-4 text-left transition-colors hover:border-gray-300 dark:hover:border-white/20")}
+                      >
+                        <p className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span className="font-semibold uppercase tracking-[0.06em]">Step {i + 1}</span>
+                          <span className="font-mono">{st.day === 0 ? "Day 0" : `Day ${st.day}`}</span>
+                        </p>
+                        <p className="mt-1.5 line-clamp-2 text-[13px] font-medium text-gray-950 dark:text-foreground">
+                          {st.channel === "email"
+                            ? renderSample(st.subject || "") || "No subject yet"
+                            : st.action === "view_profile" ? "Visits their LinkedIn profile" : "LinkedIn step"}
+                        </p>
+                        {st.channel === "email" ? (
+                          <p className="mt-2 flex gap-3 text-[11px] tabular-nums text-muted-foreground">
+                            <span><b className="font-semibold text-gray-900 dark:text-foreground">{m?.sent ?? 0}</b> sent</span>
+                            <span><b className="font-semibold text-gray-900 dark:text-foreground">{pct(m?.opened ?? 0, m?.sent ?? 0)}%</b> opened</span>
+                            <span><b className="font-semibold text-gray-900 dark:text-foreground">{m?.replied ?? 0}</b> replied</span>
+                          </p>
+                        ) : (
+                          <p className="mt-2 text-[11px] text-muted-foreground">Runs on LinkedIn</p>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </Section>
+          </div>
+        ) : null}
+
+        {tab === "sequence" ? (
+          <div className="mt-6">
+            <CampaignSequence
+              ref={seq}
+              workspaceId={ws}
+              campaign={campaign}
+              canEdit={canChange}
+              actions={
+                <>
+                  {canChange && plan?.steps.length ? (
+                    <button type="button" onClick={() => seq.current?.edit()}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-xs font-medium text-gray-800 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground">
+                      <PenLine className="h-3.5 w-3.5" /> Edit sequence
+                    </button>
+                  ) : null}
+                  <Link href={workspacePath(ws, `/sequences/${campaign.id}`)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground hover:text-gray-900 dark:hover:text-foreground">
+                    Full analytics <ExternalLink className="h-3 w-3" />
+                  </Link>
+                </>
+              }
+            />
+          </div>
+        ) : null}
 
         {/* Prospects */}
-        <div className="mt-8">
+        {tab === "prospects" ? (
+        <div className="mt-6">
           <Section
             title="Prospects"
             agent="scout"
@@ -791,6 +946,7 @@ function SegmentDetailPage() {
             </div>
           </Section>
         </div>
+        ) : null}
           </>
         )}
       </div>

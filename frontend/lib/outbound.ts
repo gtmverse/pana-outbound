@@ -138,6 +138,10 @@ export type CampaignDraft = {
   title: string;
   company: string;
   email: string;
+  /** Quill's first line for this person (the {personalized_line}). */
+  opener?: string;
+  /** "you" once you edited this person's emails. */
+  written_by?: string;
   emails: { step: number; delay_days: number; subject: string; body: string }[];
 };
 
@@ -316,9 +320,20 @@ export const EMPTY_BUDGET: CampaignBudget = {
 /* ---------- Autostart: website in, running agent out ---------- */
 
 export type AutostartStepKey = "learn" | "segments" | "prospects" | "emails" | "send";
-export type AutostartStepStatus = "pending" | "running" | "done" | "failed" | "blocked";
+export type AutostartStepStatus = "pending" | "running" | "done" | "failed" | "blocked" | "review";
 export type AutostartJobStatus = "running" | "waiting" | "done" | "failed";
-export type AutostartBlocker = "" | "mailbox" | "credits";
+export type AutostartBlocker = "" | "mailbox" | "credits" | "review";
+
+export type AutostartChatMessage = { role: "user" | "atlas"; text: string; at: string };
+
+/** While autostart waits for you: the segments Atlas proposed, to pick, edit and approve. */
+export type AutostartReview = {
+  approved: boolean;
+  segments: (Icp & { fit_score?: number | null })[];
+  booking_url: string;
+  chat: AutostartChatMessage[];
+  max_segments: number;
+};
 
 export type AutostartStep = {
   key: AutostartStepKey;
@@ -338,6 +353,7 @@ export type AutostartJob = {
   finished_at?: string | null;
   campaign_ids: string[];
   steps: AutostartStep[];
+  review?: AutostartReview | null;
 };
 
 export type AutostartInput = {
@@ -986,7 +1002,7 @@ export const outbound = {
   listCampaignLeads: (
     ws: string,
     id: string,
-    params: { stage?: string; page?: number; q?: string },
+    params: { stage?: string; page?: number; q?: string; page_size?: number },
   ): Promise<Paginated<CampaignLead> & { stage_counts?: Partial<Record<CampaignLeadStage, number>> }> =>
     apiClient.get(`${base(ws)}/campaigns/${id}/leads/`, {
       params: Object.fromEntries(
@@ -1016,6 +1032,12 @@ export const outbound = {
       throw err;
     }
   },
+  /** Run these segments (and save the meeting link; "" clears it). */
+  approveAutostart: (ws: string, jobId: string, data: { icp_ids: string[]; booking_url?: string }): Promise<AutostartJob> =>
+    apiClient.post(`${base(ws)}/autostart/${jobId}/approve/`, data),
+  /** Ask Atlas to change, add or drop the proposed segments. */
+  chatAutostart: (ws: string, jobId: string, message: string): Promise<{ reply: string; review: AutostartReview }> =>
+    apiClient.post(`${base(ws)}/autostart/${jobId}/chat/`, { message }),
   startAutostart: (ws: string, data: AutostartInput): Promise<AutostartJob> =>
     apiClient.post(`${base(ws)}/autostart/`, data),
 

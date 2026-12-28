@@ -1,0 +1,1336 @@
+"use client";
+
+/**
+ * Autopilot as a workspace: a rail of steps on the left (research, segments,
+ * companies, decision makers, emails, sending) and the selected step's page
+ * on the right. Every step can be opened while the team works, and what it
+ * made can be edited there: what you sell, the segments, each person's emails.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import Link from "next/link";
+import useSWR from "swr";
+import toast from "react-hot-toast";
+import {
+  ArrowRight,
+  Building2,
+  CalendarClock,
+  MessageSquareReply,
+  ShieldCheck,
+  Check,
+  CircleAlert,
+  ExternalLink,
+  Globe,
+  Hand,
+  Loader2,
+  Mail,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  Send,
+  Sparkles,
+  Target,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { ListInput } from "@/components/outbound/outbound-ui";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { normalizeUrl } from "@/components/outbound/autostart-hero";
+import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents";
+import { SegmentReview } from "@/components/outbound/segment-review";
+import { cn } from "@/lib/utils";
+import { workspacePath } from "@/lib/workspacePath";
+import {
+  STAGE_LABEL,
+  errorMessage,
+  outbound,
+  type AutostartJob,
+  type AutostartStep,
+  type Campaign,
+  type CampaignDraft,
+  type CampaignLead,
+  type CompanyProfile,
+  type Mailbox,
+  type ReplyMode,
+} from "@/lib/outbound";
+
+type FlowKey = "research" | "segments" | "companies" | "people" | "emails" | "send";
+type Status = AutostartStep["status"];
+
+const FLOW: { key: FlowKey; label: string; agent: AgentId; job: AutostartStep["key"] }[] = [
+  { key: "research", label: "Research your company", agent: "atlas", job: "learn" },
+  { key: "segments", label: "Choose who to reach", agent: "atlas", job: "segments" },
+  { key: "companies", label: "Find companies", agent: "scout", job: "prospects" },
+  { key: "people", label: "Find decision makers", agent: "scout", job: "prospects" },
+  { key: "emails", label: "Write emails", agent: "quill", job: "emails" },
+  { key: "send", label: "Send and book meetings", agent: "relay", job: "send" },
+];
+
+const card = "rounded-[22px] border border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-card";
+
+/* -------------------------------------------------------------- Animation */
+
+/** Fade and rise in; `i` staggers items in a list. */
+const rise = "animate-in fade-in slide-in-from-bottom-2 duration-500 fill-mode-both motion-reduce:animate-none";
+const delay = (i: number, step = 70): CSSProperties => ({ animationDelay: `${Math.min(i, 14) * step}ms` });
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduced(m.matches);
+    const on = () => setReduced(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return reduced;
+}
+
+/** Types `text` out over about `ms`; off shows it all at once. Returns [shown, done]. */
+function useTypewriter(text: string, on: boolean, ms = 2200): [string, boolean] {
+  const reduced = useReducedMotion();
+  const [n, setN] = useState(on && !reduced ? 0 : text.length);
+  useEffect(() => {
+    if (!on || reduced) {
+      setN(text.length);
+      return;
+    }
+    setN(0);
+    const per = Math.max(1, Math.ceil(text.length / (ms / 24)));
+    const t = setInterval(() => setN((x) => (x + per >= text.length ? (clearInterval(t), text.length) : x + per)), 24);
+    return () => clearInterval(t);
+  }, [text, on, reduced, ms]);
+  if (!on || reduced) return [text, true];
+  return [text.slice(0, n), n >= text.length];
+}
+
+/** Calls `fn` once, `ms` after `when` turns true. */
+function useAfter(when: boolean, ms: number, fn?: () => void) {
+  const fired = useRef(false);
+  const latest = useRef(fn);
+  latest.current = fn;
+  const has = !!fn;
+  // Polling re-renders the page every few seconds: the timer only restarts
+  // when `when` or `ms` change, never because `fn` is a new function.
+  useEffect(() => {
+    if (!when || !has || fired.current) return;
+    const t = setTimeout(() => {
+      fired.current = true;
+      latest.current?.();
+    }, ms);
+    return () => clearTimeout(t);
+  }, [when, ms, has]);
+}
+
+function Caret() {
+  return <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-gray-900 align-baseline dark:bg-foreground" />;
+}
+
+function host(url?: string | null) {
+  return (url || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+}
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
+}
+
+function Dot({ status, n }: { status: Status; n: number }) {
+  if (status === "done")
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-500 text-white">
+        <Check className="h-3 w-3" strokeWidth={3} />
+      </span>
+    );
+  if (status === "running")
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-amber-400 text-white">
+        <Loader2 className="h-3 w-3 animate-spin" />
+      </span>
+    );
+  if (status === "review")
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-700 ring-1 ring-amber-300">
+        <Hand className="h-3 w-3" />
+      </span>
+    );
+  if (status === "blocked" || status === "failed")
+    return (
+      <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md", status === "failed" ? "bg-red-500 text-white" : "bg-amber-100 text-amber-700")}>
+        <CircleAlert className="h-3 w-3" />
+      </span>
+    );
+  return <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-white text-[10px] font-semibold text-gray-400 dark:border-border dark:bg-card">{n}</span>;
+}
+
+function PageHead({ title, hint, agent, action }: { title: string; hint?: ReactNode; agent?: AgentId; action?: ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 className="text-[26px] font-semibold tracking-[-0.02em] text-gray-950 dark:text-foreground">{title}</h2>
+        {hint ? (
+          <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+            {agent ? <AgentAvatar id={agent} size="xs" /> : null}
+            {hint}
+          </p>
+        ) : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function Working({ agent, text }: { agent: AgentId; text: string }) {
+  return (
+    <div className={cn(card, "flex flex-col items-center px-6 py-16 text-center")}>
+      <AgentAvatar id={agent} size="lg" working />
+      <p className="mt-4 text-sm font-semibold text-gray-950 dark:text-foreground">{AGENTS[agent].name} is on it</p>
+      <p className="mt-1 max-w-sm text-[13px] text-muted-foreground">{text}</p>
+    </div>
+  );
+}
+
+function Empty({ icon, title, text, action }: { icon: ReactNode; title: string; text: string; action?: ReactNode }) {
+  return (
+    <div className={cn(card, "flex flex-col items-center border-dashed px-6 py-14 text-center")}>
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-muted">{icon}</span>
+      <p className="mt-3 text-sm font-semibold text-gray-950 dark:text-foreground">{title}</p>
+      <p className="mt-1 max-w-sm text-[13px] text-muted-foreground">{text}</p>
+      {action ? <div className="mt-4">{action}</div> : null}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Research */
+
+function Research({ workspaceId, profile, onSaved, status, animate, onPlayed }: { workspaceId: string; profile?: CompanyProfile; onSaved: (p: CompanyProfile) => void; status: Status; animate?: boolean; onPlayed?: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState<Partial<CompanyProfile>>({});
+  const [saving, setSaving] = useState(false);
+  const ready = status === "done" && !!profile?.summary;
+  const [typed, typedDone] = useTypewriter(profile?.summary ?? "", !!animate && ready);
+  // The sections drop in one by one after the summary is written; then on to the next step.
+  const sections = 4;
+  useAfter(ready && typedDone, animate ? 900 + sections * 350 + 900 : 0, onPlayed);
+  const sectionStyle = (i: number) => (animate ? { animationDelay: `${300 + i * 350}ms` } : undefined);
+  const show = !animate || typedDone;
+
+  if (status === "failed" && !profile?.summary) return null;
+  if (status !== "done" && !profile?.summary) {
+    return <Working agent="atlas" text="Reading your website to learn what you sell, who it helps and how you talk about it." />;
+  }
+  if (!profile) return null;
+  const site = host(profile.website_url);
+
+  const start = () => {
+    setForm({
+      company_name: profile.company_name,
+      summary: profile.summary,
+      offering: profile.offering,
+      value_props: profile.value_props,
+      proof_points: profile.proof_points,
+      target_customers: profile.target_customers,
+      competitors: profile.competitors,
+      tone: profile.tone,
+    });
+    setEditing(true);
+  };
+  const set = <K extends keyof CompanyProfile>(k: K, v: CompanyProfile[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const save = async () => {
+    setSaving(true);
+    try {
+      const saved = await outbound.saveCompanyProfile(workspaceId, form);
+      onSaved(saved);
+      setEditing(false);
+      toast.success("Saved. Quill writes new emails from this.");
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't save."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const chips = (items: string[], tone = "bg-gray-100 text-gray-700 dark:bg-muted dark:text-foreground") =>
+    items.length ? (
+      <div className="flex flex-wrap gap-1.5">
+        {items.map((t) => (
+          <span key={t} className={cn("rounded-lg px-2.5 py-1 text-[12px]", tone)}>{t}</span>
+        ))}
+      </div>
+    ) : (
+      <p className="text-[12px] text-muted-foreground">Nothing found on the site.</p>
+    );
+
+  return (
+    <>
+      <PageHead
+        title="Research your company"
+        agent="atlas"
+        hint="What Atlas learned from your website. Quill writes every email from this."
+        action={
+          editing ? null : (
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={start}>
+              <Pencil className="h-3.5 w-3.5" /> Edit
+            </Button>
+          )
+        }
+      />
+      <div className={cn(card, "p-6")}>
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {profile.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={profile.logo_url} alt="" className="h-12 w-12 shrink-0 rounded-xl border border-gray-100 bg-white object-contain p-1" />
+            ) : (
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gray-950 text-sm font-semibold text-white dark:bg-foreground dark:text-background">
+                {initials(profile.company_name || site)}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold text-gray-950 dark:text-foreground">{profile.company_name || site || "Your company"}</p>
+              {site ? (
+                <a href={`https://${site}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-gray-900">
+                  <Globe className="h-3 w-3" /> {site}
+                </a>
+              ) : null}
+            </div>
+          </div>
+          {animate && !typedDone ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700">
+              <AgentAvatar id="atlas" size="xs" working /> Drafting…
+            </span>
+          ) : (
+            <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700", animate && "animate-in zoom-in-95 fade-in duration-300")}>
+              <Check className="h-3 w-3" strokeWidth={3} /> Researched
+            </span>
+          )}
+        </div>
+
+        {editing ? (
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="md:col-span-2">
+              <Label htmlFor="r-summary">What your company does</Label>
+              <Textarea id="r-summary" rows={3} className="mt-1.5" value={form.summary ?? ""} onChange={(e) => set("summary", e.target.value)} />
+            </div>
+            <div className="md:col-span-2">
+              <Label htmlFor="r-offering">What you offer buyers</Label>
+              <Textarea id="r-offering" rows={2} className="mt-1.5" value={form.offering ?? ""} onChange={(e) => set("offering", e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="r-vp">Why buyers pick you</Label>
+              <div className="mt-1.5"><ListInput id="r-vp" value={form.value_props ?? []} onChange={(v) => set("value_props", v)} placeholder="Add a reason" /></div>
+            </div>
+            <div>
+              <Label htmlFor="r-proof">Proof (customers, numbers)</Label>
+              <div className="mt-1.5"><ListInput id="r-proof" value={form.proof_points ?? []} onChange={(v) => set("proof_points", v)} placeholder="Add proof" /></div>
+            </div>
+            <div>
+              <Label htmlFor="r-who">Who you sell to</Label>
+              <div className="mt-1.5"><ListInput id="r-who" value={form.target_customers ?? []} onChange={(v) => set("target_customers", v)} placeholder="Add a customer type" /></div>
+            </div>
+            <div>
+              <Label htmlFor="r-comp">Competitors</Label>
+              <div className="mt-1.5"><ListInput id="r-comp" value={form.competitors ?? []} onChange={(v) => set("competitors", v)} placeholder="Add a competitor" /></div>
+            </div>
+            <div className="md:col-span-2">
+              <Label htmlFor="r-tone">How you sound</Label>
+              <Input id="r-tone" className="mt-1.5" value={form.tone ?? ""} onChange={(e) => set("tone", e.target.value)} placeholder="Friendly, direct, no hype" />
+            </div>
+            <div className="flex justify-end gap-2 md:col-span-2">
+              <Button variant="outline" size="sm" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
+              <Button size="sm" disabled={saving || !form.summary?.trim()} onClick={() => void save()} className="gap-1.5">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="mt-5 min-h-[3em] text-[15px] leading-relaxed text-gray-800 dark:text-foreground">
+              {animate ? typed : profile.summary}
+              {animate && !typedDone ? <Caret /> : null}
+            </p>
+            {show && profile.offering && profile.offering !== profile.summary ? (
+              <p className={cn("mt-2 text-[13px] leading-relaxed text-muted-foreground", animate && rise)}>{profile.offering}</p>
+            ) : null}
+            {show ? (
+            <div className="mt-6 grid gap-6 md:grid-cols-2">
+              <section className={animate ? rise : undefined} style={sectionStyle(0)}>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">Why buyers pick you</p>
+                {profile.value_props.length ? (
+                  <ul className="space-y-1.5">
+                    {profile.value_props.map((v) => (
+                      <li key={v} className="flex gap-2 text-[13px] text-gray-700 dark:text-foreground">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /> {v}
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-[12px] text-muted-foreground">Nothing found on the site.</p>}
+              </section>
+              <section className={animate ? rise : undefined} style={sectionStyle(1)}>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">Proof</p>
+                {profile.proof_points.length ? (
+                  <ul className="space-y-1.5">
+                    {profile.proof_points.map((v) => (
+                      <li key={v} className="text-[13px] text-gray-700 dark:text-foreground">“{v}”</li>
+                    ))}
+                  </ul>
+                ) : <p className="text-[12px] text-muted-foreground">Nothing found on the site.</p>}
+              </section>
+              <section className={animate ? rise : undefined} style={sectionStyle(2)}>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">Who you sell to</p>
+                {chips(profile.target_customers, "bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200")}
+              </section>
+              <section className={animate ? rise : undefined} style={sectionStyle(3)}>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">Competitors</p>
+                {chips(profile.competitors)}
+              </section>
+            </div>
+            ) : null}
+            {show && profile.tone ? (
+              <p className="mt-6 border-t border-gray-100 pt-4 text-[12px] text-muted-foreground dark:border-border">
+                <span className="font-semibold text-gray-700 dark:text-foreground">How you sound:</span> {profile.tone}
+              </p>
+            ) : null}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- Segments */
+
+function SegmentPage({ workspaceId, campaign, animate }: { workspaceId: string; campaign: Campaign; animate?: boolean }) {
+  const { data: icp } = useSWR(["outbound-icp", workspaceId, campaign.icp], () => outbound.getIcp(workspaceId, campaign.icp));
+  const f = icp?.filters;
+  const groups: [string, string[]][] = f
+    ? [
+        ["Titles", f.person_titles ?? []],
+        ["Seniority", f.person_seniorities ?? []],
+        ["Company size", (f.organization_num_employees_ranges ?? []).map((r) => r.replace(",", "–") + " people")],
+        ["Industries", [...(f.organization_industries ?? []), ...(f.q_organization_keyword_tags ?? [])]],
+        ["Where", [...(f.person_locations ?? []), ...(f.organization_locations ?? [])]],
+      ]
+    : [];
+  const s = campaign.stats;
+  return (
+    <div className={cn(card, "p-6")}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-lg font-semibold text-gray-950 dark:text-foreground">{campaign.name}</p>
+          {icp?.description ? <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">{icp.description}</p> : null}
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Link href={workspacePath(workspaceId, "/settings/icp")} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-200 px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-border dark:text-foreground">
+            <Pencil className="h-3.5 w-3.5" /> Edit targeting
+          </Link>
+          <Link href={workspacePath(workspaceId, `/autopilot/${campaign.id}`)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-gray-950 px-3 text-xs font-medium text-white hover:bg-gray-800 dark:bg-foreground dark:text-background">
+            Open segment <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+      <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          ["Fit", campaign.fit_score ? `${campaign.fit_score}%` : "–"],
+          ["Found", (s?.sourced ?? 0).toLocaleString()],
+          ["Sent", (s?.sent ?? 0).toLocaleString()],
+          ["Replied", (s?.replied ?? 0).toLocaleString()],
+        ].map(([k, v], i) => (
+          <div key={k} className={cn("rounded-2xl bg-gray-50 px-4 py-3 dark:bg-background/40", animate && rise)} style={animate ? delay(i, 90) : undefined}>
+            <dt className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">{k}</dt>
+            <dd className="mt-0.5 text-xl font-semibold tabular-nums text-gray-950 dark:text-foreground">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {icp ? (
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          {groups.filter(([, v]) => v.length).map(([k, v], i) => (
+            <div key={k} className={animate ? rise : undefined} style={animate ? delay(i + 4, 90) : undefined}>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">{k}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {v.map((t) => <span key={t} className="rounded-lg bg-gray-100 px-2 py-0.5 text-[12px] text-gray-700 dark:bg-muted dark:text-foreground">{t}</span>)}
+              </div>
+            </div>
+          ))}
+          {icp.persona?.angle || icp.persona?.pains?.length ? (
+            <div className="md:col-span-2 rounded-2xl border border-violet-100 bg-violet-50/50 p-4 dark:border-violet-900/40 dark:bg-violet-950/20">
+              <p className="flex items-center gap-1.5 text-[12px] font-semibold text-violet-900 dark:text-violet-200"><Sparkles className="h-3.5 w-3.5" /> How Quill pitches them</p>
+              {icp.persona.angle ? <p className="mt-1 text-[13px] text-gray-800 dark:text-foreground">{icp.persona.angle}</p> : null}
+              {icp.persona.pains?.length ? (
+                <p className="mt-1.5 text-[12px] text-muted-foreground">Their pains: {icp.persona.pains.join(" · ")}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div className="py-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin text-gray-400" /></div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------- Companies/people */
+
+type Row = CampaignLead & { segment: string; campaignId: string };
+
+function Companies({ rows, onPeople, animate }: { rows: Row[]; onPeople: (company: string) => void; animate?: boolean }) {
+  const companies = useMemo(() => {
+    const m = new Map<string, { name: string; people: Row[]; segments: Set<string> }>();
+    for (const r of rows) {
+      const key = (r.company || "Unknown company").trim();
+      const c = m.get(key.toLowerCase()) ?? { name: key, people: [], segments: new Set<string>() };
+      c.people.push(r);
+      c.segments.add(r.segment);
+      m.set(key.toLowerCase(), c);
+    }
+    return [...m.values()].sort((a, b) => b.people.length - a.people.length);
+  }, [rows]);
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {companies.map((c, i) => (
+        <li key={c.name} className={animate ? rise : undefined} style={animate ? delay(i, 80) : undefined}>
+          <button type="button" onClick={() => onPeople(c.name)} className={cn(card, "flex h-full w-full items-start gap-3 p-4 text-left transition hover:border-gray-300")}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-[12px] font-semibold text-gray-600 dark:bg-muted">{initials(c.name)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold text-gray-950 dark:text-foreground">{c.name}</span>
+              <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{[...c.segments].join(" · ")}</span>
+              <span className="mt-2 flex items-center gap-1.5 text-[12px] text-gray-600 dark:text-foreground">
+                <Users className="h-3.5 w-3.5 text-gray-400" /> {c.people.length} decision maker{c.people.length === 1 ? "" : "s"}
+                <span className="truncate text-gray-400">· {c.people.map((p) => p.name.split(" ")[0]).join(", ")}</span>
+              </span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function People({ workspaceId, rows, filter, onFilter, animate }: { workspaceId: string; rows: Row[]; filter: string; onFilter: (q: string) => void; animate?: boolean }) {
+  const q = filter.trim().toLowerCase();
+  const shown = q ? rows.filter((r) => [r.name, r.title, r.company, r.email].some((x) => (x || "").toLowerCase().includes(q))) : rows;
+  return (
+    <>
+      <div className="mb-3 flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 dark:border-border dark:bg-card">
+        <Search className="h-4 w-4 text-gray-400" />
+        <input value={filter} onChange={(e) => onFilter(e.target.value)} placeholder="Search name, title or company" aria-label="Search people" className="h-10 flex-1 bg-transparent text-[13px] outline-none" />
+      </div>
+      <div className={cn(card, "overflow-hidden")}>
+        <table className="w-full text-left text-[13px]">
+          <thead className="border-b border-gray-100 text-[11px] uppercase tracking-[0.06em] text-gray-400 dark:border-border">
+            <tr>
+              <th className="px-4 py-2.5 font-medium">Person</th>
+              <th className="hidden px-4 py-2.5 font-medium md:table-cell">Company</th>
+              <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Email</th>
+              <th className="px-4 py-2.5 font-medium">Stage</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100 dark:divide-border">
+            {shown.map((r, i) => (
+              <tr key={r.id} className={cn("hover:bg-gray-50/70 dark:hover:bg-muted/30", animate && "animate-in fade-in slide-in-from-left-1 duration-500 fill-mode-both motion-reduce:animate-none")} style={animate ? delay(i, 60) : undefined}>
+                <td className="px-4 py-3">
+                  {r.lead_id ? (
+                    <Link href={workspacePath(workspaceId, `/leads/${r.lead_id}`)} className="font-medium text-gray-950 hover:underline dark:text-foreground">{r.name}</Link>
+                  ) : <span className="font-medium text-gray-950 dark:text-foreground">{r.name}</span>}
+                  <p className="text-[12px] text-muted-foreground">{r.title}</p>
+                </td>
+                <td className="hidden px-4 py-3 md:table-cell">
+                  <p className="text-gray-800 dark:text-foreground">{r.company}</p>
+                  <p className="text-[11px] text-muted-foreground">{r.segment}</p>
+                </td>
+                <td className="hidden px-4 py-3 text-[12px] text-gray-600 lg:table-cell">{r.email || "–"}</td>
+                <td className="px-4 py-3">
+                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-muted dark:text-foreground">{STAGE_LABEL[r.stage] ?? r.stage}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!shown.length ? <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">No one matches.</p> : null}
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ Emails */
+
+type Draft = CampaignDraft & { campaignId: string; segment: string };
+
+/** The person's own email: their fields filled in, Quill's first line in place. */
+function personal(text: string, d: Draft) {
+  const first = d.name.split(" ")[0] || "there";
+  const last = d.name.split(" ").slice(1).join(" ");
+  return text
+    .replace(/\{(lead_)?first_name\}/g, first)
+    .replace(/\{(lead_)?last_name\}/g, last)
+    .replace(/\{(lead_)?company\}/g, d.company || "your team")
+    .replace(/\{(lead_title|job_title)\}/g, d.title || "")
+    .replace(/\{personalized_line\}/g, d.opener || "");
+}
+
+function bodyFor(d: Draft, i: number) {
+  const body = personal(d.emails[i]?.body ?? "", d);
+  // Quill's first line goes above the first email (unless you wrote it yourself).
+  if (i === 0 && d.opener && d.written_by !== "you" && !body.includes(d.opener)) return `${d.opener}\n\n${body}`;
+  return body;
+}
+
+function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed }: { workspaceId: string; drafts: Draft[]; onSaved: () => void; fromEmail?: string; animate?: boolean; onPlayed?: () => void }) {
+  const [sel, setSel] = useState(drafts[0]?.id ?? "");
+  const [step, setStep] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [saving, setSaving] = useState(false);
+  const d = drafts.find((x) => x.id === sel) ?? drafts[0];
+  useEffect(() => {
+    setEditing(false);
+  }, [sel, step]);
+  const email = d?.emails[Math.min(step, d.emails.length - 1)];
+  const full = d ? bodyFor(d, step).replace(/\{sender_name\}/g, fromEmail?.split("@")[0] || "You") : "";
+  // Quill "writes" the first person's first email while you watch.
+  const [typed, typedDone] = useTypewriter(full, !!animate && !!d && d.id === drafts[0]?.id && step === 0, 2600);
+  useAfter(!!d && typedDone, animate ? 1400 : 0, onPlayed);
+  if (!d) return null;
+
+  const start = () => {
+    setSubject(personal(email?.subject ?? "", d));
+    setBody(bodyFor(d, step));
+    setEditing(true);
+  };
+  const save = async () => {
+    if (!subject.trim() || !body.trim()) {
+      toast.error("Add a subject and a message.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await outbound.saveCampaignDraft(workspaceId, d.campaignId, d.id, {
+        emails: [{ step: email.step, subject: subject.trim(), body: body.trim() }],
+        send: false,
+      });
+      toast.success(`Saved ${d.name.split(" ")[0]}'s email ${step + 1}`);
+      setEditing(false);
+      onSaved();
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't save the email."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <ul className="max-h-[640px] space-y-2 overflow-y-auto pr-1">
+        {drafts.map((x, i) => (
+          <li key={x.id} className={animate ? rise : undefined} style={animate ? delay(i, 70) : undefined}>
+            <button
+              type="button"
+              onClick={() => { setSel(x.id); setStep(0); }}
+              className={cn(
+                "w-full rounded-2xl border bg-white text-left transition dark:bg-card",
+                x.id === d.id ? "border-gray-950 ring-1 ring-gray-950 dark:border-foreground dark:ring-foreground" : "border-gray-200 hover:border-gray-300 dark:border-border",
+              )}
+            >
+              <span className="flex items-center gap-3 px-3.5 py-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 dark:bg-muted">{initials(x.name)}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-semibold text-gray-950 dark:text-foreground">{x.name}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{[x.title, x.company].filter(Boolean).join(" · ")}</span>
+                </span>
+                {x.written_by === "you" ? <Pencil className="ml-auto h-3 w-3 shrink-0 text-gray-400" aria-label="Edited by you" /> : null}
+              </span>
+              <span className="block truncate border-t border-gray-100 px-3.5 py-1.5 text-[11px] text-gray-500 dark:border-border">{x.email || "Email found when it sends"}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className={cn(card, "overflow-hidden")}>
+        {d.emails.length > 1 ? (
+          <div className="flex gap-1 border-b border-gray-100 px-4 pt-3 dark:border-border">
+            {d.emails.map((e, i) => (
+              <button key={e.step} type="button" onClick={() => setStep(i)}
+                className={cn("-mb-px border-b-2 px-3 pb-2 text-[12px] font-medium", i === step ? "border-gray-950 text-gray-950 dark:border-foreground dark:text-foreground" : "border-transparent text-gray-500 hover:text-gray-900")}>
+                Email {i + 1}<span className="ml-1 text-gray-400">{e.delay_days ? `· day ${d.emails.slice(0, i + 1).reduce((t, x) => t + x.delay_days, 0)}` : "· first"}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <dl className="divide-y divide-gray-100 text-[13px] dark:divide-border">
+          <div className="flex gap-3 px-5 py-3"><dt className="w-10 shrink-0 text-gray-400">From</dt><dd className="truncate text-gray-700 dark:text-foreground">{fromEmail || "Your mailbox (connect one to send)"}</dd></div>
+          <div className="flex gap-3 px-5 py-3"><dt className="w-10 shrink-0 text-gray-400">To</dt><dd className="truncate text-gray-900 dark:text-foreground">{d.email || d.name}</dd></div>
+          <div className="flex items-center gap-3 px-5 py-3">
+            <dt className="w-10 shrink-0 text-gray-400">Subj</dt>
+            <dd className="min-w-0 flex-1 font-semibold text-gray-950 dark:text-foreground">
+              {editing ? (
+                <input value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" className="w-full rounded-lg border border-gray-200 px-2 py-1 font-semibold outline-none focus:border-gray-400 dark:border-border dark:bg-background" />
+              ) : personal(email?.subject ?? "", d) || <span className="text-gray-400">No subject</span>}
+            </dd>
+          </div>
+        </dl>
+        {editing ? (
+          <div className="px-5 pb-5">
+            <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={12} aria-label="Message" className="text-[14px] leading-relaxed" />
+            <p className="mt-1.5 text-[11px] text-muted-foreground">{"{sender_name}"} becomes your name when it sends.</p>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button variant="outline" size="sm" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
+              <Button size="sm" disabled={saving} onClick={() => void save()} className="gap-1.5">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save email
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={start} className="group block w-full border-t border-gray-100 px-5 py-4 text-left dark:border-border" title="Click to edit">
+            <p className="whitespace-pre-line text-[14px] leading-relaxed text-gray-800 dark:text-foreground">
+              {typed}
+              {!typedDone ? <Caret /> : null}
+            </p>
+            <p className="mt-3 text-right text-[11px] text-gray-400 group-hover:text-gray-700"><Pencil className="mr-1 inline h-3 w-3" />Click to edit</p>
+          </button>
+        )}
+        <p className="border-t border-gray-100 bg-gray-50/60 px-5 py-2.5 text-[11px] text-muted-foreground dark:border-border dark:bg-background/40">
+          <AgentAvatar id="quill" size="xs" className="mr-1 align-middle" /> Written for {d.name.split(" ")[0]} only · {d.segment}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Settings */
+
+const REPLY_MODES: { value: ReplyMode; label: string; hint: string }[] = [
+  { value: "auto", label: "Echo replies for you", hint: "Answers questions and interested people right away, in your voice." },
+  { value: "draft", label: "Echo drafts, you approve", hint: "Every answer waits in Replies until you press send." },
+  { value: "off", label: "Off", hint: "Echo only sorts replies. You answer them yourself." },
+];
+
+function SettingCard({ icon, title, value, hint, tone, onChange, action = "Change" }: {
+  icon: ReactNode;
+  title: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  tone?: "ok" | "warn";
+  onChange: () => void;
+  action?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onChange}
+      className={cn(card, "group flex h-full w-full flex-col p-5 text-left transition hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-[0_12px_30px_-18px_rgba(0,0,0,0.25)]", tone === "warn" && "border-amber-200 bg-amber-50/40 dark:border-amber-900/50")}
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className={cn("flex h-9 w-9 items-center justify-center rounded-xl", tone === "warn" ? "bg-amber-100 text-amber-800" : tone === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-600 dark:bg-muted")}>{icon}</span>
+        <span className="rounded-full border border-gray-200 px-2.5 py-0.5 text-[11px] font-medium text-gray-600 transition group-hover:border-gray-950 group-hover:bg-gray-950 group-hover:text-white dark:border-border dark:text-foreground">{action}</span>
+      </span>
+      <span className="mt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">{title}</span>
+      <span className="mt-1 block truncate text-[15px] font-semibold text-gray-950 dark:text-foreground">{value}</span>
+      {hint ? <span className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{hint}</span> : null}
+    </button>
+  );
+}
+
+function SettingDialog({ open, onClose, icon, title, description, children, footer }: {
+  open: boolean;
+  onClose: () => void;
+  icon: ReactNode;
+  title: string;
+  description: string;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => (o ? null : onClose())}>
+      <DialogContent className="w-[96vw] max-w-lg gap-0 overflow-hidden rounded-[20px] p-0">
+        <div className="border-b border-gray-100 px-5 py-4 dark:border-border">
+          <DialogTitle className="flex items-center gap-2.5 text-[15px] font-semibold">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gray-100 text-gray-700 dark:bg-muted dark:text-foreground">{icon}</span>
+            {title}
+          </DialogTitle>
+          <DialogDescription className="mt-1.5 text-[12px]">{description}</DialogDescription>
+        </div>
+        <div className="max-h-[60vh] overflow-y-auto px-5 py-4">{children}</div>
+        {footer ? <div className="flex justify-end gap-2 border-t border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-border dark:bg-background/40">{footer}</div> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SendSettings({ workspaceId, profile, mailboxes, campaigns, connect, onSaved }: {
+  workspaceId: string;
+  profile?: CompanyProfile;
+  mailboxes: Mailbox[];
+  campaigns: Campaign[];
+  /** Connect buttons (Gmail, Outlook, SMTP), for the mailbox pop-up. */
+  connect?: ReactNode;
+  onSaved: (p: CompanyProfile) => void;
+}) {
+  const [open, setOpen] = useState<null | "mailbox" | "replies" | "meeting" | "rules">(null);
+  const [booking, setBooking] = useState("");
+  const [mode, setMode] = useState<ReplyMode>("auto");
+  const [saving, setSaving] = useState(false);
+  const replyMode = (profile?.reply_mode as ReplyMode) || "auto";
+  const connected = mailboxes.filter((m) => m.status === "connected");
+  const modeInfo = REPLY_MODES.find((m) => m.value === replyMode) ?? REPLY_MODES[0];
+
+  const openDialog = (k: NonNullable<typeof open>) => {
+    setBooking(profile?.booking_url ?? "");
+    setMode(replyMode);
+    setOpen(k);
+  };
+  const save = async (data: Partial<CompanyProfile>, done: string) => {
+    setSaving(true);
+    try {
+      const saved = await outbound.saveCompanyProfile(workspaceId, data);
+      onSaved(saved);
+      toast.success(done);
+      setOpen(null);
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't save."));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const cancel = (
+    <Button variant="outline" size="sm" disabled={saving} onClick={() => setOpen(null)}>Cancel</Button>
+  );
+
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={rise} style={delay(0, 90)}>
+          <SettingCard
+            icon={<Send className="h-4 w-4" />}
+            title="Sending from"
+            tone={connected.length ? "ok" : "warn"}
+            value={connected[0]?.email_address ?? "No mailbox yet"}
+            hint={connected.length > 1 ? `+${connected.length - 1} more mailbox${connected.length > 2 ? "es" : ""}` : connected.length ? "Your own address, a few at a time" : "Connect one to start sending"}
+            action={connected.length ? "Manage" : "Connect"}
+            onChange={() => openDialog("mailbox")}
+          />
+        </div>
+        <div className={rise} style={delay(1, 90)}>
+          <SettingCard
+            icon={<MessageSquareReply className="h-4 w-4" />}
+            title="Replies"
+            value={modeInfo.label}
+            hint={modeInfo.hint}
+            onChange={() => openDialog("replies")}
+          />
+        </div>
+        <div className={rise} style={delay(2, 90)}>
+          <SettingCard
+            icon={<CalendarClock className="h-4 w-4" />}
+            title="Meeting link"
+            tone={profile?.booking_url ? "ok" : undefined}
+            value={profile?.booking_url ? host(profile.booking_url) : "Not set"}
+            hint={profile?.booking_url ? "Echo shares it when someone wants to talk" : "Add one so people can book a time"}
+            action={profile?.booking_url ? "Change" : "Add"}
+            onChange={() => openDialog("meeting")}
+          />
+        </div>
+        <div className={rise} style={delay(3, 90)}>
+          <SettingCard
+            icon={<ShieldCheck className="h-4 w-4" />}
+            title="Sending rules"
+            value="Mon–Fri, 9–5"
+            hint="Their time zone · safe daily limits · stops on reply"
+            action="View"
+            onChange={() => setOpen("rules")}
+          />
+        </div>
+      </div>
+
+      {campaigns.length ? (
+        <section className={cn(card, rise, "mt-4 p-5")} style={delay(4, 90)}>
+          <p className="text-sm font-semibold text-gray-950 dark:text-foreground">Budgets per segment</p>
+          <p className="mt-0.5 text-[12px] text-muted-foreground">How many credits and people each segment may use.</p>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {campaigns.map((c) => (
+              <li key={c.id}>
+                <Link href={workspacePath(workspaceId, `/autopilot/${c.id}`)} className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 px-3 py-2.5 text-[13px] hover:border-gray-300 dark:border-border">
+                  <span className="truncate font-medium text-gray-900 dark:text-foreground">{c.name}</span>
+                  <span className="flex shrink-0 items-center gap-1 text-[12px] text-muted-foreground">Edit budget <ArrowRight className="h-3 w-3" /></span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <SettingDialog
+        open={open === "mailbox"}
+        onClose={() => setOpen(null)}
+        icon={<Send className="h-4 w-4" />}
+        title="Sending from"
+        description="Relay sends from your own address within safe daily limits, and reads replies there."
+        footer={
+          <Link href={workspacePath(workspaceId, "/settings/integrations")} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gray-950 px-3 text-xs font-medium text-white hover:bg-gray-800 dark:bg-foreground dark:text-background">
+            Mailbox settings <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      >
+        {mailboxes.length ? (
+          <ul className="space-y-2">
+            {mailboxes.map((m) => (
+              <li key={m.id} className="flex items-center gap-3 rounded-xl border border-gray-100 px-3 py-2.5 dark:border-border">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600 dark:bg-muted"><Mail className="h-3.5 w-3.5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium text-gray-950 dark:text-foreground">{m.email_address}</span>
+                  <span className="block text-[11px] capitalize text-muted-foreground">{m.provider}</span>
+                </span>
+                <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", m.status === "connected" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>
+                  {m.status === "connected" ? "Connected" : "Needs attention"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-muted-foreground">No mailbox yet. Emails start sending as soon as you connect one.</p>
+        )}
+        {!connected.length && connect ? <div className="mt-4">{connect}</div> : null}
+      </SettingDialog>
+
+      <SettingDialog
+        open={open === "replies"}
+        onClose={() => setOpen(null)}
+        icon={<MessageSquareReply className="h-4 w-4" />}
+        title="How replies are handled"
+        description="Echo reads every reply, sorts it (interested, question, not now, unsubscribe) and answers the way you choose."
+        footer={
+          <>
+            {cancel}
+            <Button size="sm" disabled={saving || mode === replyMode} onClick={() => void save({ reply_mode: mode }, "Reply settings saved")} className="gap-1.5">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
+            </Button>
+          </>
+        }
+      >
+        <div role="radiogroup" aria-label="Replies" className="space-y-2">
+          {REPLY_MODES.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              role="radio"
+              aria-checked={mode === m.value}
+              onClick={() => setMode(m.value)}
+              className={cn("flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition", mode === m.value ? "border-gray-950 bg-gray-50 ring-1 ring-gray-950 dark:border-foreground dark:bg-muted/40 dark:ring-foreground" : "border-gray-200 hover:border-gray-300 dark:border-border")}
+            >
+              <span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border", mode === m.value ? "border-gray-950 dark:border-foreground" : "border-gray-300")}>
+                {mode === m.value ? <span className="h-2 w-2 rounded-full bg-gray-950 dark:bg-foreground" /> : null}
+              </span>
+              <span>
+                <span className="block text-[13px] font-semibold text-gray-950 dark:text-foreground">{m.label}</span>
+                <span className="block text-[12px] text-muted-foreground">{m.hint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </SettingDialog>
+
+      <SettingDialog
+        open={open === "meeting"}
+        onClose={() => setOpen(null)}
+        icon={<CalendarClock className="h-4 w-4" />}
+        title="Meeting link"
+        description="When someone wants to talk, Echo sends this link so they can pick a time. Leave it empty and Echo asks them for a time instead."
+        footer={
+          <>
+            {cancel}
+            <Button
+              size="sm"
+              disabled={saving || booking.trim() === (profile?.booking_url ?? "")}
+              onClick={() => void save({ booking_url: booking.trim() ? normalizeUrl(booking) : "" }, booking.trim() ? "Meeting link saved" : "Meeting link removed")}
+              className="gap-1.5"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
+            </Button>
+          </>
+        }
+      >
+        <Label htmlFor="flow-booking">Link</Label>
+        <Input
+          id="flow-booking"
+          autoFocus
+          value={booking}
+          onChange={(e) => setBooking(e.target.value)}
+          placeholder="cal.com/you/intro or calendly.com/you"
+          inputMode="url"
+          className="mt-1.5"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void save({ booking_url: booking.trim() ? normalizeUrl(booking) : "" }, "Meeting link saved");
+          }}
+        />
+        <p className="mt-2 text-[11px] text-muted-foreground">Calendly, Cal.com, HubSpot or Google Calendar booking pages all work.</p>
+      </SettingDialog>
+
+      <SettingDialog
+        open={open === "rules"}
+        onClose={() => setOpen(null)}
+        icon={<ShieldCheck className="h-4 w-4" />}
+        title="Sending rules"
+        description="Relay follows these for every segment, so your mailbox stays healthy and nobody gets too much."
+        footer={
+          <Link href={workspacePath(workspaceId, "/leads/do-not-contact")} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium hover:bg-gray-50 dark:border-border dark:bg-card">
+            Do-not-contact list <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      >
+        <ul className="space-y-2.5 text-[13px] text-gray-700 dark:text-foreground">
+          {[
+            "Sends Monday to Friday, 9am to 5pm in each person's own time zone",
+            "Safe daily limits per mailbox, warmed up slowly",
+            "A reply stops the rest of that person's sequence",
+            "Unsubscribes and your do-not-contact list are never emailed",
+            "Bounced addresses are dropped straight away",
+          ].map((t) => (
+            <li key={t} className="flex gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> {t}</li>
+          ))}
+        </ul>
+      </SettingDialog>
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------- Flow */
+
+export function AutopilotFlow({
+  workspaceId,
+  job,
+  banner,
+  onChanged,
+  connect,
+}: {
+  workspaceId: string;
+  job: AutostartJob;
+  /** Connect buttons (Gmail, Outlook, SMTP) for the Send step's mailbox pop-up. */
+  connect?: ReactNode;
+  /** Shown above the page (connect a mailbox, add credits, an error). */
+  banner?: ReactNode;
+  onChanged: () => unknown;
+}) {
+  const byKey = new Map((job.steps || []).map((s) => [s.key, s]));
+  const statusOf = (k: AutostartStep["key"]): Status => byKey.get(k)?.status ?? "pending";
+  const reviewing = job.blocker === "review" && !!job.review && !job.review.approved;
+  const ids = job.campaign_ids || [];
+
+  const { data: profile, mutate: mutateProfile } = useSWR(["outbound-company-profile", workspaceId], () => outbound.getCompanyProfile(workspaceId), {
+    refreshInterval: job.status === "running" ? 4000 : 0,
+  });
+  const { data: list } = useSWR(ids.length ? ["outbound-campaigns", workspaceId] : null, () => outbound.listCampaigns(workspaceId), {
+    refreshInterval: job.status === "running" ? 5000 : 0,
+  });
+  const campaigns = useMemo(() => {
+    const all = Array.isArray(list) ? list : list?.results ?? [];
+    return ids.map((id) => all.find((c) => c.id === id)).filter((c): c is Campaign => !!c);
+  }, [list, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const { data: rows = [] } = useSWR(
+    campaigns.length ? ["autopilot-flow-leads", workspaceId, campaigns.map((c) => c.id).join(",")] : null,
+    async () => {
+      const pages = await Promise.all(campaigns.map((c) => outbound.listCampaignLeads(workspaceId, c.id, { page_size: 100 }).then((p) => ({ c, p }))));
+      return pages.flatMap(({ c, p }) =>
+        (p.results ?? []).filter((l) => !["skipped", "failed", "excluded", "locked", "sourced"].includes(l.stage)).map((l) => ({ ...l, segment: c.name, campaignId: c.id })),
+      );
+    },
+    { refreshInterval: job.status === "running" ? 6000 : 30000 },
+  );
+  const { data: drafts = [], mutate: mutateDrafts } = useSWR(
+    campaigns.length ? ["autopilot-flow-drafts", workspaceId, campaigns.map((c) => c.id).join(",")] : null,
+    async () => {
+      const all = await Promise.all(campaigns.map((c) => outbound.listCampaignDrafts(workspaceId, c.id).then((r) => r.drafts.map((d) => ({ ...d, campaignId: c.id, segment: c.name })))));
+      return all.flat();
+    },
+    { refreshInterval: job.status === "running" ? 8000 : 0 },
+  );
+  const { data: mailboxes = [] } = useSWR(["outbound-mailboxes", workspaceId], () => outbound.listMailboxes(workspaceId));
+  const sender = mailboxes.find((m) => m.status === "connected");
+
+  // Where the team is now.
+  const current: FlowKey = reviewing
+    ? "segments"
+    : (FLOW.find((f) => ["running", "blocked", "failed"].includes(statusOf(f.job)))?.key ?? (job.status === "done" ? "send" : "research"));
+
+  // Playback: walk through the steps in order (1 → current), each one playing
+  // its animation before handing over to the next. Played steps are
+  // remembered for this run, so a refresh doesn't replay them.
+  const storeKey = `autopilot-played:${job.id}`;
+  const [played, setPlayed] = useState<FlowKey[]>([]);
+  useEffect(() => {
+    try {
+      setPlayed(JSON.parse(sessionStorage.getItem(storeKey) || "[]"));
+    } catch {
+      setPlayed([]);
+    }
+  }, [storeKey]);
+  const markPlayed = useCallback(
+    (k: FlowKey) =>
+      setPlayed((prev) => {
+        if (prev.includes(k)) return prev;
+        const next = [...prev, k];
+        try {
+          sessionStorage.setItem(storeKey, JSON.stringify(next));
+        } catch {
+          /* private mode: replay is fine */
+        }
+        return next;
+      }),
+    [storeKey],
+  );
+  const currentIdx = FLOW.findIndex((f) => f.key === current);
+  const autoView: FlowKey = FLOW.find((f, i) => i <= currentIdx && !played.includes(f.key))?.key ?? current;
+  const [picked, setPicked] = useState<FlowKey | null>(null);
+  const [segment, setSegment] = useState<string | null>(null);
+  const [peopleQuery, setPeopleQuery] = useState("");
+  const view: FlowKey = picked ?? autoView;
+  const following = picked === null;
+  /** This step is playing for the first time (animate it, then hand over). */
+  const playing = (k: FlowKey) => following && view === k && !played.includes(k);
+  const done = (k: AutostartStep["key"]) => statusOf(k) === "done";
+
+  const companyCount = new Set(rows.map((r) => (r.company || "").toLowerCase())).size;
+
+  // Hand-offs for the steps without their own animation timer.
+  useAfter(playing("segments") && done("segments") && !reviewing && campaigns.length > 0, 2200, () => markPlayed("segments"));
+  useAfter(playing("companies") && done("prospects") && rows.length > 0, 1200 + Math.min(companyCount, 14) * 80, () => markPlayed("companies"));
+  useAfter(playing("people") && done("prospects") && rows.length > 0, 1400 + Math.min(rows.length, 14) * 60, () => markPlayed("people"));
+  // No drafts to show (already in the sequence): emails hand over once Quill is done.
+  useAfter(playing("emails") && done("emails") && drafts.length === 0, 1500, () => markPlayed("emails"));
+
+  const counts: Partial<Record<FlowKey, number>> = {
+    companies: rows.length ? companyCount : undefined,
+    people: rows.length || undefined,
+    emails: drafts.length || undefined,
+  };
+  const site = host(profile?.website_url);
+  const selectedCampaign = campaigns.find((c) => c.id === segment) ?? campaigns[0];
+
+  const go = (k: FlowKey) => {
+    setPicked(k === autoView ? null : k);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  return (
+    <div className="mx-auto grid w-full max-w-[1320px] gap-6 px-4 py-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:px-6">
+      {/* Rail */}
+      <aside className="lg:sticky lg:top-4 lg:self-start">
+        <div className={cn(card, "p-4")}>
+          <div className="flex items-center gap-2.5">
+            {profile?.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={profile.logo_url} alt="" className="h-8 w-8 rounded-lg border border-gray-100 bg-white object-contain p-0.5" />
+            ) : (
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-950 text-[11px] font-semibold text-white dark:bg-foreground dark:text-background">
+                {initials(profile?.company_name || site || "?")}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-[14px] font-semibold text-gray-950 dark:text-foreground">{profile?.company_name || site || "Your company"}</p>
+              {site ? <p className="truncate text-[11px] text-muted-foreground">{site}</p> : null}
+            </div>
+          </div>
+          {profile?.summary ? <p className="mt-2.5 line-clamp-3 text-[12px] leading-relaxed text-gray-600 dark:text-muted-foreground">{profile.summary}</p> : null}
+
+          <ol className="mt-4 space-y-0.5 border-t border-gray-100 pt-3 dark:border-border">
+            {FLOW.map((f, i) => {
+              const st: Status = f.key === "segments" && reviewing ? "review" : statusOf(f.job);
+              const on = view === f.key;
+              // A step that hasn't played yet looks pending, so the rail fills in with the playback.
+              const shown: Status = following && !played.includes(f.key) && f.key !== view && FLOW.findIndex((x) => x.key === f.key) > FLOW.findIndex((x) => x.key === view) ? "pending" : st;
+              return (
+                <li key={f.key}>
+                  <button
+                    type="button"
+                    onClick={() => go(f.key)}
+                    aria-current={on ? "step" : undefined}
+                    className={cn("flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[13px] transition", on ? "bg-gray-100 font-semibold text-gray-950 dark:bg-muted dark:text-foreground" : "text-gray-700 hover:bg-gray-50 dark:text-muted-foreground dark:hover:bg-muted/40")}
+                  >
+                    <span key={shown} className="animate-in zoom-in-50 fade-in duration-300"><Dot status={shown} n={i + 1} /></span>
+                    <span className="min-w-0 flex-1 truncate">{f.label}</span>
+                    {counts[f.key] ? <span className="text-[11px] tabular-nums text-gray-400">{counts[f.key]}</span> : null}
+                  </button>
+                  {f.key === "segments" && campaigns.length && !reviewing ? (
+                    <ul className="mb-1 ml-[18px] mt-0.5 space-y-0.5 border-l border-gray-100 pl-3 dark:border-border">
+                      {campaigns.map((c) => (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => { setSegment(c.id); go("segments"); }}
+                            className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px]", view === "segments" && selectedCampaign?.id === c.id ? "bg-white font-medium text-gray-950 shadow-sm ring-1 ring-gray-200 dark:bg-card dark:text-foreground dark:ring-border" : "text-gray-600 hover:bg-gray-50 dark:text-muted-foreground")}
+                          >
+                            <span className="truncate">{c.name}</span>
+                            <span className="shrink-0 tabular-nums text-gray-400">{c.stats?.sourced ?? 0}</span>
+                          </button>
+                        </li>
+                      ))}
+                      <li>
+                        <Link href={workspacePath(workspaceId, "/autopilot/setup")} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900">
+                          <Plus className="h-3 w-3" /> New segment
+                        </Link>
+                      </li>
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+          {!following ? (
+            <button type="button" onClick={() => setPicked(null)} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gray-950 px-3 py-2 text-[12px] font-medium text-white hover:bg-gray-800 dark:bg-foreground dark:text-background">
+              <Play className="h-3 w-3" /> Follow the team
+            </button>
+          ) : null}
+        </div>
+      </aside>
+
+      {/* Page */}
+      <main className="min-w-0 space-y-5">
+        {banner}
+        <div key={view} className="animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both motion-reduce:animate-none">
+
+        {view === "research" ? (
+          <Research workspaceId={workspaceId} profile={profile} status={statusOf("learn")} onSaved={(p) => void mutateProfile(p, false)}
+            animate={playing("research")} onPlayed={() => markPlayed("research")} />
+        ) : null}
+
+        {view === "segments" ? (
+          reviewing ? (
+            <>
+              <PageHead title="Choose who to reach" agent="atlas" hint="Atlas suggested these. Pick, edit or ask for changes, then start." />
+              <SegmentReview workspaceId={workspaceId} job={job} onChanged={onChanged} />
+            </>
+          ) : (
+            <>
+              <PageHead
+                title="Choose who to reach"
+                agent="atlas"
+                hint={campaigns.length ? `${campaigns.length} segment${campaigns.length === 1 ? "" : "s"} running. Each gets its own emails.` : "Atlas scores the buyers most likely to want what you sell."}
+                action={
+                  <Link href={workspacePath(workspaceId, "/autopilot/setup")} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground">
+                    <Plus className="h-3.5 w-3.5" /> New segment
+                  </Link>
+                }
+              />
+              {selectedCampaign ? (
+                <>
+                  {campaigns.length > 1 ? (
+                    <div className="mb-3 flex flex-wrap gap-1.5">
+                      {campaigns.map((c) => (
+                        <button key={c.id} type="button" onClick={() => setSegment(c.id)}
+                          className={cn("rounded-full border px-3 py-1 text-[12px] font-medium", c.id === selectedCampaign.id ? "border-gray-950 bg-gray-950 text-white dark:border-foreground dark:bg-foreground dark:text-background" : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-border dark:bg-card dark:text-foreground")}>
+                          {c.name}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <SegmentPage key={selectedCampaign.id} workspaceId={workspaceId} campaign={selectedCampaign} animate={playing("segments")} />
+                </>
+              ) : statusOf("segments") === "running" || statusOf("learn") !== "done" ? (
+                <Working agent="atlas" text="Scoring possible buyers against what you sell, and leaving out the segments you already run." />
+              ) : (
+                <Empty icon={<Target className="h-5 w-5" />} title="No segments yet" text="Approve Atlas's suggestions, or start one yourself." />
+              )}
+            </>
+          )
+        ) : null}
+
+        {view === "companies" ? (
+          <>
+            <PageHead title="Find companies" agent="scout" hint={rows.length ? `${companyCount} companies that match your segments.` : "Scout searches for companies that match each segment."}
+              action={rows.length ? <Button size="sm" variant="outline" className="gap-1.5" onClick={() => go("people")}>See decision makers <ArrowRight className="h-3.5 w-3.5" /></Button> : null} />
+            {rows.length ? (
+              <Companies rows={rows} animate={playing("companies")} onPeople={(c) => { setPeopleQuery(c); go("people"); }} />
+            ) : statusOf("prospects") === "running" ? (
+              <Working agent="scout" text="Searching for companies that match, then the right person at each." />
+            ) : (
+              <Empty icon={<Building2 className="h-5 w-5" />} title="No companies yet" text={reviewing ? "Approve your segments and Scout starts searching." : "Scout starts once your segments are set."} />
+            )}
+          </>
+        ) : null}
+
+        {view === "people" ? (
+          <>
+            <PageHead title="Find decision makers" agent="scout" hint={rows.length ? `${rows.length} people with verified emails. Click a name for everything Scout found.` : "The person to email at each company, with a verified email."} />
+            {rows.length ? (
+              <People workspaceId={workspaceId} rows={rows} filter={peopleQuery} onFilter={setPeopleQuery} animate={playing("people")} />
+            ) : statusOf("prospects") === "running" ? (
+              <Working agent="scout" text="Finding the right person at each company and checking their email." />
+            ) : (
+              <Empty icon={<Users className="h-5 w-5" />} title="No one yet" text="People show up here as Scout finds them." />
+            )}
+          </>
+        ) : null}
+
+        {view === "emails" ? (
+          <>
+            <PageHead title="Write emails" agent="quill"
+              hint={drafts.length ? `${drafts.length} people have their own emails ready. Click any email to change it.` : "Quill reads each company's site and writes every person their own emails."}
+              action={campaigns[0] ? (
+                <Link href={workspacePath(workspaceId, `/sequences/${campaigns[0].id}`)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground">
+                  Sequence steps <ExternalLink className="h-3 w-3" />
+                </Link>
+              ) : null} />
+            {drafts.length ? (
+              <Emails workspaceId={workspaceId} drafts={drafts} onSaved={() => void mutateDrafts()} fromEmail={sender?.email_address}
+                animate={playing("emails")} onPlayed={() => markPlayed("emails")} />
+            ) : statusOf("emails") === "running" ? (
+              <Working agent="quill" text="Reading each company's website and writing a first line only they would get." />
+            ) : statusOf("emails") === "done" ? (
+              <Empty icon={<Mail className="h-5 w-5" />} title="All emails are in the sequence" text="They're scheduled to send. Open a segment's sequence to see and change them."
+                action={campaigns[0] ? <Link href={workspacePath(workspaceId, `/sequences/${campaigns[0].id}`)} className="text-[13px] font-medium text-primary hover:underline">Open sequence</Link> : null} />
+            ) : (
+              <Empty icon={<Mail className="h-5 w-5" />} title="No emails yet" text="Quill writes once Scout has found people." />
+            )}
+          </>
+        ) : null}
+
+        {view === "send" ? (
+          <>
+            <PageHead title="Send and book meetings" agent="relay" hint="Where your emails go out from, how replies are handled and where meetings get booked. Change any of it here." />
+            {statusOf("send") === "done" ? (
+              <div className={cn(card, "mb-4 flex flex-wrap items-center justify-between gap-4 p-5")}>
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"><Send className="h-4 w-4" /></span>
+                  <div>
+                    <p className="text-sm font-semibold text-gray-950 dark:text-foreground">Your team is live</p>
+                    <p className="text-[13px] text-muted-foreground">{byKey.get("send")?.detail || "Sending on schedule."}</p>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Link href={workspacePath(workspaceId, "/live")} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-gray-200 px-3.5 text-xs font-medium hover:bg-gray-50 dark:border-border">Watch live</Link>
+                  <Link href={workspacePath(workspaceId, "/replies")} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gray-950 px-3.5 text-xs font-medium text-white hover:bg-gray-800 dark:bg-foreground dark:text-background">Replies <ArrowRight className="h-3.5 w-3.5" /></Link>
+                </div>
+              </div>
+            ) : null}
+
+            <SendSettings
+              workspaceId={workspaceId}
+              profile={profile}
+              mailboxes={mailboxes}
+              campaigns={campaigns}
+              connect={connect}
+              onSaved={(p) => void mutateProfile(p, false)}
+            />
+          </>
+        ) : null}
+        </div>
+
+        {/* Next step */}
+        {!reviewing ? (() => {
+          const i = FLOW.findIndex((f) => f.key === view);
+          const next = FLOW[i + 1];
+          return next ? (
+            <div className="flex justify-end">
+              <button type="button" onClick={() => go(next.key)} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-gray-500 hover:text-gray-950 dark:hover:text-foreground">
+                Next: {next.label} <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null;
+        })() : null}
+      </main>
+    </div>
+  );
+}

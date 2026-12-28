@@ -102,6 +102,7 @@ function agentStatus(overview) {
     const blocker = overview?.blocker || job.blocker;
     if (blocker === "mailbox") return { tone: "warn", label: "Paused", hint: "Connect a mailbox" };
     if (blocker === "credits") return { tone: "warn", label: "Paused", hint: "Out of credits" };
+    if (blocker === "review") return { tone: "warn", label: "Waiting", hint: "Approve your segments" };
     return { tone: "warn", label: "Waiting", hint: "Action needed" };
   }
   const hot = overview?.counts?.hot_leads || 0;

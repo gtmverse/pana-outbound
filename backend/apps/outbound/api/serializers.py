@@ -89,6 +89,8 @@ class AutostartSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=4000, required=False, allow_blank=True)
     booking_url = serializers.URLField(max_length=500, required=False, allow_blank=True)
     restart = serializers.BooleanField(required=False, default=False)
+    # Stop after proposing segments so you can pick, edit and approve them.
+    review = serializers.BooleanField(required=False, default=True)
 
     def validate(self, attrs):
         # A bare restart reuses the previous run's website/description (filled in by the view).

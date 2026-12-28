@@ -378,6 +378,9 @@ class CreditReservation(models.Model):
 class AutostartJob(models.Model):
     """One run of the 'enter your website and we do the rest' flow.
 
+    With review_segments, the run stops after proposing segments (blocker
+    "review") until the user picks, edits and approves them.
+
     steps: [{key, label, status, detail}] with keys learn, segments, prospects,
     emails, send and status pending|running|done|failed|blocked.
     """
@@ -392,6 +395,8 @@ class AutostartJob(models.Model):
         NONE = "", "None"
         MAILBOX = "mailbox", "Connect a mailbox"
         CREDITS = "credits", "Add credits"
+        # Atlas proposed segments; you pick, edit and approve them first.
+        REVIEW = "review", "Review segments"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(
@@ -399,6 +404,13 @@ class AutostartJob(models.Model):
         on_delete=models.CASCADE,
         related_name="autostart_jobs",
     )
+    # Stop after "segments" until you approve which ones run.
+    review_segments = models.BooleanField(default=False)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    # The segments Atlas proposed (and you edited); after approval, the ones that run.
+    icps = models.ManyToManyField(ICP, blank=True, related_name="autostart_jobs")
+    # Your conversation with Atlas while reviewing: [{role: user|atlas, text, at}].
+    chat = models.JSONField(default=list, blank=True)
     website_url = models.URLField(max_length=500, blank=True, default="")
     description = models.TextField(blank=True, default="")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.RUNNING)

@@ -196,8 +196,41 @@ class AutostartView(OutboundView, APIView):
             website_url=url,
             description=description,
             booking_url=(data.get("booking_url") or "").strip(),
+            review=data.get("review", True),
         )
         return Response(autostart.job_payload(job), status=status.HTTP_202_ACCEPTED)
+
+
+class AutostartReviewView(OutboundView, APIView):
+    """While autostart waits for your review of the segments Atlas proposed:
+
+    POST approve/ {icp_ids, booking_url?}: run these segments (and save the
+      meeting link, blank to clear it). Segments are edited with icps/<id>/.
+    POST chat/ {message}: ask Atlas to change, add or drop segments.
+    """
+
+    area = "segments"
+    method_actions = {"POST": "create"}
+
+    def post(self, request, workspace_id, job_id, action):
+        from apps.outbound.services import autostart
+
+        job = get_object_or_404(AutostartJob, pk=job_id, workspace_id=workspace_id)
+        try:
+            if action == "approve":
+                ids = request.data.get("icp_ids") if isinstance(request.data, dict) else None
+                if not isinstance(ids, list):
+                    return _error("Pick at least one segment to start.")
+                booking = request.data.get("booking_url")
+                autostart.approve(job, ids, booking_url=None if booking is None else str(booking))
+                job.refresh_from_db()
+                return Response(autostart.job_payload(job))
+            if action == "chat":
+                result = autostart.chat(job, str(request.data.get("message") or ""), user=request.user)
+                return Response(result)
+        except autostart.ReviewError as exc:
+            return _error(str(exc), exc.status)
+        return _error("Unknown action.", status.HTTP_404_NOT_FOUND)
 
 
 # ------------------------------------------------------- event prospecting
