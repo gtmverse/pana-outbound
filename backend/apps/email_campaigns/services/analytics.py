@@ -146,6 +146,7 @@ def list_sequence_recently_sent(
                 'opened': bool(log.opened_at),
                 'clicked': bool(log.clicked_at),
                 'bounced': bool(log.bounced_at),
+                'unsubscribed': bool(log.unsubscribed_at),
                 'bounce_type': (log.bounce_type or '') or None,
             }
         )
@@ -198,6 +199,7 @@ def build_sequence_analytics(
         clicked=Count('id', filter=Q(clicked_at__isnull=False)),
         replied=Count('id', filter=Q(replied_at__isnull=False)),
         bounced=Count('id', filter=Q(bounced_at__isnull=False)),
+        unsubscribed=Count('id', filter=Q(unsubscribed_at__isnull=False)),
         hard_bounced=Count(
             'id',
             filter=Q(bounced_at__isnull=False) & (Q(bounce_type='hard') | Q(bounce_type='')),
@@ -239,6 +241,7 @@ def build_sequence_analytics(
             clicked=Count('id', filter=Q(clicked_at__isnull=False)),
             replied=Count('id', filter=Q(replied_at__isnull=False)),
             bounced=Count('id', filter=Q(bounced_at__isnull=False)),
+            unsubscribed=Count('id', filter=Q(unsubscribed_at__isnull=False)),
             unique_recipients=Count(
                 'sequence_enrollment_id',
                 filter=Q(status=SendLogStatus.SENT),
@@ -301,6 +304,8 @@ def build_sequence_analytics(
                 'clicked': step_agg['clicked'] or 0,
                 'replied': step_agg['replied'] or 0,
                 'bounced': step_agg.get('bounced') or 0,
+                'unsubscribed': step_agg.get('unsubscribed') or 0,
+                'unsubscribe_rate': _rate(step_agg.get('unsubscribed') or 0, step_sent),
                 'open_rate': _rate(step_agg['opened'] or 0, step_sent),
                 'click_rate': _rate(step_agg['clicked'] or 0, step_sent),
             }
@@ -344,6 +349,8 @@ def build_sequence_analytics(
             'replied': log_totals['replied'] or 0,
             'bounced': log_totals['bounced'] or 0,
             'hard_bounced': log_totals['hard_bounced'] or 0,
+            'unsubscribed': log_totals['unsubscribed'] or 0,
+            'unsubscribe_rate': _rate(log_totals['unsubscribed'] or 0, sent),
             'open_rate': _rate(opened, sent),
             'click_rate': _rate(clicked, sent),
             'bounce_rate': _rate(log_totals['hard_bounced'] or 0, sent),

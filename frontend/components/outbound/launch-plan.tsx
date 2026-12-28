@@ -2,12 +2,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import useSWR from "swr";
+import useSWR, { mutate as globalMutate } from "swr";
 import toast from "react-hot-toast";
 import { ArrowRight, Check, Eye, Linkedin, Loader2, Mail, Pause, PenLine, Plus, RefreshCw, Rocket, Save, Square, Zap } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BudgetFields } from "@/components/outbound/outbound-ui";
+import { ExcludeListCard } from "@/components/outbound/exclude-list";
 import { AgentAvatar, AgentStack } from "@/components/outbound/agents";
 import {
   AgentLine,
@@ -22,6 +23,7 @@ import {
 import { LI_BLUE, SequenceChips, SequenceEditor } from "@/components/outbound/sequence-editor";
 import { EmailPreviewDialog, plainBody } from "@/components/outbound/email-preview";
 import { workspacePath } from "@/lib/workspacePath";
+import { clearSetupDraft, readSetupDraft, writeSetupDraft } from "@/lib/setupDraft";
 import { cn } from "@/lib/utils";
 import apiClient from "@/lib/apiClient";
 import {
@@ -124,6 +126,8 @@ export function LaunchPlan({
   /** Review first: the exact sequence the user accepted ("" = not yet). Any edit asks again. */
   const [acceptedSig, setAcceptedSig] = useState("");
   const [previewAt, setPreviewAt] = useState<number | null>(null);
+  /** The saved plan (if any) has been read back; nothing is chosen or written before that. */
+  const [planRestored, setPlanRestored] = useState(false);
   const manual = mode === "manual";
   const steps = manual ? manualSteps : aiSteps;
 
@@ -148,14 +152,35 @@ export function LaunchPlan({
     shouldRetryOnError: false,
   });
 
+  // Pick connected senders by default, and pick one the user just connected
+  // (in the other tab) when they come back here. Drop ones no longer connected.
+  const seenMailboxes = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (usable.length && !mailboxIds.length) setMailboxIds(usable.map((m) => m.id));
+    if (mailboxesLoading || !planRestored) return;
+    const ids = usable.map((m) => m.id);
+    const fresh = seenMailboxes.current ? ids.filter((id) => !seenMailboxes.current!.has(id)) : [];
+    seenMailboxes.current = new Set(ids);
+    setMailboxIds((cur) => {
+      const kept = cur.filter((id) => ids.includes(id));
+      if (!kept.length) return ids;
+      return fresh.length ? [...kept, ...fresh] : kept.length === cur.length ? cur : kept;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mailboxes]);
+  }, [mailboxes, mailboxesLoading, planRestored]);
+  const seenAccounts = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (liAccounts.length && !linkedinIds.length) setLinkedinIds([liAccounts[0].id]);
+    if (accountsLoading || !planRestored) return;
+    const ids = liAccounts.map((a) => a.id);
+    const fresh = seenAccounts.current ? ids.filter((id) => !seenAccounts.current!.has(id)) : [];
+    seenAccounts.current = new Set(ids);
+    setLinkedinIds((cur) => {
+      const kept = cur.filter((id) => ids.includes(id));
+      if (fresh.length && !kept.length) return [fresh[0]];
+      if (!kept.length) return ids.length ? [ids[0]] : kept.length === cur.length ? cur : kept;
+      return kept.length === cur.length ? cur : kept;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accounts]);
+  }, [accounts, accountsLoading, planRestored]);
 
   /** Write copy for steps that have none (one charge). `clear` = rewrite those steps. */
   const writeCopy = async (base: ChannelStep[], clear: number[] = []) => {
@@ -185,14 +210,57 @@ export function LaunchPlan({
     }
   };
 
+  // Keep the plan across leaving the page (connecting a mailbox or LinkedIn,
+  // a reload): restore it for the same segment, and don't write (or charge) again.
+  type PlanDraft = {
+    icpId: string;
+    aiSteps: ChannelStep[];
+    manualSteps: ChannelStep[];
+    mode: CampaignMode;
+    tone: string;
+    writtenTone: string;
+    budget: CampaignBudget;
+    name: string;
+    mailboxIds: string[];
+    linkedinIds: string[];
+    acceptedSig: string;
+  };
+  useEffect(() => {
+    if (!icp || planRestored) return;
+    const saved = readSetupDraft<PlanDraft>(workspaceId, "plan");
+    if (saved && saved.icpId === icp.id) {
+      autoWrote.current = true;
+      setStepsRaw(saved.aiSteps ?? PRESETS[0].steps);
+      setManualSteps(saved.manualSteps ?? []);
+      setMode(saved.mode ?? "review_first");
+      setTone(saved.tone ?? "");
+      setWrittenTone(saved.writtenTone ?? "");
+      setBudget(saved.budget ?? EMPTY_BUDGET);
+      setName(saved.name ?? "");
+      setMailboxIds(saved.mailboxIds ?? []);
+      setLinkedinIds(saved.linkedinIds ?? []);
+      setAcceptedSig(saved.acceptedSig ?? "");
+      // Copy that was still being written is lost: write what's missing.
+      if ((saved.aiSteps ?? []).some(needsCopy)) autoWrote.current = false;
+    }
+    setPlanRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [icp]);
+  useEffect(() => {
+    if (!planRestored || !icp || built) return;
+    writeSetupDraft(workspaceId, "plan", {
+      icpId: icp.id, aiSteps, manualSteps, mode, tone, writtenTone, budget, name, mailboxIds, linkedinIds, acceptedSig,
+    } satisfies PlanDraft);
+  }, [planRestored, icp, built, workspaceId, aiSteps, manualSteps, mode, tone, writtenTone, budget, name, mailboxIds, linkedinIds, acceptedSig]);
+
   // Quill writes the sequence for autopilot and review first. Manual has no
   // shared sequence: you write each person's emails, so nothing is written here.
   useEffect(() => {
-    if (!icp || manual || autoWrote.current) return;
+    if (!icp || !planRestored || manual || autoWrote.current) return;
     autoWrote.current = true;
     void writeCopy(steps);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [icp, manual]);
+  }, [icp, manual, planRestored]);
 
   const timed = withDays(steps);
   const emails = steps.filter((s) => s.channel === "email").length;
@@ -238,8 +306,12 @@ export function LaunchPlan({
         linkedin_connection_ids: usesLinkedIn ? linkedinIds : [],
         ...(name.trim() ? { name: name.trim() } : {}),
       });
+      clearSetupDraft(workspaceId);
+      // The new segment shows in the sidebar and the segment lists right away.
+      void globalMutate(["outbound-campaigns", workspaceId]);
       if (launch) {
         await outbound.launchCampaign(workspaceId, campaign.id);
+        void globalMutate(["outbound-campaigns", workspaceId]);
         setBuilt({ campaign, launched: true });
       } else {
         toast.success("Saved as draft. Launch it from here when you're ready.");
@@ -547,7 +619,7 @@ export function LaunchPlan({
                 subtitle="Relay sends from your accounts, within daily limits."
                 muted={building}
                 action={
-                  <Link href={workspacePath(workspaceId, "/settings/integrations")} className="inline-flex h-7 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium hover:bg-gray-50 dark:border-border dark:bg-card">
+                  <Link href={workspacePath(workspaceId, "/settings/integrations?from=setup")} target="_blank" rel="noopener noreferrer" className="inline-flex h-7 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium hover:bg-gray-50 dark:border-border dark:bg-card">
                     <Plus className="h-3 w-3" /> Add mailbox
                   </Link>
                 }
@@ -561,7 +633,7 @@ export function LaunchPlan({
                   {!mailboxesLoading && !usable.length ? (
                     <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
                       No connected mailbox.{" "}
-                      <Link className="font-semibold underline" href={workspacePath(workspaceId, "/settings/integrations")}>Connect Gmail, Outlook or SMTP</Link>
+                      <Link className="font-semibold underline" href={workspacePath(workspaceId, "/settings/integrations?from=setup")} target="_blank" rel="noopener noreferrer">Connect Gmail, Outlook or SMTP</Link>
                     </p>
                   ) : null}
                   {usesLinkedIn ? (
@@ -574,7 +646,7 @@ export function LaunchPlan({
                     ) : (
                       <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
                         No connected LinkedIn account.{" "}
-                        <Link className="font-semibold underline" href={workspacePath(workspaceId, "/settings/integrations")}>Connect LinkedIn</Link>{" "}
+                        <Link className="font-semibold underline" href={workspacePath(workspaceId, "/settings/integrations?from=setup")} target="_blank" rel="noopener noreferrer">Connect LinkedIn</Link>{" "}
                         or remove the LinkedIn steps.
                       </p>
                     )
@@ -588,6 +660,7 @@ export function LaunchPlan({
                   <Label htmlFor="campaign-name">Campaign name</Label>
                   <Input id="campaign-name" value={name} placeholder={icp ? `${icp.name} outbound` : "Autopilot campaign"} onChange={(e) => setName(e.target.value)} />
                 </div>
+                <ExcludeListCard workspaceId={workspaceId} className="mt-4" />
               </Section>
             </div>
           </div>

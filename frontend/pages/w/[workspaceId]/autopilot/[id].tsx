@@ -59,6 +59,7 @@ const PHASES: { key: string; label: string; agent?: AgentId; stages: CampaignLea
   { key: "sending", label: "In sequence", agent: "relay", stages: ["enrolled", "finished"] },
   { key: "replied", label: "Replied", agent: "echo", stages: ["replied", "interested", "meeting", "not_interested"] },
   { key: "issues", label: "Issues", agent: "atlas", stages: ["bounced", "skipped", "failed"] },
+  { key: "stopped", label: "Do not contact", stages: ["unsubscribed", "excluded"] },
 ];
 
 /** Which agent owns a prospect at each stage. */
@@ -76,6 +77,8 @@ const STAGE_AGENT: Record<CampaignLeadStage, AgentId> = {
   not_interested: "echo",
   skipped: "atlas",
   failed: "atlas",
+  unsubscribed: "relay",
+  excluded: "atlas",
 };
 
 const STAGE_DOT: Partial<Record<CampaignLeadStage, string>> = {
@@ -89,6 +92,8 @@ const STAGE_DOT: Partial<Record<CampaignLeadStage, string>> = {
   not_interested: "bg-gray-400",
   skipped: "bg-gray-300",
   finished: "bg-gray-400",
+  unsubscribed: "bg-amber-500",
+  excluded: "bg-red-300",
 };
 
 const STATUS_DOT: Record<CampaignStatus, string> = {
@@ -734,7 +739,7 @@ function SegmentDetailPage() {
                                   <p
                                     className={cn(
                                       "mt-1 max-w-[16rem] text-[11px]",
-                                      l.stage === "skipped" ? "text-muted-foreground" : "text-red-600",
+                                      ["skipped", "unsubscribed", "excluded"].includes(l.stage) ? "text-muted-foreground" : "text-red-600",
                                     )}
                                   >
                                     {l.error}

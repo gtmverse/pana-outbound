@@ -16,7 +16,13 @@ from .campaign import (
 from .sequence import EmailSequence, SequenceStep, SequenceEnrollment, SequenceStatus, EnrollmentStatus, SequenceTriggerType
 from .send_log import EmailSendLog, SendLogStatus, SendLogSource
 from .reply import EmailReply
-from .unsubscribe import EmailUnsubscribe, UnsubscribeSource
+from .unsubscribe import (
+    EmailExclusion,
+    EmailUnsubscribe,
+    ExclusionKind,
+    ExclusionSource,
+    UnsubscribeSource,
+)
 
 __all__ = [
     'MailboxConnection',
@@ -41,5 +47,8 @@ __all__ = [
     'SendLogSource',
     'EmailReply',
     'EmailUnsubscribe',
+    'EmailExclusion',
+    'ExclusionKind',
+    'ExclusionSource',
     'UnsubscribeSource',
 ]

@@ -1167,7 +1167,10 @@ def unsubscribe_view(request, workspace_id, token):
             status=400,
             content_type='text/html',
         )
-    record_unsubscribe(workspace_id, email, source=UnsubscribeSource.LINK)
+    tracking_token = (request.GET.get('t') or request.POST.get('t') or '').strip()[:64]
+    record_unsubscribe(
+        workspace_id, email, source=UnsubscribeSource.LINK, tracking_token=tracking_token
+    )
     message = 'You have been unsubscribed from marketing emails.'
     if _wants_json_unsubscribe(request):
         return JsonResponse({'unsubscribed': True, 'message': message})

@@ -31,6 +31,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { apiClient } from "@/lib/apiClient";
 import { clearMailboxOAuthSession } from "@/lib/mailboxOAuth";
+import { SETUP_CONNECTED_EVENT } from "@/components/outbound/setup-return-banner";
 import {
   mailboxOAuthProviderId,
   reconnectOAuthMailbox,
@@ -259,6 +260,7 @@ export function MailboxIntegrationsSection({
       };
       await apiClient.createSmtpMailbox(workspaceId, payload);
       toast.success("SMTP mailbox connected");
+      window.dispatchEvent(new Event(SETUP_CONNECTED_EVENT));
       setSmtpOpen(false);
       setSmtpForm(EMPTY_SMTP);
       refresh();

@@ -32,15 +32,16 @@ type StepStats = {
   opened: number;
   replied: number;
   bounced: number;
+  unsubscribed?: number;
   waiting: number;
   next_send_at: string | null;
   open_rate: number;
 };
-type SendRow = { lead_name: string | null; lead_email: string | null; step_order: number | null; subject: string | null; sent_at?: string | null; next_send_at?: string | null; opened?: boolean; bounced?: boolean };
+type SendRow = { lead_name: string | null; lead_email: string | null; step_order: number | null; subject: string | null; sent_at?: string | null; next_send_at?: string | null; opened?: boolean; bounced?: boolean; unsubscribed?: boolean };
 type Analytics = {
   funnel?: { enrolled?: number; in_sequence?: number; active?: number; completed?: number };
   enrollments?: { total?: number; replied?: number; bounced?: number; unsubscribed?: number };
-  sends?: { sent?: number; opened?: number; open_rate?: number; bounce_rate?: number };
+  sends?: { sent?: number; opened?: number; open_rate?: number; bounce_rate?: number; unsubscribed?: number; unsubscribe_rate?: number };
   steps?: StepStats[];
   upcoming?: SendRow[];
   recently_sent?: SendRow[];
@@ -109,6 +110,7 @@ function stepMetrics(stats?: StepStats): [string, string][] {
     ["Sent", sent.toLocaleString()],
     ["Opened", `${pct(stats?.opened ?? 0, sent)}%`],
     ["Replied", (stats?.replied ?? 0).toLocaleString()],
+    ["Unsubscribed", (stats?.unsubscribed ?? 0).toLocaleString()],
     ["Bounced", (stats?.bounced ?? 0).toLocaleString()],
   ];
 }
@@ -213,11 +215,11 @@ function StepDetail({ step, index, stats, onEdit, onPreview, canEdit, fromName }
         </div>
       </div>
       {step.channel === "email" ? (
-        <dl className="grid grid-cols-4 gap-2 border-b border-gray-100 px-5 py-3 dark:border-border">
+        <dl className="grid grid-cols-5 gap-2 border-b border-gray-100 px-5 py-3 dark:border-border">
           {stepMetrics(stats).map(([k, v]) => (
-            <div key={k}>
+            <div key={k} className="min-w-0">
               <dd className="text-lg font-semibold tabular-nums text-gray-950 dark:text-foreground">{v}</dd>
-              <dt className="text-[10px] uppercase tracking-[0.06em] text-gray-400">{k}</dt>
+              <dt className="truncate text-[10px] uppercase tracking-[0.06em] text-gray-400" title={k}>{k}</dt>
             </div>
           ))}
         </dl>
@@ -280,7 +282,7 @@ function ActivityList({ title, rows, empty, kind }: { title: string; rows: SendR
               </div>
               <span className="shrink-0 text-right text-[11px] text-gray-500">
                 {kind === "upcoming" ? when(r.next_send_at) : when(r.sent_at)}
-                {kind === "sent" && r.bounced ? <span className="block text-red-600">Bounced</span> : kind === "sent" && r.opened ? <span className="block text-emerald-700">Opened</span> : null}
+                {kind === "sent" && r.bounced ? <span className="block text-red-600">Bounced</span> : kind === "sent" && r.unsubscribed ? <span className="block text-amber-700">Unsubscribed</span> : kind === "sent" && r.opened ? <span className="block text-emerald-700">Opened</span> : null}
               </span>
             </li>
           ))}
@@ -473,12 +475,17 @@ function SequenceDetailPage() {
           </section>
 
           {/* Analytics */}
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             <Stat label="Found" value={(c.stats?.sourced ?? 0).toLocaleString()} />
             <Stat label="In sequence" value={enrolled.toLocaleString()} hint={`${analytics?.funnel?.active ?? 0} active`} />
             <Stat label="Sent" value={sent.toLocaleString()} />
             <Stat label="Opened" value={`${analytics?.sends?.open_rate ?? 0}%`} hint={`${analytics?.sends?.opened ?? 0} opens`} />
             <Stat label="Replied" value={replied.toLocaleString()} hint={`${pct(replied, enrolled)}% of people`} />
+            <Stat
+              label="Unsubscribed"
+              value={(analytics?.enrollments?.unsubscribed ?? c.stats?.unsubscribed ?? 0).toLocaleString()}
+              hint={`${analytics?.sends?.unsubscribe_rate ?? 0}% of emails`}
+            />
             {c.mode !== "autopilot" || waiting ? (
               <Stat label="Waiting for you" value={waiting.toLocaleString()} hint={c.mode === "manual" ? "to write" : "to approve"} tone={waiting ? "amber" : undefined} />
             ) : (

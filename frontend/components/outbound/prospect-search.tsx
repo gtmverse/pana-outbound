@@ -3,13 +3,14 @@
  * edit, the people who match (free, masked), optional website checks, and a
  * one-click hand-off to a segment.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import {
   ArrowLeft,
   ArrowRight,
   Building2,
   Check,
+  ChevronDown,
   CircleHelp,
   Info,
   Loader2,
@@ -17,6 +18,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Save,
   ShieldCheck,
   Sparkles,
   Users,
@@ -311,9 +313,38 @@ function summarize(people: SearchPerson[]) {
   };
 }
 
+type CompanyGroup = {
+  key: string;
+  name: string;
+  domain: string;
+  industry: string;
+  employees: number | null;
+  location: string;
+  people: SearchPerson[];
+};
+
+/** The people shown, one row per company (by domain, else name), biggest first. */
+function groupByCompany(people: SearchPerson[]): CompanyGroup[] {
+  const groups = new Map<string, CompanyGroup>();
+  for (const p of people) {
+    const key = (p.domain || p.company || "").toLowerCase().trim();
+    if (!key) continue;
+    let g = groups.get(key);
+    if (!g) {
+      g = { key, name: p.company || p.domain, domain: p.domain, industry: p.industry, employees: p.employees, location: p.location, people: [] };
+      groups.set(key, g);
+    }
+    g.people.push(p);
+    g.industry ||= p.industry;
+    g.employees ??= p.employees;
+    g.location ||= p.location;
+  }
+  return [...groups.values()].sort((a, b) => b.people.length - a.people.length || a.name.localeCompare(b.name));
+}
+
 function SizeBar({ sizes }: { sizes: { label: string; count: number; color: string }[] }) {
   const total = sizes.reduce((n, s) => n + s.count, 0);
-  if (!total) return <p className="mt-2 text-[12px] text-white/55">On this page</p>;
+  if (!total) return null;
   return (
     <div className="mt-3">
       <div className="flex h-1.5 overflow-hidden rounded-full bg-white/10">
@@ -357,6 +388,107 @@ function TopList({ title, items }: { title: string; items: Counted[] }) {
   );
 }
 
+function CompanyRow({
+  group: g,
+  open,
+  dim,
+  titles,
+  check,
+  onToggle,
+}: {
+  group: CompanyGroup;
+  open: boolean;
+  dim: boolean;
+  titles: string[];
+  check: ReactNode;
+  onToggle: () => void;
+}) {
+  return (
+    <>
+      <tr
+        onClick={onToggle}
+        className={cn("cursor-pointer transition-colors hover:bg-[#fafbf7] dark:hover:bg-white/[0.02]", dim && "opacity-55", open && "bg-[#fafbf7] dark:bg-white/[0.02]")}
+      >
+        <td className="px-5 py-3.5">
+          <div className="flex items-center gap-3">
+            <CompanyTile name={g.name} />
+            <div className="min-w-0 max-w-[340px]">
+              <p className="truncate font-semibold text-gray-950 dark:text-foreground" title={g.name}>{g.name}</p>
+              <p className="truncate text-[12px] text-muted-foreground">
+                {g.domain ? (
+                  <a
+                    href={`https://${g.domain}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="hover:text-gray-900 hover:underline dark:hover:text-foreground"
+                  >
+                    {g.domain}
+                  </a>
+                ) : null}
+                {g.domain && g.industry ? " · " : null}
+                {g.industry}
+              </p>
+            </div>
+          </div>
+        </td>
+        <td className="whitespace-nowrap px-3 py-3.5 text-[13px] tabular-nums text-gray-600 dark:text-muted-foreground">
+          {g.employees ? g.employees.toLocaleString() : "—"}
+        </td>
+        <td className="px-3 py-3.5">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-gray-600 dark:text-muted-foreground">
+            <MapPin className="h-3.5 w-3.5 text-gray-300" />
+            {g.location || "—"}
+          </span>
+        </td>
+        <td className="px-3 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex -space-x-1.5">
+              {g.people.slice(0, 3).map((p) => (
+                <Initials key={p.id} person={p} small />
+              ))}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium tabular-nums text-gray-900 dark:text-foreground">
+                {g.people.length} {g.people.length === 1 ? "person" : "people"}
+              </p>
+              <p className="max-w-[220px] truncate text-[11px] text-muted-foreground" title={titles.join(", ")}>
+                {titles.slice(0, 2).join(", ")}
+                {titles.length > 2 ? ` +${titles.length - 2}` : ""}
+              </p>
+            </div>
+          </div>
+        </td>
+        <td className="whitespace-nowrap px-5 py-3.5 text-right">
+          <span className="inline-flex items-center gap-2">
+            {check}
+            <ChevronDown className={cn("h-4 w-4 text-gray-400 transition-transform", open && "rotate-180")} />
+          </span>
+        </td>
+      </tr>
+      {open ? (
+        <tr className="bg-[#fafbf7] dark:bg-white/[0.02]">
+          <td colSpan={5} className="px-5 pb-4 pt-0">
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {g.people.map((p) => (
+                <li key={p.id} className="flex items-center gap-2.5 rounded-xl border border-black/[0.05] bg-white px-3 py-2 dark:border-white/10 dark:bg-card">
+                  <Initials person={p} small />
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium text-gray-950 dark:text-foreground">
+                      {p.first_name} <span className="text-gray-400">{p.last_name}</span>
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">{p.title || "—"}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- screen
 
 export function ProspectSearch({
@@ -388,6 +520,9 @@ export function ProspectSearch({
   const [checking, setChecking] = useState(false);
   const [onlyMatches, setOnlyMatches] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<"people" | "companies">("people");
+  const [openCompany, setOpenCompany] = useState<string | null>(null);
+  const resultsRef = useRef<HTMLElement>(null);
   const started = useRef(false);
   // Lay out by the space this screen actually has (the agent panel may be open).
   const rootRef = useRef<HTMLDivElement>(null);
@@ -426,8 +561,8 @@ export function ProspectSearch({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const runPlan = async (page: number) => {
-    if (!plan) return;
+  const runPlan = async (page: number): Promise<ProspectSearchResult | null> => {
+    if (!plan) return null;
     setBusy(page === 1 ? "refresh" : "more");
     try {
       const r = await outbound.searchProspects(workspaceId, { plan, page });
@@ -437,8 +572,10 @@ export function ProspectSearch({
         setDirty(false);
         setOnlyMatches(false);
       }
+      return r;
     } catch (err) {
       toast.error(errorMessage(err, "Couldn’t update the results"));
+      return null;
     } finally {
       setBusy(null);
     }
@@ -491,6 +628,15 @@ export function ProspectSearch({
 
   const createSegment = async () => {
     if (!plan) return;
+    if (dirty) {
+      // Edited filters: refresh first so you never save a search that finds no one.
+      const r = await runPlan(1);
+      if (!r) return;
+      if (r.total === 0) {
+        toast.error("No one matches these filters yet. Loosen one, then save.");
+        return;
+      }
+    }
     setCreating(true);
     try {
       const icp = await outbound.createIcp(workspaceId, {
@@ -517,6 +663,38 @@ export function ProspectSearch({
   };
 
   const shown = onlyMatches ? people.filter((p) => p.domain && (checks[p.domain] as SiteCheck | undefined)?.status === "match") : people;
+  const companies = groupByCompany(shown);
+  const allCompanies = groupByCompany(people);
+
+  const showCompanies = () => {
+    setView("companies");
+    resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const saveDisabled = !canCreate || creating || !!busy || (!dirty && (result?.total ?? 0) === 0);
+  const saveTitle = !canCreate
+    ? "You have view-only access"
+    : dirty
+      ? "Updates the results with your edits, then saves"
+      : (result?.total ?? 0) === 0
+        ? "No one matches yet"
+        : undefined;
+  const saveButton = (where: "top" | "bar") => (
+    <button
+      type="button"
+      disabled={saveDisabled}
+      title={saveTitle}
+      onClick={() => void createSegment()}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-2 rounded-full bg-[#c8f04a] font-semibold text-[#0f1a12] transition-all hover:bg-[#d4f56a] disabled:cursor-not-allowed disabled:opacity-50",
+        where === "top" ? "h-9 px-4 text-[13px]" : "h-11 px-5 text-sm shadow-[0_10px_24px_-10px_rgba(200,240,74,0.7)] hover:-translate-y-px disabled:hover:translate-y-0",
+      )}
+    >
+      {creating || (busy === "refresh" && dirty) ? <Loader2 className="h-4 w-4 animate-spin" /> : where === "top" ? <Save className="h-4 w-4" /> : null}
+      {dirty ? "Update & save" : createLabel}
+      {where === "bar" ? <ArrowRight className="h-4 w-4" /> : null}
+    </button>
+  );
 
   // ------------------------------------------------------------ render
 
@@ -544,10 +722,13 @@ export function ProspectSearch({
           >
             <ArrowLeft className="h-4 w-4" /> Start over
           </button>
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] py-1 pl-1 pr-3 text-[12px] text-white/75">
-            <AgentAvatar id="atlas" size="xs" />
-            Planned by Atlas
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="hidden items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] py-1 pl-1 pr-3 text-[12px] text-white/75 sm:inline-flex">
+              <AgentAvatar id="atlas" size="xs" />
+              Planned by Atlas
+            </span>
+            {plan && result ? saveButton("top") : null}
+          </div>
         </div>
 
         <div className="mt-4 flex items-start gap-2 rounded-2xl border border-white/15 bg-white/[0.07] p-1.5 pl-4 backdrop-blur focus-within:border-[#c8f04a]/60">
@@ -581,11 +762,24 @@ export function ProspectSearch({
               </p>
               <p className="mt-2 text-[12px] text-white/55">Searching is free. Names unlock when the segment runs.</p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/50">Companies</p>
+            <button
+              type="button"
+              onClick={showCompanies}
+              disabled={!stats.companies}
+              className="group rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-left backdrop-blur transition-colors hover:border-[#c8f04a]/40 hover:bg-white/[0.09] disabled:pointer-events-none"
+            >
+              <p className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.08em] text-white/50">
+                Companies
+                {stats.companies ? (
+                  <span className="inline-flex items-center gap-1 normal-case tracking-normal text-[#c8f04a]/80 group-hover:text-[#c8f04a]">
+                    See all <ArrowRight className="h-3 w-3" />
+                  </span>
+                ) : null}
+              </p>
               <p className="mt-1 text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{stats.companies}</p>
+              <p className="mt-1 text-[11px] text-white/45">In the {people.length.toLocaleString()} people shown</p>
               <SizeBar sizes={stats.sizes} />
-            </div>
+            </button>
             <TopList title="Top roles" items={stats.titles} />
             <TopList title="Where they are" items={stats.places} />
           </div>
@@ -729,7 +923,7 @@ export function ProspectSearch({
         </aside>
 
         {/* People */}
-        <section className="min-w-0 overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(16,24,16,0.04),0_24px_60px_-36px_rgba(16,24,16,0.35)] dark:border-white/[0.08] dark:bg-card">
+        <section ref={resultsRef} className="min-w-0 scroll-mt-20 overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(16,24,16,0.04),0_24px_60px_-36px_rgba(16,24,16,0.35)] dark:border-white/[0.08] dark:bg-card">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-3.5 dark:border-border">
             <div className="flex items-center gap-3">
               <span className="flex -space-x-1.5">
@@ -739,13 +933,44 @@ export function ProspectSearch({
               </span>
               <div>
                 <p className="text-[14px] font-semibold text-gray-950 dark:text-foreground">
-                  {result.total > 0 ? `Showing ${people.length.toLocaleString()} of ${result.total.toLocaleString()}` : "No one matches yet"}
+                  {result.total === 0
+                    ? "No one matches yet"
+                    : view === "companies"
+                      ? `${allCompanies.length.toLocaleString()} ${allCompanies.length === 1 ? "company" : "companies"} in ${people.length.toLocaleString()} people`
+                      : `Showing ${people.length.toLocaleString()} of ${result.total.toLocaleString()}`}
                 </p>
                 <p className="text-[12px] text-muted-foreground">
-                  {result.total > 0 ? "A sample of who Scout will reach. Nothing is spent yet." : "Try removing a filter or widening the company size."}
+                  {result.total === 0
+                    ? "Try removing a filter or widening the company size."
+                    : view === "companies"
+                      ? "Every company in the people loaded so far. Show more to add companies."
+                      : "A sample of who Scout will reach. Nothing is spent yet."}
                 </p>
               </div>
             </div>
+            {people.length ? (
+              <div role="tablist" aria-label="Show results as" className="inline-flex rounded-full bg-gray-100 p-0.5 text-[12px] font-medium dark:bg-white/[0.06]">
+                {([
+                  ["people", "People", people.length, Users],
+                  ["companies", "Companies", allCompanies.length, Building2],
+                ] as const).map(([key, label, count, Icon]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === key}
+                    onClick={() => setView(key)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full px-3 py-1 transition-all",
+                      view === key ? "bg-white text-gray-950 shadow-sm dark:bg-white/[0.12] dark:text-white" : "text-gray-500",
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" /> {label}
+                    <span className="tabular-nums text-gray-400">{count.toLocaleString()}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {siteChecks.length && people.length ? (
               <div className="flex flex-wrap items-center gap-2">
                 {checkedCount > 0 ? (
@@ -793,6 +1018,38 @@ export function ProspectSearch({
           ) : shown.length === 0 ? (
             <div className="px-6 py-20 text-center text-[13px] text-muted-foreground">
               {onlyMatches ? "No checked company matches yet. Check more websites or load more people." : "No people to show."}
+            </div>
+          ) : view === "companies" ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-sm">
+                <thead>
+                  <tr className="bg-[#fafaf8] text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400 dark:bg-white/[0.02]">
+                    <th className="px-5 py-2.5">Company</th>
+                    <th className="px-3 py-2.5">Size</th>
+                    <th className="px-3 py-2.5">Location</th>
+                    <th className="px-3 py-2.5">People here</th>
+                    {siteChecks.length ? <th className="px-5 py-2.5 text-right">Website check</th> : <th className="w-10" />}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-border">
+                  {companies.map((g) => {
+                    const c = g.domain ? (checks[g.domain] as SiteCheck | undefined) : undefined;
+                    const open = openCompany === g.key;
+                    const titles = [...new Set(g.people.map((x) => x.title).filter(Boolean))];
+                    return (
+                      <CompanyRow
+                        key={g.key}
+                        group={g}
+                        open={open}
+                        dim={c?.status === "no_match"}
+                        titles={titles}
+                        check={siteChecks.length ? (g.domain ? <SiteBadge check={checks[g.domain]} /> : <span className="text-[12px] text-gray-400">Checked when found</span>) : null}
+                        onToggle={() => setOpenCompany(open ? null : g.key)}
+                      />
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -908,16 +1165,7 @@ export function ProspectSearch({
               ) : null}
             </p>
           </div>
-          <button
-            type="button"
-            disabled={!canCreate || creating || dirty || result.total === 0}
-            title={dirty ? "Update results first" : !canCreate ? "You have view-only access" : undefined}
-            onClick={() => void createSegment()}
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#c8f04a] px-5 text-sm font-semibold text-[#0f1a12] shadow-[0_10px_24px_-10px_rgba(200,240,74,0.7)] transition-all hover:-translate-y-px hover:bg-[#d4f56a] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
-          >
-            {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            {createLabel} <ArrowRight className="h-4 w-4" />
-          </button>
+          {saveButton("bar")}
         </div>
       </div>
     </div>

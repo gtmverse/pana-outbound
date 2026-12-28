@@ -591,10 +591,10 @@ def enroll_lead_in_sequence(
     if not (lead.email or '').strip():
         return None
 
-    from apps.email_campaigns.services.unsubscribe import is_unsubscribed
+    from apps.email_campaigns.services.unsubscribe import suppression_reason
 
-    if is_unsubscribed(sequence.workspace_id, lead.email):
-        return None
+    if suppression_reason(sequence.workspace_id, lead.email):
+        return None  # unsubscribed, or on the do-not-contact list
 
     existing = SequenceEnrollment.objects.filter(
         sequence=sequence,

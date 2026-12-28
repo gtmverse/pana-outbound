@@ -287,9 +287,7 @@ def enroll(campaign: AutopilotCampaign, cl: CampaignLead, *, queue_index: int = 
         campaign.email_sequence, cl.lead, force=True, queue_index=queue_index
     )
     if not enrollment:
-        cl.stage = Stage.SKIPPED
-        cl.error = "Could not enroll (unsubscribed or missing email)."
-        cl.save(update_fields=["stage", "error", "updated_at"])
+        _skip_unreachable(campaign, cl)
         return False
     cl.stage = Stage.ENROLLED
     cl.enrolled_at = timezone.now()
@@ -302,6 +300,21 @@ def enroll(campaign: AutopilotCampaign, cl: CampaignLead, *, queue_index: int = 
         fields.append("preview")
     cl.save(update_fields=fields)
     return True
+
+
+def _skip_unreachable(campaign: AutopilotCampaign, cl: CampaignLead) -> None:
+    """Enrollment refused this prospect: record why."""
+    from apps.email_campaigns.services.unsubscribe import suppression_reason
+    from apps.outbound.services.exclusions import EXCLUDED_NOTE
+
+    reason = suppression_reason(campaign.workspace_id, cl.lead.email if cl.lead else "")
+    if reason == "excluded":
+        cl.stage, cl.error = Stage.EXCLUDED, EXCLUDED_NOTE
+    elif reason == "unsubscribed":
+        cl.stage, cl.error = Stage.SKIPPED, "Unsubscribed earlier, so we won't email them."
+    else:
+        cl.stage, cl.error = Stage.SKIPPED, "Could not enroll (missing email)."
+    cl.save(update_fields=["stage", "error", "updated_at"])
 
 
 def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> CampaignLead | None:
@@ -325,6 +338,13 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
         cl.stage, cl.error = Stage.SKIPPED, "Excluded by ICP."
         cl.save(update_fields=["stage", "error", "updated_at"])
         return cl
+    if _on_do_not_contact(campaign, person):
+        # Checked before the paid unlock, so it costs nothing.
+        from apps.outbound.services.exclusions import EXCLUDED_NOTE
+
+        cl.stage, cl.error = Stage.EXCLUDED, EXCLUDED_NOTE
+        cl.save(update_fields=["stage", "error", "updated_at"])
+        return cl
     if apollo_sourcing.has_no_email(person):
         # Checked before the paid unlock, so it costs nothing.
         cl.stage, cl.error = Stage.SKIPPED, "No verified email."
@@ -340,6 +360,20 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
         # Checked before the paid unlock, so a miss costs no Apollo credit.
         return cl
     return unlock_and_draft(campaign, cl, profile, new=True)
+
+
+def _on_do_not_contact(campaign: AutopilotCampaign, person: dict) -> bool:
+    """The search row's company domain (or email, when Apollo shows it) is on
+    the workspace's do-not-contact list."""
+    from apps.email_campaigns.services.unsubscribe import is_excluded, is_unsubscribed
+    from apps.outbound.services.exclusions import normalize_domain
+
+    org = person.get("organization") or {}
+    domain = normalize_domain(org.get("primary_domain") or org.get("website_url") or "")
+    email = (person.get("email") or "").strip()
+    if email and is_unsubscribed(campaign.workspace_id, email):
+        return True
+    return is_excluded(campaign.workspace_id, email, domain=domain)
 
 
 def _passes_site_checks(campaign: AutopilotCampaign, cl: CampaignLead, domain: str) -> bool:
@@ -560,6 +594,22 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
         cl.save(update_fields=["stage", "error", "credits_spent", "updated_at"])
         return cl
 
+    # Now the email is known: never write for someone we may not email.
+    from apps.email_campaigns.services.unsubscribe import suppression_reason
+    from apps.outbound.services.exclusions import EXCLUDED_NOTE, normalize_domain
+
+    org_domain = normalize_domain((full.get("organization") or {}).get("primary_domain") or "")
+    reason = suppression_reason(campaign.workspace_id, full.get("email") or "")
+    if not reason and org_domain:
+        from apps.email_campaigns.services.unsubscribe import is_excluded
+
+        reason = "excluded" if is_excluded(campaign.workspace_id, domain=org_domain) else ""
+    if reason:
+        cl.stage = Stage.EXCLUDED if reason == "excluded" else Stage.SKIPPED
+        cl.error = EXCLUDED_NOTE if reason == "excluded" else "Unsubscribed earlier, so we won't email them."
+        cl.save(update_fields=["stage", "error", "credits_spent", "updated_at"])
+        return cl
+
     if not is_event_lead(cl) and campaign.icp_id and not (cl.preview or {}).get("site_check") and (
         (campaign.icp.filters or {}).get("site_checks")
     ):
@@ -659,11 +709,12 @@ def sync_stages(campaign: AutopilotCampaign) -> None:
         EnrollmentStatus.REPLIED: Stage.REPLIED,
         EnrollmentStatus.BOUNCED: Stage.BOUNCED,
         EnrollmentStatus.COMPLETED: Stage.FINISHED,
-        EnrollmentStatus.UNSUBSCRIBED: Stage.FINISHED,
+        EnrollmentStatus.UNSUBSCRIBED: Stage.UNSUBSCRIBED,
     }
     for status, stage in status_to_stage.items():
         lead_ids = SequenceEnrollment.objects.filter(sequence=seq, status=status).values("lead_id")
-        campaign.campaign_leads.filter(stage=Stage.ENROLLED, lead_id__in=lead_ids).update(
+        from_stages = [Stage.ENROLLED, Stage.FINISHED] if stage == Stage.UNSUBSCRIBED else [Stage.ENROLLED]
+        campaign.campaign_leads.filter(stage__in=from_stages, lead_id__in=lead_ids).update(
             stage=stage, updated_at=timezone.now()
         )
     if campaign.linkedin_sequence_id:
@@ -1009,7 +1060,7 @@ def campaign_stats(campaign: AutopilotCampaign) -> dict:
     sourced = sum(counts.values())
     enrolled_like = sum(counts.get(s, 0) for s in (
         Stage.ENROLLED, Stage.REPLIED, Stage.INTERESTED, Stage.MEETING, Stage.NOT_INTERESTED,
-        Stage.BOUNCED, Stage.FINISHED,
+        Stage.BOUNCED, Stage.FINISHED, Stage.UNSUBSCRIBED,
     ))
     sent = replied = positive = meetings = 0
     seq = campaign.email_sequence
@@ -1040,6 +1091,8 @@ def campaign_stats(campaign: AutopilotCampaign) -> dict:
         "positive": positive,
         "meetings": meetings,
         "waiting": counts.get(Stage.DRAFTED, 0),
+        "unsubscribed": counts.get(Stage.UNSUBSCRIBED, 0),
+        "excluded": counts.get(Stage.EXCLUDED, 0),
         "credits_spent": str(campaign.credits_spent),
     }
 

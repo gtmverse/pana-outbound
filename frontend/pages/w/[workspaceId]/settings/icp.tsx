@@ -5,10 +5,12 @@ import { Loader2, Plus, Sparkles, Trash2, Users } from "lucide-react";
 import SettingsLayout from "@/components/settings/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { CharCount } from "@/components/ui/char-count";
 import { IcpEditor, Panel } from "@/components/outbound/outbound-ui";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { cn } from "@/lib/utils";
 import {
+  ICP_TEXT_LIMIT,
   EMPTY_ICP_DRAFT,
   errorMessage,
   listResults,
@@ -156,9 +158,12 @@ function IcpSettingsPage() {
             value={describeText}
             onChange={(e) => setDescribeText(e.target.value)}
             placeholder="Founders and heads of growth at seed to Series B fintech startups in Europe"
+            aria-invalid={describeText.length > ICP_TEXT_LIMIT}
+            className={describeText.length > ICP_TEXT_LIMIT ? "border-red-300 focus-visible:ring-red-200" : undefined}
           />
-          <div className="mt-3 flex justify-end">
-            <Button variant="outline" className="gap-2" disabled={drafting || !describeText.trim()} onClick={() => void draftFromText()}>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <CharCount value={describeText} limit={ICP_TEXT_LIMIT} />
+            <Button variant="outline" className="gap-2" disabled={drafting || !describeText.trim() || describeText.length > ICP_TEXT_LIMIT} onClick={() => void draftFromText()}>
               {drafting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
               {drafting ? "Building…" : "Build ICP"}
             </Button>
