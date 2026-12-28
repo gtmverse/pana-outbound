@@ -69,9 +69,22 @@ def _budget_value(budget: dict, key: str):
 
 
 def _suggested_from(workspace, icp: ICP) -> str:
-    """The website a suggested segment came from: the one analyzed for this workspace."""
+    """The website a suggested segment came from: its audience's, else the one analyzed for this workspace."""
     if icp.source != ICP.Source.WEBSITE_AI:
         return ""
+    # A new segment on an audience used before stays with that audience's
+    # website, even after another site has been read since.
+    earlier = icp.campaigns.exclude(source_website="").values_list("source_website", flat=True).first()
+    if earlier:
+        return earlier
+    from apps.outbound.models import AutostartJob
+
+    earlier = (
+        AutostartJob.objects.filter(campaigns__icp=icp).exclude(website_url="")
+        .order_by("started_at").values_list("website_url", flat=True).first()
+    )
+    if earlier:
+        return earlier[:500]
     site = CompanyProfile.objects.filter(workspace_id=workspace.id).values_list("website_url", flat=True).first()
     return (site or "")[:500]
 

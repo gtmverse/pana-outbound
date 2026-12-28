@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from apps.outbound.services import sandbox
 from apps.outbound.services.website import fetch_site_text, find_logo_url
@@ -43,3 +43,29 @@ class SandboxSummaryTests(SimpleTestCase):
         analysis = sandbox.analyze_company("https://getlink.in", text)
         self.assertNotIn("[Page]", analysis.summary)
         self.assertNotIn("https://", analysis.summary)
+
+
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+class SiteIconsTests(SimpleTestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_reads_the_page_once_and_caches(self):
+        from apps.outbound.services import website
+
+        home = '<link rel="apple-touch-icon" href="/touch.png">'
+        with patch("apps.outbound.services.website._get", return_value=home) as get, \
+                patch("apps.outbound.services.website.block_reason", return_value=""):
+            self.assertEqual(website.site_icons(["acme.io", "acme.io"]), {"acme.io": "https://acme.io/touch.png"})
+            self.assertEqual(website.site_icon("acme.io"), "https://acme.io/touch.png")
+        self.assertEqual(get.call_count, 1)
+
+    def test_unreachable_or_blocked_site_has_no_icon(self):
+        from apps.outbound.services import website
+
+        with patch("apps.outbound.services.website._get", side_effect=OSError("down")), \
+                patch("apps.outbound.services.website.block_reason", return_value=""):
+            self.assertEqual(website.site_icon("down.io"), "")
+        self.assertEqual(website.site_icon("localhost"), "")

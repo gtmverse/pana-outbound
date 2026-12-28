@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR, { mutate as globalMutate } from "swr";
@@ -228,19 +228,38 @@ function SetupFlow({
     }
   };
 
-  // Opened from the Segments page's start box: ?q=<text>[&intent=website].
-  const [queryHandled, setQueryHandled] = useState(false);
+  // Opened from the Segments page's start box: ?q=<text>[&intent=website]
+  // (runs it, the user already pressed go), or from a sidebar website's +:
+  // ?site=<host> (fills it in; reading a site costs credits, so they press go).
+  // Handled once per link, so a second link replaces the first.
+  const handledQuery = useRef("");
   useEffect(() => {
-    if (!router.isReady || queryHandled || !workspaceId) return;
-    setQueryHandled(true);
+    if (!router.isReady || !workspaceId) return;
     const q = typeof router.query.q === "string" ? router.query.q.trim() : "";
-    if (!q) return;
-    setStartText(q);
-    if (router.query.intent === "website") void startAnalyze(q, storedMode());
-    else setSearchQuery(q);
+    const site = typeof router.query.site === "string" ? router.query.site.trim() : "";
+    const icpId = typeof router.query.icp === "string" ? router.query.icp.trim() : "";
+    const sig = `${router.query.intent ?? ""}|${q}|${site}|${icpId}`;
+    if ((!q && !site && !icpId) || handledQuery.current === sig) return;
+    handledQuery.current = sig;
+    if (icpId) {
+      // A website page's "same audience, more people": straight to the plan.
+      setSelectedIcpId(icpId);
+      setIcpMode("suggested");
+      setFromSearch(false);
+      clearSkipped();
+      setStep("launch");
+    } else if (site) {
+      setStep("website");
+      setSearchQuery(null);
+      setStartText(site);
+    } else {
+      setStartText(q);
+      if (router.query.intent === "website") void startAnalyze(q, storedMode());
+      else setSearchQuery(q);
+    }
     void router.replace(workspacePath(workspaceId, "/autopilot/setup"), undefined, { shallow: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router.isReady, workspaceId, queryHandled]);
+  }, [router.isReady, workspaceId, router.query.q, router.query.site, router.query.intent, router.query.icp]);
 
   const saveProfileAndContinue = async () => {
     if (!workspaceId || !profile) return;

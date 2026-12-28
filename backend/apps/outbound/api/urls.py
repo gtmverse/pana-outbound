@@ -24,6 +24,7 @@ urlpatterns = [
     path("icps/<uuid:icp_id>/", views.ICPDetailView.as_view(), name="outbound-icp-detail"),
     path("icps/<uuid:icp_id>/preview/", views.ICPPreviewView.as_view(), name="outbound-icp-preview"),
     path("icps/<uuid:icp_id>/autostart/", views.ICPAutostartView.as_view(), name="outbound-icp-autostart"),
+    path("site-icons/", views.SiteIconsView.as_view(), name="outbound-site-icons"),
     path("campaigns/", views.CampaignListView.as_view(), name="outbound-campaigns"),
     path("campaigns/write-copy/", views.CampaignWriteCopyView.as_view(), name="outbound-campaign-write-copy"),
     path("campaigns/auto-create/", views.CampaignAutoCreateView.as_view(), name="outbound-campaign-auto-create"),
