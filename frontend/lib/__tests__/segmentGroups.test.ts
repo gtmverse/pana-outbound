@@ -36,6 +36,6 @@ describe("groupSegmentsByWebsite", () => {
       seg("new", "2026-12-05", "new.com"),
     ]);
     expect(groups.map((g) => g.key)).toEqual(["new.com", "old.com", MANUAL_GROUP_KEY]);
-    expect(groups[2].label).toBe("Made by you");
+    expect(groups[2].label).toBe("No website");
   });
 });

@@ -495,9 +495,9 @@ function SegmentDetailPage() {
                       </dd>
                     </div>
                     <div>
-                      <dt className={label}>Suggested from</dt>
+                      <dt className={label}>Website</dt>
                       <dd className="mt-1 truncate text-sm font-medium text-gray-900 dark:text-foreground">
-                        {websiteHost(campaign.source_website) || "Made by you"}
+                        {websiteHost(campaign.source_website) || "None"}
                       </dd>
                     </div>
                     <div>

@@ -69,8 +69,11 @@ def _budget_value(budget: dict, key: str):
 
 
 def _suggested_from(workspace, icp: ICP) -> str:
-    """The website a suggested segment came from: its audience's, else the one analyzed for this workspace."""
-    if icp.source != ICP.Source.WEBSITE_AI:
+    """The website (company) a segment is for: its audience's earlier segments',
+    else the company in this workspace's profile. An audience you describe or
+    build yourself still sells that company, so it goes with its site too.
+    Only event segments have none."""
+    if icp.source == ICP.Source.EVENT:
         return ""
     # A new segment on an audience used before stays with that audience's
     # website, even after another site has been read since.
