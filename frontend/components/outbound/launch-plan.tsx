@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ArrowRight, Check, Linkedin, Loader2, Mail, Pause, PenLine, Plus, RefreshCw, Rocket, Save, Square } from "lucide-react";
+import { ArrowRight, Check, Eye, Linkedin, Loader2, Mail, Pause, PenLine, Plus, RefreshCw, Rocket, Save, Square, Zap } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BudgetFields } from "@/components/outbound/outbound-ui";
@@ -20,6 +20,7 @@ import {
   StepTitle,
 } from "@/components/outbound/setup-ui";
 import { LI_BLUE, SequenceChips, SequenceEditor } from "@/components/outbound/sequence-editor";
+import { EmailPreviewDialog, plainBody } from "@/components/outbound/email-preview";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
 import apiClient from "@/lib/apiClient";
@@ -117,6 +118,10 @@ export function LaunchPlan({
   const [launching, setLaunching] = useState<"draft" | "launch" | null>(null);
   const [built, setBuilt] = useState<Built | null>(null);
   const autoWrote = useRef(false);
+  /** Review first: the exact sequence the user accepted ("" = not yet). Any edit asks again. */
+  const [acceptedSig, setAcceptedSig] = useState("");
+  const [previewAt, setPreviewAt] = useState<number | null>(null);
+  const manual = mode === "manual";
 
   const setSteps = (next: ChannelStep[], select?: number) => {
     setStepsRaw(next);
@@ -175,27 +180,32 @@ export function LaunchPlan({
     }
   };
 
+  // Quill writes the sequence for autopilot and review first. Manual has no
+  // shared sequence: you write each person's emails, so nothing is written here.
   useEffect(() => {
-    if (!icp || autoWrote.current) return;
+    if (!icp || manual || autoWrote.current) return;
     autoWrote.current = true;
     void writeCopy(steps);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [icp]);
+  }, [icp, manual]);
 
   const timed = withDays(steps);
   const emails = steps.filter((s) => s.channel === "email").length;
   const liCount = steps.length - emails;
-  const unwritten = steps.filter(needsCopy).length;
+  const unwritten = manual ? 0 : steps.filter(needsCopy).length;
   const seqProblems = planProblems(steps);
+  const stepsSig = JSON.stringify(steps);
+  const accepted = !writing && !unwritten && acceptedSig === stepsSig;
   const problems = useMemo(() => {
     const p = [...seqProblems];
+    if (mode === "review_first" && !accepted) p.push(unwritten || writing ? "Wait for Quill to finish the sequence." : "Accept the sequence Quill wrote before launching.");
     if (!mailboxIds.length) p.push("Pick at least one mailbox to send from.");
     if (usesLinkedIn && !linkedinIds.length) p.push("Pick a LinkedIn account for the LinkedIn steps.");
     return p;
-  }, [seqProblems, mailboxIds, usesLinkedIn, linkedinIds]);
+  }, [seqProblems, mode, accepted, unwritten, writing, mailboxIds, usesLinkedIn, linkedinIds]);
   const ready = !problems.length && !!icp && !writing;
   // A draft doesn't run, so it can be saved before a mailbox is connected.
-  const draftProblems = problems.filter((p) => !p.startsWith("Pick at least one mailbox"));
+  const draftProblems = problems.filter((p) => !p.startsWith("Pick at least one mailbox") && !p.startsWith("Accept the sequence"));
   const draftReady = !draftProblems.length && !!icp && !writing;
   const title = name.trim() || (icp ? `${icp.name} outbound` : "Autopilot campaign");
   const mailboxLabel = usable.find((m) => mailboxIds.includes(m.id))?.email_address ?? "No mailbox";
@@ -219,7 +229,8 @@ export function LaunchPlan({
         ...(activeTone ? { tone: activeTone } : {}),
         ...(launch ? {} : { draft: true }),
         budget,
-        channel_steps: steps,
+        // Manual: only how many emails and when; you write each person's.
+        channel_steps: manual ? steps.map((st) => (st.channel === "email" ? { channel: st.channel, action: st.action, wait_days: st.wait_days } : st)) : steps,
         linkedin_connection_ids: usesLinkedIn ? linkedinIds : [],
         ...(name.trim() ? { name: name.trim() } : {}),
       });
@@ -245,7 +256,8 @@ export function LaunchPlan({
     ["People match", people !== null ? people.toLocaleString() : "—"],
     ["Run mode", MODE_LABEL[mode]],
     ...(mode === "autopilot" ? [["Tone", activeTone || "Company profile"] as [string, ReactNode]] : []),
-    ["Sequence", building ? "Building…" : `${steps.length} steps · ${liCount ? "email + LinkedIn" : "email"}`],
+    ["Sequence", building ? "Building…" : manual ? `${emails} email${emails === 1 ? "" : "s"} you write` : `${steps.length} steps · ${liCount ? "email + LinkedIn" : "email"}`],
+    ...(mode === "review_first" && !building ? [["Your approval", accepted ? "Accepted" : "Needed"] as [string, ReactNode]] : []),
     ["Send from", `${mailboxIds.length} mailbox${mailboxIds.length === 1 ? "" : "es"}${usesLinkedIn && linkedinIds.length ? " + LinkedIn" : ""}`],
     ["Budget", describeBudgetShort(budget)],
   ];
@@ -305,7 +317,15 @@ export function LaunchPlan({
                   ).map(([m, desc, rec]) => {
                     const on = mode === m;
                     return (
-                      <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={on}
+                      <button key={m} type="button" aria-pressed={on}
+                        onClick={() => {
+                          setMode(m);
+                          // Leaving manual: Quill writes the words it skipped.
+                          if (m !== "manual" && steps.some(needsCopy)) {
+                            autoWrote.current = true;
+                            void writeCopy(steps);
+                          }
+                        }}
                         className={cn("rounded-xl border p-3 text-left transition", on ? "border-gray-950 bg-gray-950 text-white ring-2 ring-[#c8f04a] dark:border-foreground" : "border-gray-200 bg-white hover:border-gray-300 dark:border-border dark:bg-card")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="flex items-center gap-2 text-[13px] font-semibold">
@@ -363,32 +383,100 @@ export function LaunchPlan({
                 ) : null}
               </Section>
 
-              <Section
-                n={2}
-                title="Sequence"
-                subtitle={mode === "manual"
-                  ? `${steps.length} steps. Your starting point: you write each person's emails before they send.`
-                  : `${steps.length} steps across ${liCount ? "email and LinkedIn" : "email"}, each one personal.`}
-                action={<SmallButton onClick={() => setEditorOpen(true)}><PenLine className="h-3 w-3" /> Edit sequence</SmallButton>}
-              >
-                <div className="rounded-xl bg-[#f3f7ea] p-3 dark:bg-background/40">
-                  <SequenceChips steps={steps} />
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
-                    <span>
-                      {writing
-                        ? "Quill is writing each message…"
-                        : unwritten
-                          ? `${unwritten} step${unwritten === 1 ? "" : "s"} without a message yet.`
-                          : liCount
-                            ? "Every step has a message. LinkedIn messages only go to people who accept. Any reply stops it."
-                            : "Every step has a message. Any reply stops it."}
-                    </span>
-                    <button type="button" onClick={() => setEditorOpen(true)} className="inline-flex items-center gap-1 font-medium text-[#3f6d12] hover:underline">
-                      {unwritten && !writing ? "Write messages" : "Open sequence"} <ArrowRight className="h-3 w-3" />
-                    </button>
+              {manual ? (
+                <Section
+                  n={2}
+                  title="Your emails"
+                  subtitle="No sequence is written for manual. You write each person's emails yourself."
+                  action={<SmallButton onClick={() => setEditorOpen(true)}><PenLine className="h-3 w-3" /> Change timing</SmallButton>}
+                >
+                  <div className="rounded-xl bg-gray-50 p-3 dark:bg-background/40">
+                    <div className="flex flex-wrap gap-1.5">
+                      {timed.filter((st) => st.channel === "email").map((st, i) => (
+                        <span key={i} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-dashed border-gray-300 bg-white px-2.5 text-xs text-gray-700 dark:border-border dark:bg-card dark:text-foreground">
+                          <Mail className="h-3 w-3 text-[#ea4335]" /> Email {i + 1} · {st.day === 0 ? "first" : `day ${st.day}`}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="mt-3 text-[11px] leading-relaxed text-gray-500">
+                      When Scout finds someone, they wait in <span className="font-medium text-gray-700 dark:text-foreground">Sequences</span> with {emails} empty email{emails === 1 ? "" : "s"} for you to write. Nothing goes out until you write and send. Quill writes nothing, so there&apos;s no writing cost.
+                    </p>
                   </div>
-                </div>
-              </Section>
+                </Section>
+              ) : (
+                <Section
+                  n={2}
+                  title={mode === "review_first" ? "Sequence · needs your OK" : "Sequence"}
+                  subtitle={mode === "review_first"
+                    ? "Read what Quill wrote. Accept it, or edit it first. Nothing launches until you do."
+                    : "Quill wrote this. It starts on its own: email 1 goes out as soon as Scout finds each person."}
+                  action={<SmallButton onClick={() => setEditorOpen(true)}><PenLine className="h-3 w-3" /> Edit sequence</SmallButton>}
+                >
+                  {mode === "review_first" && !writing && !unwritten ? (
+                    <div className="space-y-2">
+                      {timed.map((st, i) => (
+                        <div key={i} className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 dark:border-border dark:bg-card">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">
+                              Step {i + 1} · {st.channel === "email" ? "Email" : "LinkedIn"} · {st.day === 0 ? "sent first" : `day ${st.day}`}
+                            </p>
+                            {st.channel === "email" ? (
+                              <button type="button" onClick={() => setPreviewAt(i)} className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500 hover:text-gray-900">
+                                <Eye className="h-3 w-3" /> Preview
+                              </button>
+                            ) : null}
+                          </div>
+                          {st.channel === "email" ? (
+                            <>
+                              <p className="mt-1 text-[13px] font-semibold text-gray-950 dark:text-foreground">{st.subject}</p>
+                              <p className="mt-0.5 line-clamp-2 whitespace-pre-line text-xs text-gray-600 dark:text-muted-foreground">
+                                {plainBody(st.body ?? "").replace("{personalized_line}", "✦ Quill's opener for each person")}
+                              </p>
+                            </>
+                          ) : (
+                            <p className="mt-1 line-clamp-2 text-xs text-gray-600 dark:text-muted-foreground">{st.text || "No note."}</p>
+                          )}
+                        </div>
+                      ))}
+                      <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-3", accepted ? "bg-[#eef8d0]" : "bg-amber-50 dark:bg-amber-950/30")}>
+                        <p className={cn("text-xs", accepted ? "text-[#14331f]" : "text-amber-900 dark:text-amber-200")}>
+                          {accepted
+                            ? "Accepted. Quill writes each person's emails from this, and you approve the first batch before anything sends."
+                            : "Happy with it? Accept to launch. Any edit asks you again."}
+                        </p>
+                        {accepted ? (
+                          <button type="button" onClick={() => setAcceptedSig("")} className="text-xs font-medium text-[#3f6d12] hover:underline">Undo</button>
+                        ) : (
+                          <button type="button" onClick={() => setAcceptedSig(stepsSig)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gray-950 px-3 text-xs font-semibold text-white hover:bg-gray-800 dark:bg-foreground dark:text-background">
+                            <Check className="h-3.5 w-3.5" /> Accept sequence
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-[#f3f7ea] p-3 dark:bg-background/40">
+                      <SequenceChips steps={steps} />
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
+                        <span className="inline-flex items-center gap-1.5">
+                          {writing ? (
+                            "Quill is writing each message…"
+                          ) : unwritten ? (
+                            `${unwritten} step${unwritten === 1 ? "" : "s"} without a message yet.`
+                          ) : (
+                            <>
+                              <Zap className="h-3 w-3 text-[#3f8f43]" /> Starts at step 1 right away, no approval. Any reply stops it.
+                            </>
+                          )}
+                        </span>
+                        <button type="button" onClick={() => setEditorOpen(true)} className="inline-flex items-center gap-1 font-medium text-[#3f6d12] hover:underline">
+                          {unwritten && !writing ? "Write messages" : "Open sequence"} <ArrowRight className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </Section>
+              )}
 
               <Section n={3} title="Leads" subtitle="Scout finds people who match and adds them as the campaign runs." muted={building}>
                 <div className="flex flex-wrap items-center gap-6 rounded-xl bg-gray-50 px-4 py-3 dark:bg-background/40">
@@ -519,11 +607,14 @@ export function LaunchPlan({
         selected={selected}
         onSelect={setSelected}
         writing={writing}
-        onWriteMissing={() => void writeCopy(steps)}
-        onRewrite={(i) => void writeCopy(steps, [i])}
+        onWriteMissing={() => (manual ? undefined : void writeCopy(steps))}
+        onRewrite={(i) => (manual ? undefined : void writeCopy(steps, [i]))}
         mailboxLabel={mailboxLabel}
         linkedinLabel={linkedinLabel}
       />
+
+      <EmailPreviewDialog open={previewAt !== null} onClose={() => setPreviewAt(null)} steps={timed} start={previewAt ?? 0}
+        fromEmail={usable.find((m) => mailboxIds.includes(m.id))?.email_address ?? ""} fromName={usable.find((m) => mailboxIds.includes(m.id))?.display_name || "You"} />
 
       {built ? (
         <LiveModal

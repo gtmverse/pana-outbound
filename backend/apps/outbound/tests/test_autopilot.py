@@ -558,6 +558,22 @@ class ManualModeTests(AutopilotTestBase):
         self.client.force_authenticate(self.user)
         self.base = f"/api/v1/{self.workspace.id}/outbound/campaigns/{self.campaign.id}"
 
+    def test_creating_a_manual_segment_writes_no_sequence(self):
+        plan = [{"channel": "email", "action": "email", "wait_days": d} for d in (0, 2, 5)]
+        with patch("apps.outbound.services.ai.write_sequence", side_effect=AssertionError("no AI")), \
+                patch("apps.outbound.services.campaign_builder.write_plan_copy", side_effect=AssertionError("no AI")):
+            resp = self.client.post(f"/api/v1/{self.workspace.id}/outbound/campaigns/auto-create/",
+                                    {"icp_id": str(self.icp.id), "mode": "manual", "draft": True, "channel_steps": plan}, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        new = AutopilotCampaign.objects.get(pk=resp.json()["id"])
+        steps = list(new.email_sequence.steps.order_by("step_order"))
+        self.assertEqual([(s.subject, s.body_html, s.delay_days) for s in steps], [("", "", 0), ("", "", 2), ("", "", 5)])
+        # Timing can still change; leaving manual needs words first.
+        url = f"/api/v1/{self.workspace.id}/outbound/campaigns/{new.id}/"
+        plan[1]["wait_days"] = 3
+        self.assertEqual(self.client.put(url + "sequence/", {"channel_steps": plan}, format="json").status_code, 200)
+        self.assertEqual(self.client.patch(url, {"mode": "autopilot"}, format="json").status_code, 409)
+
     def test_manual_finds_people_but_writes_and_sends_nothing(self):
         def never(**kw):
             raise AssertionError("Quill must not write in manual mode")

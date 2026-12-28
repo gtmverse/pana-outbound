@@ -720,6 +720,17 @@ class CampaignDetailView(OutboundView, APIView):
             campaign.name = data["name"]
             fields.append("name")
         if "mode" in data:
+            from apps.outbound.services.campaign_builder import has_shared_copy
+
+            if (
+                campaign.mode == AutopilotCampaign.Mode.MANUAL
+                and data["mode"] != AutopilotCampaign.Mode.MANUAL
+                and not has_shared_copy(campaign)
+            ):
+                return _error(
+                    "This segment has no written sequence yet. Write it in Edit sequence first, then switch.",
+                    status.HTTP_409_CONFLICT,
+                )
             campaign.mode = data["mode"]
             fields.append("mode")
         if "tone" in data:
