@@ -16,7 +16,7 @@ from apps.email_campaigns.models import EmailReply, EmailSendLog, EnrollmentStat
 from apps.outbound.models import AgentEvent, AgentRun, AutopilotCampaign, AutostartJob, CampaignLead, ReplyTriage
 from apps.outbound.services import agent_runs, credits
 from apps.outbound.services.autostart import healthy_workspace_mailboxes, latest_job
-from apps.outbound.services.autopilot import PAUSE_BY_TEAM
+from apps.outbound.services.autopilot import PAUSE_BY_TEAM, USER_PAUSE_REASONS, WAITING_MAILBOX
 
 AGENT_ORDER = ["atlas", "scout", "quill", "relay", "echo"]
 TEAM_PAUSE_REASON = PAUSE_BY_TEAM
@@ -100,7 +100,12 @@ def build(workspace_id) -> dict:
     )
     live = [c for c in campaigns if c.status == Status.ACTIVE]
     paused = [c for c in campaigns if c.status == Status.PAUSED]
-    team_paused = not live and any(c.pause_reason == TEAM_PAUSE_REASON for c in paused)
+    # Paused by you: nothing can run (drafts still draft sample emails, which
+    # costs credits) and at least one segment was paused by you, from the
+    # team button or one at a time.
+    team_paused = not any(c.status in (Status.ACTIVE, Status.DRAFT) for c in campaigns) and any(
+        c.pause_reason in USER_PAUSE_REASONS for c in paused
+    )
     blocker = _blocker(workspace_id, campaigns)
     sequence_ids = [c.email_sequence_id for c in campaigns if c.email_sequence_id]
 
@@ -245,26 +250,34 @@ def build(workspace_id) -> dict:
 
 
 def set_team_paused(workspace_id, paused: bool) -> list[str]:
-    """Pause every live segment, or resume the ones the team pause stopped.
+    """Pause every segment that can spend credits (live ones and drafts, which
+    draft sample emails), or resume the ones you paused.
 
-    Returns human-readable problems (e.g. a segment that couldn't resume).
+    Resume undoes the team pause; when there is none (each segment was paused
+    on its own) it resumes every segment you paused. Returns human-readable
+    problems (e.g. a segment that couldn't resume).
     """
     from apps.outbound.services import autopilot
 
     problems: list[str] = []
     if paused:
-        for campaign in AutopilotCampaign.objects.filter(workspace_id=workspace_id, status=Status.ACTIVE):
-            campaign.status = Status.PAUSED
-            campaign.pause_reason = TEAM_PAUSE_REASON
-            campaign.save(update_fields=["status", "pause_reason", "updated_at"])
+        AutopilotCampaign.objects.filter(
+            workspace_id=workspace_id, status__in=(Status.ACTIVE, Status.DRAFT)
+        ).update(status=Status.PAUSED, pause_reason=TEAM_PAUSE_REASON, updated_at=timezone.now())
         return problems
 
+    mine = AutopilotCampaign.objects.filter(workspace_id=workspace_id, status=Status.PAUSED)
+    reasons = (TEAM_PAUSE_REASON,) if mine.filter(pause_reason=TEAM_PAUSE_REASON).exists() else USER_PAUSE_REASONS
     has_credits = credits.available_credits(workspace_id) >= credits.cost_per_lead()
-    for campaign in AutopilotCampaign.objects.filter(
-        workspace_id=workspace_id, status=Status.PAUSED, pause_reason=TEAM_PAUSE_REASON
-    ):
+    for campaign in mine.filter(pause_reason__in=reasons):
         if not autopilot.healthy_mailboxes(campaign):
-            problems.append(f'Connect a mailbox to resume "{campaign.name}"')
+            if campaign.auto_created:
+                # Back to waiting: connecting a mailbox starts it.
+                campaign.status = Status.DRAFT
+                campaign.pause_reason = WAITING_MAILBOX
+                campaign.save(update_fields=["status", "pause_reason", "updated_at"])
+            else:
+                problems.append(f'Connect a mailbox to resume "{campaign.name}"')
             continue
         if not has_credits:
             problems.append(f'Add credits to resume "{campaign.name}"')

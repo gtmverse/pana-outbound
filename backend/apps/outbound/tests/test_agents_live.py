@@ -114,13 +114,45 @@ class LivePayloadTests(AutopilotTestBase):
         self.campaign.refresh_from_db()
         self.assertEqual(self.campaign.status, AutopilotCampaign.Status.ACTIVE)
 
+    def _other_campaign(self, **fields):
+        return AutopilotCampaign.objects.create(
+            workspace=self.workspace, name="Other", icp=self.icp, created_by=self.user, **fields
+        )
+
     def test_resume_leaves_other_pauses_alone(self):
+        """With a team pause in place, resume undoes only the team pause."""
         self.campaign.status = AutopilotCampaign.Status.PAUSED
         self.campaign.pause_reason = "Paused by user."
         self.campaign.save()
+        self._other_campaign(status=AutopilotCampaign.Status.PAUSED, pause_reason=agents_live.TEAM_PAUSE_REASON)
         self.client_for().post(self.url("pause"), {"paused": False}, format="json")
         self.campaign.refresh_from_db()
         self.assertEqual(self.campaign.status, AutopilotCampaign.Status.PAUSED)
+
+    def test_segments_paused_one_by_one_show_as_team_paused(self):
+        self.campaign.status = AutopilotCampaign.Status.PAUSED
+        self.campaign.pause_reason = "Paused by user."
+        self.campaign.save()
+        self.assertTrue(agents_live.build(self.workspace.id)["paused"])
+        res = self.client_for().post(self.url("pause"), {"paused": False}, format="json")
+        self.assertFalse(res.json()["paused"])
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, AutopilotCampaign.Status.ACTIVE)
+
+    def test_team_pause_covers_drafts(self):
+        """Drafts draft sample emails (paid), so the team pause stops them too."""
+        draft = self._other_campaign(
+            status=AutopilotCampaign.Status.DRAFT, pause_reason="Connect a mailbox to start sending.",
+            auto_created=True,
+        )
+        res = self.client_for().post(self.url("pause"), {"paused": True}, format="json")
+        self.assertTrue(res.json()["paused"])
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, AutopilotCampaign.Status.PAUSED)
+
+        self.client_for().post(self.url("pause"), {"paused": False}, format="json")
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, AutopilotCampaign.Status.DRAFT)  # no mailbox: back to waiting
 
     def test_bad_pause_body(self):
         res = self.client_for().post(self.url("pause"), {"paused": "yes"}, format="json")
