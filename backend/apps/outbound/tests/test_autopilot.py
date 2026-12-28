@@ -345,6 +345,40 @@ class TickTests(AutopilotTestBase):
         self.assertEqual(self.campaign.pause_reason, autopilot.PAUSE_OUT_OF_CREDITS)
         self.assertEqual(result.enrolled, 0)
 
+    def test_pause_during_a_tick_stops_spending(self):
+        """The user pauses while a tick is unlocking people: the rest are not paid for."""
+        def unlock_then_pause(apollo_id, workspace_id=None):
+            AutopilotCampaign.objects.filter(pk=self.campaign.pk).update(
+                status=AutopilotCampaign.Status.PAUSED, pause_reason=autopilot.PAUSE_BY_USER
+            )
+            return full_person(apollo_id)
+
+        result = self.run_tick([search_row(1), search_row(2), search_row(3)], unlock=unlock_then_pause)
+        self.assertEqual(result.stopped, "paused")
+        self.assertEqual(CampaignLead.objects.exclude(stage="sourced").count(), 1)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.pause_reason, autopilot.PAUSE_BY_USER)
+
+    def test_forced_run_skips_a_user_paused_campaign(self):
+        self.campaign.status = AutopilotCampaign.Status.PAUSED
+        self.campaign.pause_reason = autopilot.PAUSE_BY_USER
+        self.campaign.save()
+        with patch("apps.outbound.services.apollo_sourcing.fetch_next_page") as fetch:
+            result = autopilot.run_campaign(self.campaign, force=True)
+        fetch.assert_not_called()
+        self.assertEqual(result.stopped, "paused")
+
+    def test_autostart_does_not_undo_a_user_pause(self):
+        from apps.outbound.services.autostart import _activate
+
+        stale = AutopilotCampaign.objects.get(pk=self.campaign.pk)
+        AutopilotCampaign.objects.filter(pk=self.campaign.pk).update(
+            status=AutopilotCampaign.Status.PAUSED, pause_reason=autopilot.PAUSE_BY_USER
+        )
+        _activate(stale)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, AutopilotCampaign.Status.PAUSED)
+
     def test_review_first_holds_drafted_leads_until_approved(self):
         self.campaign.mode = AutopilotCampaign.Mode.REVIEW_FIRST
         self.campaign.review_batch_size = 2
