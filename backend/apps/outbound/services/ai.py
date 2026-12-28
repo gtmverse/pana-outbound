@@ -312,7 +312,7 @@ def _past_block(past) -> str:
 
 
 def analyze_company(website_url: str, site_text: str, *, past=None) -> CompanyAnalysis:
-    """Turn website text into a company profile plus 1-3 suggested ICPs.
+    """Turn website text into a company profile plus 1-5 suggested ICPs.
 
     `past` (segment_history.PastSegment list): segments the customer already
     runs, so the ICPs proposed are new ones.
@@ -330,7 +330,7 @@ def analyze_company(website_url: str, site_text: str, *, past=None) -> CompanyAn
         "<website_text>\n"
         f"{site_text}\n"
         "</website_text>\n\n"
-        "Produce the company profile and 1 to 3 distinct ideal customer profiles (ICPs) "
+        "Produce the company profile and 1 to 5 distinct ideal customer profiles (ICPs) "
         "for outbound prospecting. Each ICP targets a different buyer or segment, names "
         "the buyer's pains this company solves, and gives the outreach angle in one sentence. "
         "Give each ICP a fit_score from 0 to 100: how strongly the website evidence says "
@@ -356,7 +356,7 @@ def describe_business(description: str, *, past=None) -> CompanyAnalysis:
         "<business_description>\n"
         f"{description}\n"
         "</business_description>\n\n"
-        "Produce the company profile and 1 to 3 distinct ideal customer profiles (ICPs) "
+        "Produce the company profile and 1 to 5 distinct ideal customer profiles (ICPs) "
         "for outbound prospecting. Each ICP targets a different buyer or segment, names "
         "the buyer's pains this business solves, and gives the outreach angle in one sentence. "
         "Give each ICP a fit_score from 0 to 100: how strongly the description says this "

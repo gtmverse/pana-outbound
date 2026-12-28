@@ -259,6 +259,9 @@ class AutopilotCampaign(models.Model):
     credits_spent = models.DecimalField(max_digits=12, decimal_places=4, default=0)
     # review_first: how many drafted leads wait for approval before autopilot.
     review_batch_size = models.PositiveSmallIntegerField(default=10)
+    # Before a mailbox is connected: how many people to find and draft first
+    # (0 = the whole segment, until it runs out or credits/budget stop it).
+    sample_size = models.PositiveIntegerField(default=10)
     review_approved = models.BooleanField(default=False)
     last_run_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
@@ -407,6 +410,8 @@ class AutostartJob(models.Model):
     # Stop after "segments" until you approve which ones run.
     review_segments = models.BooleanField(default=False)
     approved_at = models.DateTimeField(null=True, blank=True)
+    # People to find per segment before a mailbox (0 = all); set on approval.
+    sample_size = models.PositiveIntegerField(default=10)
     # The segments Atlas proposed (and you edited); after approval, the ones that run.
     icps = models.ManyToManyField(ICP, blank=True, related_name="autostart_jobs")
     # Your conversation with Atlas while reviewing: [{role: user|atlas, text, at}].

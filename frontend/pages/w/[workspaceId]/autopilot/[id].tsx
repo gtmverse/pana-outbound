@@ -37,6 +37,8 @@ import { BudgetFields, describeBudget } from "@/components/outbound/outbound-ui"
 import { DraftSetup } from "@/components/outbound/draft-setup";
 import { CampaignSequence, pct, sequencePlanKey, useSequenceAnalytics, type CampaignSequenceHandle } from "@/components/outbound/sequence-view";
 import { renderSample, withDays } from "@/lib/sequencePlan";
+import { SampleSizePicker, sampleLabel } from "@/components/outbound/sample-size";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PerformanceBadge } from "@/components/outbound/agent";
 import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents";
 import { useHeader } from "@/lib/HeaderContext";
@@ -216,6 +218,8 @@ function SegmentDetailPage() {
   const [budgetDraft, setBudgetDraft] = useState<CampaignBudget>(EMPTY_BUDGET);
   const [savingBudget, setSavingBudget] = useState(false);
   const seq = useRef<CampaignSequenceHandle>(null);
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const [sampleDraft, setSampleDraft] = useState(10);
   const tab: Tab = TABS.includes(router.query.tab as Tab) ? (router.query.tab as Tab) : "overview";
   const setTab = (t: Tab) =>
     void router.replace({ query: { ...router.query, tab: t } }, undefined, { shallow: true, scroll: false });
@@ -453,6 +457,26 @@ function SegmentDetailPage() {
 
         {campaign.status === "draft" ? (
           <>
+            {campaign.auto_created && !campaign.mailbox_ids?.length ? (
+              <div className={cn(card, "mt-6 flex flex-wrap items-center justify-between gap-3 px-5 py-4")}>
+                <div className="flex items-start gap-3">
+                  <AgentAvatar id="scout" size="sm" />
+                  <div>
+                    <p className="text-sm font-semibold text-gray-950 dark:text-foreground">
+                      Finds {sampleLabel(campaign.sample_size).toLowerCase()} before a mailbox
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {(s.sourced ?? 0).toLocaleString()} found so far. Connect a mailbox and Scout keeps going every day.
+                    </p>
+                  </div>
+                </div>
+                {canChange ? (
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setSampleDraft(campaign.sample_size ?? 10); setSampleOpen(true); }}>
+                    Find more people
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             <DraftSetup workspaceId={ws} campaign={campaign} canEdit={canChange} canDelete={canDelete}
               onUpdated={(u) => mutate(u, false)} onEditSequence={() => seq.current?.edit()}
               onPreview={() => seq.current?.preview()} />
@@ -950,6 +974,36 @@ function SegmentDetailPage() {
           </>
         )}
       </div>
+
+      <Dialog open={sampleOpen} onOpenChange={(o) => (o ? null : setSampleOpen(false))}>
+        <DialogContent className="w-[96vw] max-w-lg gap-0 overflow-hidden rounded-[20px] p-0">
+          <div className="border-b border-gray-100 px-5 py-4 dark:border-border">
+            <DialogTitle className="text-[15px] font-semibold">How many people to find</DialogTitle>
+            <DialogDescription className="mt-1 text-[12px]">
+              This segment finds {sampleLabel(campaign.sample_size).toLowerCase()} and waits for a mailbox ({(s.sourced ?? 0).toLocaleString()} found so far).
+            </DialogDescription>
+          </div>
+          <div className="px-5 py-4">
+            <SampleSizePicker
+              value={sampleDraft}
+              onChange={setSampleDraft}
+              costPerLead={estimate ? Number(estimate.cost_per_lead) : undefined}
+            />
+          </div>
+          <div className="flex justify-end gap-2 border-t border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-border dark:bg-background/40">
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setSampleOpen(false)}>Cancel</Button>
+            <Button
+              size="sm"
+              disabled={busy || sampleDraft === (campaign.sample_size ?? 10)}
+              onClick={() =>
+                void runAction(() => outbound.updateCampaign(ws, campaign.id, { sample_size: sampleDraft }), "Scout is finding them").then(() => setSampleOpen(false))
+              }
+            >
+              Find them
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

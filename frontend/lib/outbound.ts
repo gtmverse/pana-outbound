@@ -184,6 +184,8 @@ export type Campaign = {
   budget: CampaignBudget;
   stats: CampaignStats;
   review_batch_size?: number;
+  /** Before a mailbox: people to find and draft first (0 = the whole segment). */
+  sample_size?: number;
   review_approved?: boolean;
   performance?: SegmentPerformance;
   capacity_weight?: number | string;
@@ -333,6 +335,10 @@ export type AutostartReview = {
   booking_url: string;
   chat: AutostartChatMessage[];
   max_segments: number;
+  /** People to find per segment before a mailbox (0 = all). */
+  sample_size?: number;
+  cost_per_lead?: number;
+  has_mailbox?: boolean;
 };
 
 export type AutostartStep = {
@@ -1033,7 +1039,7 @@ export const outbound = {
     }
   },
   /** Run these segments (and save the meeting link; "" clears it). */
-  approveAutostart: (ws: string, jobId: string, data: { icp_ids: string[]; booking_url?: string }): Promise<AutostartJob> =>
+  approveAutostart: (ws: string, jobId: string, data: { icp_ids: string[]; booking_url?: string; sample_size?: number }): Promise<AutostartJob> =>
     apiClient.post(`${base(ws)}/autostart/${jobId}/approve/`, data),
   /** Ask Atlas to change, add or drop the proposed segments. */
   chatAutostart: (ws: string, jobId: string, message: string): Promise<{ reply: string; review: AutostartReview }> =>
