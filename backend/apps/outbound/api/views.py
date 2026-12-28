@@ -29,6 +29,8 @@ from apps.outbound.api.serializers import (
     EventProspectStartSerializer,
     ICPFromTextSerializer,
     ICPSerializer,
+    ManualEmailsSerializer,
+    SequencePlanSerializer,
     ProspectSearchSerializer,
     SiteCheckSerializer,
 )
@@ -43,7 +45,14 @@ from apps.outbound.models import (
 )
 from apps.outbound.services import ai, apollo_sourcing, autopilot, credits
 from apps.outbound.services import channels
-from apps.outbound.services.campaign_builder import CampaignBuildError, auto_create_campaign, write_plan_copy
+from apps.outbound.services.campaign_builder import (
+    CampaignBuildError,
+    auto_create_campaign,
+    campaign_plan,
+    sequence_locked,
+    update_campaign_plan,
+    write_plan_copy,
+)
 from apps.outbound.services.website import block_reason, normalize_url
 from apps.workspaces.models import Workspace
 from common.mixins import WorkspaceModulePermissionMixin
@@ -632,6 +641,8 @@ def _create_campaign(request, workspace_id):
             user=request.user,
             channel_steps=data.get("channel_steps"),
             linkedin_connection_ids=[str(c) for c in data.get("linkedin_connection_ids") or []],
+            tone=data.get("tone") or "",
+            allow_no_mailbox=data.get("draft", False),
         )
     except CampaignBuildError as exc:
         return _error(str(exc))
@@ -671,7 +682,7 @@ class CampaignWriteCopyView(OutboundView, APIView):
         try:
             plan = channels.clean_steps(data["channel_steps"])
             if channels.missing_copy(plan):
-                plan = write_plan_copy(workspace=workspace, icp=icp, plan=plan, user=request.user)
+                plan = write_plan_copy(workspace=workspace, icp=icp, plan=plan, user=request.user, tone=data.get("tone") or "")
         except (channels.ChannelPlanError, CampaignBuildError) as exc:
             return _error(str(exc))
         except credits.InsufficientCredits:
@@ -709,6 +720,9 @@ class CampaignDetailView(OutboundView, APIView):
         if "mode" in data:
             campaign.mode = data["mode"]
             fields.append("mode")
+        if "tone" in data:
+            campaign.tone = data["tone"].strip()
+            fields.append("tone")
         fields += _apply_budget(campaign, data.get("budget") or {})
         if fields:
             campaign.save(update_fields=[*fields, "updated_at"])
@@ -772,6 +786,8 @@ class CampaignActionView(OutboundView, APIView):
             campaign.pause_reason = autopilot.PAUSE_BY_USER
             campaign.save(update_fields=["status", "pause_reason", "updated_at"])
         elif action == "approve":
+            if autopilot.is_manual(campaign):
+                return _error("Manual segments send each person once you write their emails.", status.HTTP_409_CONFLICT)
             autopilot.approve_review(campaign)
         elif action == "stop":
             campaign.status = Status.STOPPED
@@ -780,6 +796,58 @@ class CampaignActionView(OutboundView, APIView):
             return _error("Unknown action.", status.HTTP_404_NOT_FOUND)
         campaign.refresh_from_db()
         return Response(CampaignSerializer(campaign).data)
+
+
+class CampaignSequenceView(OutboundView, APIView):
+    """GET: the segment's steps as the sequence builder edits them.
+    PUT {channel_steps}: save edited words, waits and (while nobody is in it) steps."""
+    area = "segments"
+    method_actions = {"PUT": "edit"}
+
+    def get(self, request, workspace_id, campaign_id):
+        campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
+        return Response({"steps": campaign_plan(campaign), "locked": sequence_locked(campaign)})
+
+    def put(self, request, workspace_id, campaign_id):
+        campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
+        serializer = SequencePlanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            steps = update_campaign_plan(campaign, serializer.validated_data["channel_steps"])
+        except CampaignBuildError as exc:
+            return _error(str(exc))
+        return Response({"steps": steps, "locked": sequence_locked(campaign)})
+
+
+class CampaignDraftsView(OutboundView, APIView):
+    """GET: people waiting for you in this segment, with their emails."""
+    area = "segments"
+
+    def get(self, request, workspace_id, campaign_id):
+        campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
+        return Response({"mode": campaign.mode, "drafts": autopilot.waiting_drafts(campaign)})
+
+
+class CampaignDraftDetailView(OutboundView, APIView):
+    """POST {emails: [{step, subject, body}], send}: save the emails you wrote
+    for one person; with send, they go out on the sequence's schedule."""
+    area = "segments"
+    method_actions = {"POST": "edit"}
+
+    def post(self, request, workspace_id, campaign_id, draft_id):
+        campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
+        cl = get_object_or_404(CampaignLead.objects.select_related("lead"), pk=draft_id, campaign=campaign)
+        serializer = ManualEmailsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if data["send"] and not autopilot.healthy_mailboxes(campaign):
+            return _error("Connect a mailbox before sending.", status.HTTP_409_CONFLICT)
+        try:
+            autopilot.save_manual_emails(campaign, cl, data["emails"], send=data["send"])
+        except ValueError as exc:
+            return _error(str(exc))
+        cl.refresh_from_db()
+        return Response({"id": str(cl.id), "stage": cl.stage})
 
 
 class CampaignEstimateView(OutboundView, APIView):

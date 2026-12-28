@@ -534,3 +534,116 @@ class RewriteCommandTests(AutopilotTestBase):
         call_command("rewrite_prospect_emails", stdout=out)
         self.assertIn("already_personal 1", out.getvalue())
 
+
+
+class ManualModeTests(AutopilotTestBase):
+    def setUp(self):
+        super().setUp()
+        self.campaign.mode = AutopilotCampaign.Mode.MANUAL
+        self.campaign.save()
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.base = f"/api/v1/{self.workspace.id}/outbound/campaigns/{self.campaign.id}"
+
+    def test_manual_finds_people_but_writes_and_sends_nothing(self):
+        def never(**kw):
+            raise AssertionError("Quill must not write in manual mode")
+
+        self.writer = never
+        result = self.run_tick([search_row(1), search_row(2)])
+        self.assertEqual(result.enrolled, 0)
+        self.assertEqual(CampaignLead.objects.filter(stage="drafted").count(), 2)
+        self.assertFalse(SequenceEnrollment.objects.exists())
+        self.assertFalse(CreditReservation.objects.filter(action=credits.ACTION_AI_PERSONALIZE).exists())
+
+    def test_write_and_send_one_person(self):
+        self.run_tick([search_row(1)])
+        drafts = self.client.get(f"{self.base}/drafts/").json()["drafts"]
+        self.assertEqual(len(drafts), 1)
+        self.assertEqual([e["step"] for e in drafts[0]["emails"]], [1, 2, 3])
+
+        url = f"{self.base}/drafts/{drafts[0]['id']}/"
+        emails = [{"step": i, "subject": f"my subject {i}", "body": f"Hi {{lead_first_name}}, note {i}."} for i in (1, 2)]
+        resp = self.client.post(url, {"emails": emails, "send": True}, format="json")
+        self.assertEqual(resp.status_code, 400)  # step 3 is missing
+
+        emails.append({"step": 3, "subject": "my subject 3", "body": "Last note."})
+        resp = self.client.post(url, {"emails": emails, "send": True}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["stage"], "enrolled")
+        lead = CampaignLead.objects.get(pk=drafts[0]["id"]).lead
+        steps = lead.raw_payload["outbound"]["emails"]["steps"]
+        self.assertEqual(steps["1"]["subject"], "my subject 1")
+        self.assertFalse(self.client.get(f"{self.base}/drafts/").json()["drafts"])
+
+    def test_approve_is_refused(self):
+        resp = self.client.post(f"{self.base}/approve/")
+        self.assertEqual(resp.status_code, 409)
+
+
+class ToneTests(AutopilotTestBase):
+    def test_segment_tone_reaches_quill(self):
+        self.campaign.tone = "Playful, short sentences"
+        self.campaign.save()
+        seen = {}
+
+        def writer(**kw):
+            seen["tone"] = kw["profile"].get("tone")
+            return fake_prospect_emails(**kw)
+
+        self.writer = writer
+        self.run_tick([search_row(1)])
+        self.assertEqual(seen["tone"], "Playful, short sentences")
+
+
+class SequenceEditTests(AutopilotTestBase):
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.url = f"/api/v1/{self.workspace.id}/outbound/campaigns/{self.campaign.id}/sequence/"
+
+    def _steps(self):
+        return self.client.get(self.url).json()["steps"]
+
+    def test_read_and_edit_words_and_waits(self):
+        steps = self._steps()
+        self.assertEqual([s["action"] for s in steps], ["email", "email", "email"])
+        steps[0]["subject"], steps[0]["body"] = "new subject", "Hi {lead_first_name},\n\nNew body."
+        steps[1]["wait_days"] = 5
+        resp = self.client.put(self.url, {"channel_steps": steps}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        first, second = self.sequence.steps.order_by("step_order")[:2]
+        self.assertEqual(first.subject, "new subject")
+        self.assertIn("<p>New body.</p>", first.body_html)
+        self.assertEqual(second.delay_days, 5)
+
+    def test_steps_are_fixed_once_people_are_in(self):
+        self.run_tick([search_row(1)])
+        steps = self._steps()
+        resp = self.client.put(self.url, {"channel_steps": steps[:2]}, format="json")
+        self.assertEqual(resp.status_code, 400)
+        self.assertTrue(self.client.get(self.url).json()["locked"])
+
+    def test_draft_needs_no_mailbox(self):
+        with patch("apps.outbound.services.ai.write_sequence") as write:
+            from apps.outbound.services.ai import SequenceDraft, SequenceStepDraft
+
+            write.return_value = SequenceDraft(steps=[SequenceStepDraft(delay_days=0, subject="s", body="b")] * 3)
+            base = f"/api/v1/{self.workspace.id}/outbound/campaigns/auto-create/"
+            resp = self.client.post(base, {"icp_id": str(self.icp.id), "mailbox_ids": [], "mode": "autopilot"}, format="json")
+            self.assertEqual(resp.status_code, 400)
+            resp = self.client.post(base, {"icp_id": str(self.icp.id), "mailbox_ids": [], "mode": "autopilot", "draft": True}, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(resp.json()["status"], "draft")
+
+        # Finish it from the draft screen: launch waits for a mailbox, then goes.
+        cid = resp.json()["id"]
+        url = f"/api/v1/{self.workspace.id}/outbound/campaigns/{cid}/"
+        with patch("apps.outbound.tasks.run_autopilot_campaign.delay"):
+            self.assertEqual(self.client.post(url + "launch/").status_code, 409)
+            resp = self.client.patch(url, {"mailbox_ids": [str(self.mailbox.id)]}, format="json")
+            self.assertEqual(resp.json()["mailbox_ids"], [str(self.mailbox.id)])
+            resp = self.client.post(url + "launch/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["status"], "active")

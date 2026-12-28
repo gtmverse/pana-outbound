@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Coins,
   House,
+  ListOrdered,
   MessageSquareReply,
   PanelLeftClose,
   PanelLeftOpen,
@@ -263,6 +264,13 @@ export default function LayoutSidebar() {
     { shouldRetryOnError: false, refreshInterval: 60000 },
   );
   const allCampaigns = listResults(campaignsData).filter((c) => c.status !== "stopped");
+  // Segments that wait on you: manual ones with people to write for, review-first ones to approve.
+  const sequencesWaiting = allCampaigns.filter(
+    (c) =>
+      c.status === "active" &&
+      (c.stats?.waiting ?? 0) > 0 &&
+      (c.mode === "manual" || (c.mode === "review_first" && !c.review_approved)),
+  ).length;
 
   const { data: creditBalance } = useSWR(
     workspaceId ? ["workspace-credits", workspaceId] : null,
@@ -328,6 +336,14 @@ export default function LayoutSidebar() {
       path: w("/replies"),
       badge: approveCount ? formatBadgeCount(approveCount) : null,
       badgeTitle: `${approveCount} draft${approveCount === 1 ? "" : "s"} waiting for your approval`,
+    },
+    {
+      id: "sequences",
+      label: "Sequences",
+      icon: ListOrdered,
+      path: w("/sequences"),
+      badge: sequencesWaiting ? formatBadgeCount(sequencesWaiting) : null,
+      badgeTitle: `${sequencesWaiting} segment${sequencesWaiting === 1 ? "" : "s"} waiting for you to approve or write emails`,
     },
     { id: "meetings", label: "Meetings", icon: CalendarClock, path: w("/demo-bookings") },
     { id: "leads", label: "Prospects", icon: UserStar, path: prospectsPath },

@@ -32,13 +32,15 @@ def _segment_for(sequence_id) -> dict | None:
 
 
 def _draft_blocker(campaign: AutopilotCampaign) -> str:
-    """Why written emails aren't scheduled yet: mailbox | segment | approval | next_run."""
+    """Why written emails aren't scheduled yet: mailbox | segment | manual | approval | next_run."""
     from apps.outbound.services.autostart import healthy_workspace_mailboxes
 
     if not healthy_workspace_mailboxes(campaign.workspace_id):
         return "mailbox"
     if campaign.status != AutopilotCampaign.Status.ACTIVE:
         return "segment"
+    if campaign.mode == AutopilotCampaign.Mode.MANUAL:
+        return "manual"
     if campaign.mode == AutopilotCampaign.Mode.REVIEW_FIRST:
         return "approval"
     return "next_run"

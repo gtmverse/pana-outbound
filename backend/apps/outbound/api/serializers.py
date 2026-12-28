@@ -168,7 +168,7 @@ class CampaignSerializer(serializers.ModelSerializer):
     class Meta:
         model = AutopilotCampaign
         fields = [
-            "id", "name", "icp", "icp_name", "status", "pause_reason", "mode",
+            "id", "name", "icp", "icp_name", "status", "pause_reason", "mode", "tone",
             "mailbox_ids", "email_sequence", "budget", "stats", "review_batch_size",
             "review_approved", "performance", "capacity_weight", "auto_created", "fit_score",
             "source_website", "channel_steps", "linkedin_sequence", "last_run_at", "created_at", "updated_at",
@@ -202,14 +202,18 @@ class CampaignSerializer(serializers.ModelSerializer):
 class CampaignUpdateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255, required=False)
     mode = serializers.ChoiceField(choices=AutopilotCampaign.Mode.choices, required=False)
+    tone = serializers.CharField(max_length=255, required=False, allow_blank=True)
     mailbox_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     budget = BudgetSerializer(required=False)
 
 
 class AutoCreateSerializer(serializers.Serializer):
     icp_id = serializers.UUIDField()
-    mailbox_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=False)
+    mailbox_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=True, required=False, default=list)
+    # Save as draft: nothing runs, so no mailbox is needed yet (launching asks for one).
+    draft = serializers.BooleanField(required=False, default=False)
     mode = serializers.ChoiceField(choices=AutopilotCampaign.Mode.choices, default=AutopilotCampaign.Mode.REVIEW_FIRST)
+    tone = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
     budget = BudgetSerializer(required=False)
     name = serializers.CharField(max_length=255, required=False, allow_blank=True)
     # Multichannel plan: [{"channel": "email"|"linkedin", "action": ..., "wait_days": n}].
@@ -221,6 +225,22 @@ class AutoCreateSerializer(serializers.Serializer):
 class WriteCopySerializer(serializers.Serializer):
     icp_id = serializers.UUIDField()
     channel_steps = serializers.ListField(child=serializers.DictField(), allow_empty=False, max_length=20)
+    tone = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+
+
+class SequencePlanSerializer(serializers.Serializer):
+    channel_steps = serializers.ListField(child=serializers.DictField(), allow_empty=False, max_length=20)
+
+
+class ManualEmailSerializer(serializers.Serializer):
+    step = serializers.IntegerField(min_value=1)
+    subject = serializers.CharField(max_length=500, allow_blank=True)
+    body = serializers.CharField(max_length=10000, allow_blank=True)
+
+
+class ManualEmailsSerializer(serializers.Serializer):
+    emails = ManualEmailSerializer(many=True, allow_empty=False)
+    send = serializers.BooleanField(default=False)
 
 
 class CampaignLeadSerializer(serializers.ModelSerializer):

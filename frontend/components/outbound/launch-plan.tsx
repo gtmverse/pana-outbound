@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { ArrowRight, Check, Linkedin, Loader2, Mail, Pause, PenLine, Plus, Rocket, Save, Square } from "lucide-react";
+import { ArrowRight, Check, Linkedin, Loader2, Mail, Pause, PenLine, Plus, RefreshCw, Rocket, Save, Square } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BudgetFields } from "@/components/outbound/outbound-ui";
@@ -25,6 +25,8 @@ import { cn } from "@/lib/utils";
 import apiClient from "@/lib/apiClient";
 import {
   EMPTY_BUDGET,
+  MODE_LABEL,
+  TONE_PRESETS,
   errorMessage,
   formatCredits,
   outbound,
@@ -106,6 +108,10 @@ export function LaunchPlan({
   const [mailboxIds, setMailboxIds] = useState<string[]>([]);
   const [linkedinIds, setLinkedinIds] = useState<string[]>([]);
   const [mode, setMode] = useState<CampaignMode>("review_first");
+  /** Autopilot only: how Quill sounds. "" = the company profile's tone. */
+  const [tone, setTone] = useState("");
+  const [writtenTone, setWrittenTone] = useState("");
+  const activeTone = mode === "autopilot" ? tone.trim() : "";
   const [budget, setBudget] = useState<CampaignBudget>(EMPTY_BUDGET);
   const [name, setName] = useState("");
   const [launching, setLaunching] = useState<"draft" | "launch" | null>(null);
@@ -149,7 +155,12 @@ export function LaunchPlan({
     setWriting(true);
     setStepsRaw(request);
     try {
-      const res = await outbound.writeCopy(workspaceId, { icp_id: icp.id, channel_steps: request });
+      const res = await outbound.writeCopy(workspaceId, {
+        icp_id: icp.id,
+        channel_steps: request,
+        ...(activeTone ? { tone: activeTone } : {}),
+      });
+      setWrittenTone(activeTone);
       setStepsRaw((current) =>
         current.map((s, i) => {
           const w = res.steps[i];
@@ -183,6 +194,9 @@ export function LaunchPlan({
     return p;
   }, [seqProblems, mailboxIds, usesLinkedIn, linkedinIds]);
   const ready = !problems.length && !!icp && !writing;
+  // A draft doesn't run, so it can be saved before a mailbox is connected.
+  const draftProblems = problems.filter((p) => !p.startsWith("Pick at least one mailbox"));
+  const draftReady = !draftProblems.length && !!icp && !writing;
   const title = name.trim() || (icp ? `${icp.name} outbound` : "Autopilot campaign");
   const mailboxLabel = usable.find((m) => mailboxIds.includes(m.id))?.email_address ?? "No mailbox";
   const liAccount = liAccounts.find((a) => linkedinIds.includes(a.id));
@@ -191,8 +205,9 @@ export function LaunchPlan({
   const credits = balance?.balance !== undefined && balance?.balance !== null ? Number(balance.balance) : null;
 
   const submit = async (launch: boolean) => {
-    if (!icp || problems.length) {
-      if (problems[0]) toast.error(problems[0]);
+    const blocking = launch ? problems : draftProblems;
+    if (!icp || blocking.length) {
+      if (blocking[0]) toast.error(blocking[0]);
       return;
     }
     setLaunching(launch ? "launch" : "draft");
@@ -201,15 +216,20 @@ export function LaunchPlan({
         icp_id: icp.id,
         mailbox_ids: mailboxIds,
         mode,
+        ...(activeTone ? { tone: activeTone } : {}),
+        ...(launch ? {} : { draft: true }),
         budget,
         channel_steps: steps,
         linkedin_connection_ids: usesLinkedIn ? linkedinIds : [],
         ...(name.trim() ? { name: name.trim() } : {}),
       });
-      if (launch) await outbound.launchCampaign(workspaceId, campaign.id);
-      else toast.success("Saved as draft");
-      if (launch) setBuilt({ campaign, launched: true });
-      else void router.push(workspacePath(workspaceId, `/autopilot/${campaign.id}`));
+      if (launch) {
+        await outbound.launchCampaign(workspaceId, campaign.id);
+        setBuilt({ campaign, launched: true });
+      } else {
+        toast.success("Saved as draft. Launch it from here when you're ready.");
+        void router.push(workspacePath(workspaceId, `/sequences/${campaign.id}`));
+      }
     } catch (err) {
       toast.error(errorMessage(err, "Could not create the campaign"));
     } finally {
@@ -223,7 +243,8 @@ export function LaunchPlan({
   const summaryRows: [string, ReactNode][] = [
     ["Segment", icp?.name ?? "—"],
     ["People match", people !== null ? people.toLocaleString() : "—"],
-    ["Run mode", mode === "autopilot" ? "Full autopilot" : "Review first"],
+    ["Run mode", MODE_LABEL[mode]],
+    ...(mode === "autopilot" ? [["Tone", activeTone || "Company profile"] as [string, ReactNode]] : []),
     ["Sequence", building ? "Building…" : `${steps.length} steps · ${liCount ? "email + LinkedIn" : "email"}`],
     ["Send from", `${mailboxIds.length} mailbox${mailboxIds.length === 1 ? "" : "es"}${usesLinkedIn && linkedinIds.length ? " + LinkedIn" : ""}`],
     ["Budget", describeBudgetShort(budget)],
@@ -274,23 +295,24 @@ export function LaunchPlan({
               ) : null}
 
               <Section n={1} title="How should it run?" subtitle="You can switch later from the segment.">
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-3">
                   {(
                     [
-                      ["autopilot", "Full autopilot", "Runs on its own. Echo answers replies.", true],
-                      ["review_first", "Review first", "You approve the first emails, then it runs on its own.", false],
-                    ] as [CampaignMode, string, string, boolean][]
-                  ).map(([m, label, desc, rec]) => {
+                      ["autopilot", "Runs on its own. Quill writes, Relay sends, Echo answers replies.", true],
+                      ["review_first", "You approve the first emails, then it runs on its own.", false],
+                      ["manual", "Scout finds people. You write and send each person's emails.", false],
+                    ] as [CampaignMode, string, boolean][]
+                  ).map(([m, desc, rec]) => {
                     const on = mode === m;
                     return (
-                      <button key={m} type="button" onClick={() => setMode(m)}
+                      <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={on}
                         className={cn("rounded-xl border p-3 text-left transition", on ? "border-gray-950 bg-gray-950 text-white ring-2 ring-[#c8f04a] dark:border-foreground" : "border-gray-200 bg-white hover:border-gray-300 dark:border-border dark:bg-card")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="flex items-center gap-2 text-[13px] font-semibold">
                             <span className={cn("flex h-4 w-4 items-center justify-center rounded-full border", on ? "border-[#c8f04a] bg-[#c8f04a] text-[#14331f]" : "border-gray-300")}>
                               {on ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : null}
                             </span>
-                            {label}
+                            {MODE_LABEL[m]}
                           </span>
                           {rec ? <AiTag>Recommended</AiTag> : null}
                         </div>
@@ -299,12 +321,54 @@ export function LaunchPlan({
                     );
                   })}
                 </div>
+
+                {mode === "autopilot" ? (
+                  <div className="mt-3 rounded-xl bg-gray-50 p-3 dark:bg-background/40">
+                    <p className="text-xs font-medium text-gray-900 dark:text-foreground">Tone for the sequence</p>
+                    <p className="mt-0.5 text-[11px] text-gray-500">Quill writes the sequence and every personal email in this voice.</p>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {TONE_PRESETS.map((t) => {
+                        const on = tone.trim().toLowerCase() === t.toLowerCase();
+                        return (
+                          <button key={t} type="button" aria-pressed={on} onClick={() => setTone(on ? "" : t)}
+                            className={cn("h-7 rounded-full border px-3 text-xs font-medium transition", on ? "border-gray-950 bg-gray-950 text-white dark:border-foreground dark:bg-foreground dark:text-background" : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-border dark:bg-card dark:text-foreground")}>
+                            {t}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <Input
+                      className="mt-2 h-8 text-xs"
+                      value={tone}
+                      maxLength={255}
+                      placeholder="Or describe it: warm, short sentences, no buzzwords"
+                      aria-label="Tone for the sequence"
+                      onChange={(e) => setTone(e.target.value)}
+                    />
+                    {activeTone !== writtenTone && !unwritten ? (
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
+                        <span>The sequence was written {writtenTone ? `in a "${writtenTone}" tone` : "in your profile's tone"}.</span>
+                        <button type="button" disabled={writing}
+                          onClick={() => void writeCopy(steps, steps.map((_, i) => i))}
+                          className="inline-flex items-center gap-1 font-medium text-[#3f6d12] hover:underline disabled:opacity-50">
+                          <RefreshCw className={cn("h-3 w-3", writing && "animate-spin")} /> Rewrite in this tone
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : mode === "manual" ? (
+                  <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2.5 text-[11px] text-gray-500 dark:bg-background/40">
+                    Scout adds up to 10 people at a time. Each one waits in Sequences until you write their emails and send. Quill writes nothing, so only finding people uses credits.
+                  </p>
+                ) : null}
               </Section>
 
               <Section
                 n={2}
                 title="Sequence"
-                subtitle={`${steps.length} steps across ${liCount ? "email and LinkedIn" : "email"}, each one personal.`}
+                subtitle={mode === "manual"
+                  ? `${steps.length} steps. Your starting point: you write each person's emails before they send.`
+                  : `${steps.length} steps across ${liCount ? "email and LinkedIn" : "email"}, each one personal.`}
                 action={<SmallButton onClick={() => setEditorOpen(true)}><PenLine className="h-3 w-3" /> Edit sequence</SmallButton>}
               >
                 <div className="rounded-xl bg-[#f3f7ea] p-3 dark:bg-background/40">
@@ -436,7 +500,8 @@ export function LaunchPlan({
       </div>
 
       <SetupFooter onBack={onBack} backLabel={backLabel} hint="Last step">
-        <button type="button" className={GHOST_BTN} disabled={!ready || !!launching} onClick={() => void submit(false)}>
+        <button type="button" className={GHOST_BTN} disabled={!draftReady || !!launching} onClick={() => void submit(false)}
+          title={mailboxIds.length ? undefined : "Saves without a mailbox; connect one before you launch."}>
           {launching === "draft" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
           Save as draft
         </button>
@@ -498,7 +563,12 @@ function LiveModal({ workspaceId, campaign, people, emails, liCount, days, mode 
         <h2 className="mt-5 text-2xl font-semibold tracking-tight text-gray-950 dark:text-foreground">Your campaign is live</h2>
         <p className="mt-1 text-sm text-gray-500">{campaign.name} launched.</p>
         <p className="text-xs text-gray-400">
-          {mode === "review_first" ? "Quill drafts the first batch for you to approve." : "Step 1 goes out in the next window, Mon–Fri, 9 AM–5 PM."} Runs over {days} days per person.
+          {mode === "review_first"
+            ? "Quill drafts the first batch for you to approve."
+            : mode === "manual"
+              ? "Scout is finding people. Write and send their emails from Sequences."
+              : "Step 1 goes out in the next window, Mon–Fri, 9 AM–5 PM."}{" "}
+          Runs over {days} days per person.
         </p>
         <div className="mt-5 grid grid-cols-3 gap-2">
           {stats.map(([icon, v, k]) => (
@@ -510,7 +580,9 @@ function LiveModal({ workspaceId, campaign, people, emails, liCount, days, mode 
           ))}
         </div>
         <div className="mt-5 grid grid-cols-2 gap-2">
-          <Link href={workspacePath(workspaceId, "/live")} className={cn(GHOST_BTN, "h-10 rounded-full")}>Go to Live</Link>
+          <Link href={workspacePath(workspaceId, mode === "autopilot" ? "/live" : "/sequences")} className={cn(GHOST_BTN, "h-10 rounded-full")}>
+            {mode === "autopilot" ? "Go to Live" : "Go to Sequences"}
+          </Link>
           <Link href={workspacePath(workspaceId, `/autopilot/${campaign.id}`)} className={cn(LIME_BTN, "h-10 rounded-full")}>
             View campaign <ArrowRight className="h-3.5 w-3.5" />
           </Link>

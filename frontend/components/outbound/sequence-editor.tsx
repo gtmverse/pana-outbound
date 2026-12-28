@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AgentAvatar } from "@/components/outbound/agents";
+import { GROUP_ICON, VariableField, type VariableFieldHandle } from "@/components/outbound/variable-field";
 import { LIME_BTN, MONO_LABEL } from "@/components/outbound/setup-ui";
 import { cn } from "@/lib/utils";
 import {
@@ -40,7 +41,8 @@ import {
   NOTE_MAX,
   PRESETS,
   WRITE_COST,
-  FIELDS_BY_CHANNEL,
+  VARIABLES,
+  stepVariableProblems,
   carryCopy,
   describePlan,
   mk,
@@ -166,6 +168,7 @@ function StepEditor({
   senderLabel,
   onChange,
   onRewrite,
+  locked = false,
 }: {
   steps: ChannelStep[];
   index: number;
@@ -173,9 +176,13 @@ function StepEditor({
   senderLabel: string;
   onChange: (s: ChannelStep[], select?: number) => void;
   onRewrite: (i: number) => void;
+  /** People are in the sequence: steps can't move or go. */
+  locked?: boolean;
 }) {
   const [view, setView] = useState<"edit" | "preview">("edit");
-  const focused = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
+  const subjectRef = useRef<VariableFieldHandle>(null);
+  const bodyRef = useRef<VariableFieldHandle>(null);
+  const focused = useRef<"subject" | "body">("body");
   useEffect(() => setView("edit"), [index]);
   const timed = withDays(steps);
   const s = timed[index];
@@ -190,18 +197,10 @@ function StepEditor({
   const li = s.action !== "email";
 
   const insert = (key: string) => {
-    const token = `{${key}}`;
-    const el = focused.current;
-    const field: "subject" | "body" | "text" = s.action === "email" ? (el?.tagName === "INPUT" ? "subject" : "body") : "text";
-    const current = (s[field] as string | undefined) ?? "";
-    const start = typeof el?.selectionStart === "number" ? el.selectionStart : current.length;
-    const end = typeof el?.selectionEnd === "number" ? el.selectionEnd : current.length;
-    set({ [field]: current.slice(0, start) + token + current.slice(end) });
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(start + token.length, start + token.length);
-    });
+    const target = s.action === "email" && focused.current === "subject" ? subjectRef : bodyRef;
+    target.current?.insert(key);
   };
+  const varProblems = stepVariableProblems(s);
 
   return (
     <div className="flex h-full flex-col">
@@ -275,11 +274,13 @@ function StepEditor({
             {s.action === "email" ? (
               <div>
                 <p className="mb-1.5 text-xs font-medium text-gray-700 dark:text-foreground">Subject line</p>
-                <input
+                <VariableField
+                  ref={subjectRef}
+                  channel="email"
                   value={s.subject ?? ""}
-                  placeholder="A short, specific subject"
-                  onChange={(e) => set({ subject: e.target.value })}
-                  onFocus={(e) => (focused.current = e.currentTarget)}
+                  placeholder="A short, specific subject. Type { for variables"
+                  onChange={(v) => set({ subject: v })}
+                  onFocus={() => (focused.current = "subject")}
                   className="h-9 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm outline-none focus:border-gray-400 dark:border-border dark:bg-background"
                 />
               </div>
@@ -296,14 +297,14 @@ function StepEditor({
               <div>
                 <p className="mb-1.5 text-xs font-medium text-gray-700 dark:text-foreground">{s.action === "invite" ? "Note" : "Message"}</p>
                 <div className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 focus-within:border-gray-400 dark:border-border dark:bg-background">
-                  <textarea
+                  <VariableField
+                    multiline
+                    ref={bodyRef}
+                    channel={s.channel}
                     value={s.action === "email" ? s.body ?? "" : s.text ?? ""}
-                    onChange={(e) => set(s.action === "email" ? { body: e.target.value } : { text: e.target.value })}
-                    onFocus={(e) => (focused.current = e.currentTarget)}
-                    ref={(el) => {
-                      if (el && !focused.current) focused.current = el;
-                    }}
-                    placeholder={s.action === "email" ? "Hi {lead_first_name},\n\n…" : "Hi {first_name}, …"}
+                    onChange={(v) => set(s.action === "email" ? { body: v } : { text: v })}
+                    onFocus={() => (focused.current = "body")}
+                    placeholder={s.action === "email" ? "Hi {lead_first_name},\n\n… Type { to add a variable." : "Hi {first_name}, … Type { to add a variable."}
                     className="block w-full resize-none bg-transparent text-sm leading-relaxed outline-none [field-sizing:content]"
                     style={{ minHeight: s.action === "email" ? "13rem" : "7rem" }}
                   />
@@ -315,6 +316,11 @@ function StepEditor({
                 </div>
               </div>
             )}
+            {varProblems.length ? (
+              <ul className="space-y-1 rounded-lg bg-red-50 px-3 py-2 text-[11px] text-red-800 dark:bg-red-950/30 dark:text-red-200">
+                {varProblems.map((m) => <li key={m}>{m}. It would reach the prospect exactly as typed.</li>)}
+              </ul>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -323,10 +329,25 @@ function StepEditor({
                     <Plus className="h-3.5 w-3.5" /> Insert variable
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {FIELDS_BY_CHANNEL[s.channel].map((k) => (
-                    <DropdownMenuItem key={k} onSelect={() => insert(k)} className="font-mono text-xs">{`{${k}}`}</DropdownMenuItem>
-                  ))}
+                <DropdownMenuContent align="start" className="max-h-80 w-64 overflow-y-auto">
+                  {(["Prospect", "Company", "Quill", "You"] as const).map((g) => {
+                    const items = VARIABLES[s.channel].filter((v) => v.group === g);
+                    if (!items.length) return null;
+                    const Icon = GROUP_ICON[g];
+                    return (
+                      <div key={g}>
+                        <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-gray-400">{g === "Quill" ? "Written by Quill" : g}</DropdownMenuLabel>
+                        {items.map((v) => (
+                          <DropdownMenuItem key={v.key} onSelect={() => insert(v.key)} className="gap-2">
+                            <Icon className="h-3.5 w-3.5 text-gray-500" />
+                            <span className="flex-1 text-[13px]">{v.label}</span>
+                            <span className="font-mono text-[10px] text-gray-400">{`{${v.key}}`}</span>
+                          </DropdownMenuItem>
+                        ))}
+                      </div>
+                    );
+                  })}
+                  <p className="px-2 pb-1.5 pt-2 text-[11px] text-gray-400">Tip: type {"{"} in the text to pick one.</p>
                 </DropdownMenuContent>
               </DropdownMenu>
               <button type="button" disabled={writing} onClick={() => onRewrite(index)}
@@ -345,7 +366,7 @@ function StepEditor({
         ) : null}
       </div>
 
-      <div className="flex items-center justify-between border-t border-gray-100 px-5 py-2.5 dark:border-border">
+      <div className={cn("flex items-center justify-between border-t border-gray-100 px-5 py-2.5 dark:border-border", locked && "hidden")}>
         <div className="flex gap-1">
           <button type="button" aria-label="Move up" disabled={index === 0}
             onClick={() => { const n = [...steps]; [n[index - 1], n[index]] = [n[index], n[index - 1]]; onChange(n, index - 1); }}
@@ -473,6 +494,13 @@ export function SequenceEditor({
   onRewrite,
   mailboxLabel,
   linkedinLabel,
+  statusLabel = "Draft",
+  onDone,
+  doneLabel = "Done",
+  saving = false,
+  locked = false,
+  saved = false,
+  stepBadge,
 }: {
   open: boolean;
   onClose: () => void;
@@ -486,6 +514,18 @@ export function SequenceEditor({
   onRewrite: (i: number) => void;
   mailboxLabel: string;
   linkedinLabel: string;
+  /** Pill next to the title ("Draft", "Live"...). */
+  statusLabel?: string;
+  /** Saved segment: Done saves (onDone); without it Done just closes. */
+  onDone?: () => void;
+  doneLabel?: string;
+  saving?: boolean;
+  /** People are in the sequence: words and waits only, no adding or removing steps. */
+  locked?: boolean;
+  /** Editing a segment that exists: no presets, LinkedIn steps are fixed. */
+  saved?: boolean;
+  /** Extra line under a step on the canvas (e.g. its analytics). */
+  stepBadge?: (index: number) => ReactNode;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -514,15 +554,15 @@ export function SequenceEditor({
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-gray-200 px-4 dark:border-border">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eef8d0] text-[#14331f]"><Send className="h-4 w-4" /></span>
         <p className="truncate text-sm font-semibold text-gray-950 dark:text-foreground">{title}</p>
-        <span className="rounded-full border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 dark:border-border">Draft</span>
+        <span className="rounded-full border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 dark:border-border">{statusLabel}</span>
         <span className="ml-4 hidden items-center gap-1.5 rounded-lg bg-[#eef8d0] px-2.5 py-1 text-xs font-medium text-[#14331f] md:inline-flex">
           <ListOrdered className="h-3.5 w-3.5" /> Sequence
           <span className="rounded bg-white/70 px-1 text-[10px]">{steps.length}</span>
         </span>
         <div className="ml-auto flex items-center gap-2">
           {problems.length ? <span className="hidden text-xs text-amber-700 sm:inline">{problems[0]}</span> : null}
-          <button type="button" onClick={onClose} className={LIME_BTN}>
-            <Check className="h-3.5 w-3.5" /> Done
+          <button type="button" onClick={onDone ?? onClose} disabled={saving || (!!onDone && !!problems.length)} className={LIME_BTN}>
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} {doneLabel}
           </button>
           <button type="button" aria-label="Close" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:text-gray-900 dark:border-border">
             <X className="h-4 w-4" />
@@ -537,8 +577,16 @@ export function SequenceEditor({
             <AgentAvatar id="atlas" size="xs" /> Build the sequence
           </p>
           <div className="mt-4 rounded-xl bg-[#eef8d0] p-3 text-xs leading-relaxed text-[#14331f]">{describePlan(steps)}</div>
-          <p className={cn(MONO_LABEL, "mt-6")}>Start from</p>
-          <div className="mt-2 space-y-2">
+          {saved ? (
+            <p className="mt-6 rounded-xl border border-gray-200 p-3 text-[11px] leading-relaxed text-gray-500 dark:border-border">
+              {locked
+                ? "People are already in this sequence. You can change the words and the waits; new people get the new version."
+                : "Nobody is in this sequence yet, so you can still add, remove and reorder emails."}{" "}
+              People Quill already wrote for keep their own emails.
+            </p>
+          ) : null}
+          <p className={cn(MONO_LABEL, "mt-6", saved && "hidden")}>Start from</p>
+          <div className={cn("mt-2 space-y-2", saved && "hidden")}>
             {PRESETS.map((p) => (
               <button key={p.id} type="button" onClick={() => onChange(carryCopy(steps, p.steps), 0)}
                 className={cn("w-full rounded-xl border p-3 text-left transition", preset === p.id ? "border-[#9bc53d] bg-[#f6fbe6] ring-1 ring-[#c8f04a]" : "border-gray-200 hover:border-gray-300 dark:border-border")}>
@@ -591,20 +639,21 @@ export function SequenceEditor({
                 <p className="mt-0.5 font-medium text-gray-800 dark:text-foreground">Mon–Fri, 9–5</p>
               </div>
             </div>
-            <Connector steps={steps} at={0} onAdd={add} />
+            {locked ? <span className="h-6 w-px bg-gray-300 dark:bg-border" /> : <Connector steps={steps} at={0} onAdd={add} />}
             {timed.map((s, i) => (
               <div key={i} className="flex flex-col items-center">
                 <Node step={s} index={i} selected={i === selected} writing={writing} onClick={() => onSelect(i)} accepted={s.action === "message" && inviteAt >= 0 && inviteAt < i} />
+                {stepBadge ? <div className="mt-1.5">{stepBadge(i)}</div> : null}
                 {i === inviteAt && steps.slice(i + 1).some((x) => x.action === "message") ? (
                   <div className="mt-2 flex gap-2 text-[11px]">
                     <span className="rounded-full bg-white px-2 py-0.5 font-medium text-emerald-700 ring-1 ring-emerald-200">● Accepted → messages go out</span>
                     <span className="rounded-full bg-white px-2 py-0.5 font-medium text-pink-600 ring-1 ring-pink-200">● Ignored → messages skipped</span>
                   </div>
                 ) : null}
-                <Connector steps={steps} at={i + 1} onAdd={add} />
+                {locked ? (i < timed.length - 1 ? <span className="h-6 w-px bg-gray-300 dark:bg-border" /> : null) : <Connector steps={steps} at={i + 1} onAdd={add} />}
               </div>
             ))}
-            <AddMenu
+            {locked ? null : <AddMenu
               steps={steps}
               at={steps.length}
               onAdd={add}
@@ -613,13 +662,21 @@ export function SequenceEditor({
                   <Plus className="h-3.5 w-3.5" /> Add step
                 </button>
               }
-            />
+            />}
           </div>
         </main>
 
         {/* right: step */}
         <aside className="min-h-0 border-l border-gray-200 dark:border-border">
-          {cur ? (
+          {cur && saved && cur.channel === "linkedin" ? (
+            <div className="p-5">
+              <p className="flex items-center gap-2 text-sm font-semibold text-gray-950 dark:text-foreground">
+                <StepIcon action={cur.action} size="sm" /> Step {selected + 1} · {ACTIONS[cur.action].label}
+              </p>
+              {cur.text ? <p className="mt-4 whitespace-pre-line rounded-xl bg-gray-50 p-3 text-[13px] text-gray-700 dark:bg-background/40 dark:text-foreground">{cur.text}</p> : null}
+              <p className="mt-3 text-xs text-gray-500">LinkedIn steps are fixed once the segment is created. You can edit the emails.</p>
+            </div>
+          ) : cur ? (
             <StepEditor
               steps={steps}
               index={selected}
@@ -627,6 +684,7 @@ export function SequenceEditor({
               senderLabel={cur.channel === "linkedin" ? linkedinLabel : mailboxLabel}
               onChange={onChange}
               onRewrite={onRewrite}
+              locked={locked}
             />
           ) : null}
         </aside>

@@ -506,6 +506,7 @@ def write_sequence(profile: dict, icp: dict, *, steps: int = 3) -> SequenceDraft
         "<target_icp>\n" + json.dumps(icp, ensure_ascii=False) + "\n</target_icp>\n\n"
         f"Write a {steps}-email sequence. Step 1 has delay_days 0; follow-ups wait 3 and 4 days.\n"
         "Rules:\n"
+        "- Write in the voice seller_profile.tone describes, when it is set.\n"
         "- Under 110 words per email; subject under 7 words, lowercase is fine.\n"
         "- Start step 1 with the line {personalized_line} on its own, then the email. "
         "That placeholder is replaced with a researched opener per prospect.\n"
@@ -533,7 +534,8 @@ def write_linkedin_copy(profile: dict, icp: dict, *, invite: bool, messages: int
         + f"Write {messages} LinkedIn message(s) sent after they accept, in order. The first opens a "
         "conversation with one relevant question; later ones add one new reason to talk and a light ask. "
         "Under 60 words each, no subject line, no links.\n"
-        "Use only these placeholders: {first_name}, {company}, {job_title}. Sign nothing."
+        "Use only these placeholders: {first_name}, {company}, {job_title}. Sign nothing.\n"
+        "Write in the voice seller_profile.tone describes, when it is set."
     )
     return _parse(LinkedInCopy, system=system, prompt=prompt, effort="low", max_tokens=3000)
 
@@ -626,6 +628,7 @@ def write_prospect_emails(
         "their company does should shape the subject, the problem you name and the ask.\n"
         "Rules:\n"
         f"- Return exactly {remaining} emails, in order.\n"
+        "- Write in the voice seller_profile.tone describes, when it is set.\n"
         "- Under 110 words per email; subject under 7 words, lowercase is fine, no clickbait.\n"
         "- Email 1 (if you write it) greets them by first name and opens with something specific to them or their company.\n"
         "- Fit the email to their role: founders and C-level get the business outcome in fewer words; "
