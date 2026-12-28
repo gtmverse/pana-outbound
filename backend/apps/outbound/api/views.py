@@ -769,7 +769,7 @@ class CampaignActionView(OutboundView, APIView):
             transaction.on_commit(lambda: run_autopilot_campaign.delay(cid))
         elif action == "pause":
             campaign.status = Status.PAUSED
-            campaign.pause_reason = "Paused by user."
+            campaign.pause_reason = autopilot.PAUSE_BY_USER
             campaign.save(update_fields=["status", "pause_reason", "updated_at"])
         elif action == "approve":
             autopilot.approve_review(campaign)

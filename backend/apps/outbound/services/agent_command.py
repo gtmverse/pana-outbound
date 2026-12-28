@@ -127,7 +127,7 @@ def _set_campaign_status(workspace_id, kind: str, campaign_id: str) -> dict:
         if campaign.status != Status.ACTIVE:
             return _result(kind, f"{campaign.name} isn't running", ok=False, campaign_id=campaign.id)
         campaign.status = Status.PAUSED
-        campaign.pause_reason = "Paused by user."
+        campaign.pause_reason = autopilot.PAUSE_BY_USER
         campaign.save(update_fields=["status", "pause_reason", "updated_at"])
         return _result(kind, f"Paused {campaign.name}", campaign_id=campaign.id)
 

@@ -309,8 +309,11 @@ def _build_campaigns(job: AutostartJob, icps: list[ICP], user) -> list[Autopilot
 
 
 def _activate(campaign: AutopilotCampaign) -> None:
-    from apps.outbound.services.autopilot import ensure_sequence_active
+    from apps.outbound.services.autopilot import ensure_sequence_active, refresh_status, user_paused
 
+    refresh_status(campaign)
+    if user_paused(campaign):
+        return  # the user paused it; only their resume restarts it
     if campaign.status in (AutopilotCampaign.Status.STOPPED, AutopilotCampaign.Status.COMPLETED):
         return
     campaign.status = AutopilotCampaign.Status.ACTIVE

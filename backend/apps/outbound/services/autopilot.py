@@ -47,6 +47,11 @@ PAUSE_APOLLO = "Prospect search is temporarily unavailable."
 PAUSE_APOLLO_KEY = "Prospect search is not enabled for the platform Apollo API key."
 PAUSE_APOLLO_BILLING = "Apollo has paused prospecting until a payment issue on the Apollo account is resolved."
 WAITING_MAILBOX = "Connect a mailbox to start sending."
+PAUSE_BY_USER = "Paused by user."
+PAUSE_BY_TEAM = "Paused by you: whole team paused"
+# Pauses the user made. Nothing automatic (autostart, a top-up, a new mailbox)
+# may undo them; only the user's resume does.
+USER_PAUSE_REASONS = (PAUSE_BY_USER, PAUSE_BY_TEAM)
 
 # Without a mailbox, a campaign drafts this many sample prospects so the user
 # can see who will be emailed and what they will get, then waits.
@@ -185,6 +190,31 @@ def pause(campaign: AutopilotCampaign, reason: str) -> None:
             campaign.email_sequence.status = SequenceStatus.PAUSED
             campaign.email_sequence.save(update_fields=["status", "updated_at"])
     _notify(campaign, "autopilot.paused", reason)
+
+
+def user_paused(campaign: AutopilotCampaign) -> bool:
+    return campaign.status == AutopilotCampaign.Status.PAUSED and campaign.pause_reason in USER_PAUSE_REASONS
+
+
+def refresh_status(campaign: AutopilotCampaign) -> None:
+    """Load the status saved now: the user may have paused since we read it."""
+    row = AutopilotCampaign.objects.filter(pk=campaign.pk).values("status", "pause_reason").first()
+    if row:
+        campaign.status, campaign.pause_reason = row["status"], row["pause_reason"]
+
+
+def _halted(campaign: AutopilotCampaign, result: TickResult) -> bool:
+    """True when the campaign was paused, stopped or completed during this
+    tick. Checked before each paid step so a pause stops the spending."""
+    started = getattr(campaign, "_tick_status", AutopilotCampaign.Status.ACTIVE)
+    refresh_status(campaign)
+    Status = AutopilotCampaign.Status
+    if user_paused(campaign) or campaign.status in (Status.STOPPED, Status.COMPLETED) or (
+        campaign.status == Status.PAUSED and started != Status.PAUSED
+    ):
+        result.stopped = "paused"
+        return True
+    return False
 
 
 def complete(campaign: AutopilotCampaign, reason: str) -> None:
@@ -630,6 +660,10 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
     """One tick. force=True runs a campaign that is not ACTIVE yet (autostart's
     first pass over a freshly built campaign)."""
     result = TickResult()
+    refresh_status(campaign)
+    if user_paused(campaign):
+        result.stopped = "paused"
+        return result
     if campaign.status != AutopilotCampaign.Status.ACTIVE and not force:
         result.stopped = "not active"
         return result
@@ -637,6 +671,7 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
         result.stopped = "ended"
         return result
 
+    campaign._tick_status = campaign.status
     sync_stages(campaign)
     now = timezone.now()
     campaign.last_run_at = now
@@ -693,7 +728,7 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
             f"Found {result.processed} prospect{'s' if result.processed != 1 else ''}"
             + (f", skipped {result.skipped}" if result.skipped else "")
         )
-    if result.stopped == "out_of_credits":
+    if result.stopped in ("out_of_credits", "paused"):
         return result
 
     if icp.is_exhausted:
@@ -711,6 +746,8 @@ def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> N
     pages = 0
     while result.processed < quota and pages < MAX_PAGES_PER_TICK and not icp.is_exhausted:
         pages += 1
+        if _halted(campaign, result):
+            return
         try:
             people = apollo_sourcing.fetch_next_page(icp, per_page=SEARCH_PAGE_SIZE)
         except apollo_sourcing.ApolloUnavailable as exc:
@@ -727,6 +764,8 @@ def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> N
         for person in people:
             if result.processed >= quota:
                 break
+            if _halted(campaign, result):
+                return
             org = (person.get("organization") or {}).get("name") or ""
             scout.step(
                 f"Checking {person.get('first_name') or 'a prospect'}" + (f" at {org}" if org else ""),
@@ -759,7 +798,7 @@ def _source_event(campaign, profile, quota, hold, result: TickResult, scout) -> 
     if not _retry_locked(campaign, profile, quota, hold, result, scout):
         return
     for cl in campaign.campaign_leads.filter(stage=Stage.SOURCED).order_by("created_at"):
-        if result.processed >= quota:
+        if result.processed >= quota or _halted(campaign, result):
             return
         preview = cl.preview or {}
         scout.step(f"Looking up {preview.get('name') or 'a prospect'}", done=result.processed)
@@ -805,7 +844,7 @@ def _after_unlock(campaign, cl, hold, result: TickResult) -> None:
 def _retry_locked(campaign, profile, quota, hold, result: TickResult, scout) -> bool:
     """Unlock people an Apollo billing hold left LOCKED. False = stop this run."""
     for cl in campaign.campaign_leads.filter(stage=Stage.LOCKED).order_by("created_at"):
-        if result.processed >= quota:
+        if result.processed >= quota or _halted(campaign, result):
             return False
         scout.step(f"Unlocking {(cl.preview or {}).get('first_name') or 'a prospect'}", done=result.processed)
         try:

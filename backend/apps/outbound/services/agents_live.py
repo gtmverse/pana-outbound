@@ -16,9 +16,10 @@ from apps.email_campaigns.models import EmailReply, EmailSendLog, EnrollmentStat
 from apps.outbound.models import AgentEvent, AgentRun, AutopilotCampaign, AutostartJob, CampaignLead, ReplyTriage
 from apps.outbound.services import agent_runs, credits
 from apps.outbound.services.autostart import healthy_workspace_mailboxes, latest_job
+from apps.outbound.services.autopilot import PAUSE_BY_TEAM
 
 AGENT_ORDER = ["atlas", "scout", "quill", "relay", "echo"]
-TEAM_PAUSE_REASON = "Paused by you: whole team paused"
+TEAM_PAUSE_REASON = PAUSE_BY_TEAM
 
 Stage = CampaignLead.Stage
 Status = AutopilotCampaign.Status
