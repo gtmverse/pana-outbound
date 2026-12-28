@@ -151,7 +151,7 @@ export function SidebarSegmentGroups<T extends SidebarSegment>({
                   type="button"
                   onClick={() => toggle(g.key)}
                   aria-expanded={open}
-                  title={manual ? "Segments you made by hand" : `Segments from ${g.label}`}
+                  title={manual ? "Event segments, and ones made before a website was set" : `Segments from ${g.label}`}
                   className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-1.5 pr-2 text-left"
                 >
                   <ChevronRight

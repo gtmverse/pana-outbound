@@ -671,6 +671,16 @@ class SequenceEditTests(AutopilotTestBase):
         self.assertEqual(resp.status_code, 201, resp.content)
         self.assertEqual(resp.json()["source_website"], "https://qrboomi.com")
 
+    def test_your_own_audience_goes_under_your_website(self):
+        from apps.outbound.models import ICP, CompanyProfile
+        from apps.outbound.services.campaign_builder import _suggested_from
+
+        CompanyProfile.objects.update_or_create(workspace=self.workspace, defaults={"website_url": "https://pana.space"})
+        mine = ICP.objects.create(workspace=self.workspace, name="UAE SaaS heads", source=ICP.Source.USER)
+        self.assertEqual(_suggested_from(self.workspace, mine), "https://pana.space")
+        event = ICP.objects.create(workspace=self.workspace, name="At SaaStr", source=ICP.Source.EVENT)
+        self.assertEqual(_suggested_from(self.workspace, event), "")
+
     def test_draft_needs_no_mailbox(self):
         with patch("apps.outbound.services.ai.write_sequence") as write:
             from apps.outbound.services.ai import SequenceDraft, SequenceStepDraft
