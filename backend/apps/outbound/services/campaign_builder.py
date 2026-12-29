@@ -37,6 +37,40 @@ def profile_payload(profile: CompanyProfile | None) -> dict:
     }
 
 
+def snapshot_payload(company: dict | None) -> dict:
+    """A setup run's company snapshot, shaped like profile_payload ({} if it says nothing)."""
+    company = company or {}
+    if not (company.get("offering") or company.get("summary")):
+        return {}
+    return {
+        "company_name": company.get("company_name", ""),
+        "summary": company.get("summary", ""),
+        "offering": company.get("offering", ""),
+        "value_props": company.get("value_props") or [],
+        "proof_points": company.get("proof_points") or [],
+        "tone": company.get("tone", ""),
+    }
+
+
+def seller_profile(workspace, icp: ICP | None = None) -> dict:
+    """The company Quill writes as: the website this audience is emailed for
+    (what its setup run learned), else the workspace's company profile."""
+    site = getattr(icp, "seller_website", "") if icp else ""
+    if site:
+        from apps.outbound.services.autostart import latest_job
+
+        job = latest_job(workspace.id, site=site)
+        payload = snapshot_payload(job.company if job else None)
+        if payload:
+            return payload
+        profile = CompanyProfile.objects.filter(workspace_id=workspace.id).first()
+        from apps.outbound.services.autostart import site_host
+
+        if profile and site_host(profile.website_url) == site_host(site):
+            return profile_payload(profile)
+    return profile_payload(CompanyProfile.objects.filter(workspace_id=workspace.id).first())
+
+
 def with_tone(profile: dict, tone: str | None) -> dict:
     """The profile Quill writes from, with this segment's tone when one is set."""
     tone = (tone or "").strip()
@@ -72,8 +106,11 @@ def _suggested_from(workspace, icp: ICP) -> str:
     """The website (company) a segment is for: its audience's earlier segments',
     else the company in this workspace's profile. An audience you describe or
     build yourself still sells that company, so it goes with its site too.
-    Only event segments have none."""
-    if icp.source == ICP.Source.EVENT:
+    A people search goes with the website you picked to email them for; event
+    segments, and searches with none picked, stand on their own."""
+    if icp.seller_website:
+        return icp.seller_website[:500]
+    if icp.source in (ICP.Source.EVENT, ICP.Source.SEARCH):
         return ""
     # A new segment on an audience used before stays with that audience's
     # website, even after another site has been read since.
@@ -98,7 +135,7 @@ def write_plan_copy(*, workspace, icp: ICP, plan: list[dict], user=None, tone: s
     Charged once (ACTION_SEQUENCE_WRITE). Steps that already have copy keep it.
     Returns the plan with copy on every step.
     """
-    profile = with_tone(profile_payload(CompanyProfile.objects.filter(workspace=workspace).first()), tone)
+    profile = with_tone(seller_profile(workspace, icp), tone)
     target = icp_payload(icp)
     reservation = credits.reserve(workspace.id, credits.ACTION_SEQUENCE_WRITE, reference=f"icp:{icp.id}")
     try:
@@ -202,12 +239,12 @@ def auto_create_campaign(
             for s in plan if s["channel"] == channels.EMAIL
         ])
     else:
-        profile = CompanyProfile.objects.filter(workspace=workspace).first()
+        profile = seller_profile(workspace, icp)
         reservation = credits.reserve(
             workspace.id, credits.ACTION_SEQUENCE_WRITE, reference=f"icp:{icp.id}"
         )
         try:
-            draft = ai.write_sequence(with_tone(profile_payload(profile), tone), icp_payload(icp), steps=3)
+            draft = ai.write_sequence(with_tone(profile, tone), icp_payload(icp), steps=3)
             if not draft.steps:
                 raise CampaignBuildError("The AI did not return any emails; try again.")
             draft.steps = draft.steps[:3]

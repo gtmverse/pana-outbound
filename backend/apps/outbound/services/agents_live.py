@@ -269,9 +269,14 @@ def set_team_paused(workspace_id, paused: bool) -> list[str]:
 
     problems: list[str] = []
     if paused:
-        AutopilotCampaign.objects.filter(
-            workspace_id=workspace_id, status__in=(Status.ACTIVE, Status.DRAFT)
-        ).update(status=Status.PAUSED, pause_reason=TEAM_PAUSE_REASON, updated_at=timezone.now())
+        from apps.outbound.services import agent_events as ev
+
+        targets = AutopilotCampaign.objects.filter(workspace_id=workspace_id, status__in=(Status.ACTIVE, Status.DRAFT))
+        to_pause = list(targets.values_list("id", "name"))
+        targets.update(status=Status.PAUSED, pause_reason=TEAM_PAUSE_REASON, updated_at=timezone.now())
+        # A bulk update skips the save signal, so say it in each segment's log here.
+        for campaign_id, name in to_pause:
+            ev.log(workspace_id, ev.ATLAS, "segment_paused", f'Paused "{name}": you paused the whole team', campaign=campaign_id)
         return problems
 
     mine = AutopilotCampaign.objects.filter(workspace_id=workspace_id, status=Status.PAUSED)

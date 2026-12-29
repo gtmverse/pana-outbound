@@ -681,6 +681,41 @@ class SequenceEditTests(AutopilotTestBase):
         event = ICP.objects.create(workspace=self.workspace, name="At SaaStr", source=ICP.Source.EVENT)
         self.assertEqual(_suggested_from(self.workspace, event), "")
 
+    def test_a_people_search_is_a_segment_of_its_own(self):
+        from apps.outbound.models import ICP, CompanyProfile
+        from apps.outbound.services.campaign_builder import _suggested_from
+
+        CompanyProfile.objects.update_or_create(workspace=self.workspace, defaults={"website_url": "https://kiplingsecure.ai"})
+        resp = self.client.post(
+            f"/api/v1/{self.workspace.id}/outbound/icps/",
+            {"name": "Heads of Sales in the US", "filters": {"person_titles": ["Head of Sales"]}, "source": "search"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201, resp.content)
+        icp = ICP.objects.get(id=resp.json()["id"])
+        self.assertEqual(icp.source, ICP.Source.SEARCH)
+        self.assertEqual(_suggested_from(self.workspace, icp), "")
+        # Emailed for one of your websites: it goes under that site, and writes as its company.
+        from apps.outbound.models import AutostartJob
+        from apps.outbound.services.campaign_builder import seller_profile
+
+        AutostartJob.objects.create(
+            workspace=self.workspace, website_url="https://gtmverse.com",
+            company={"company_name": "GTMVerse", "summary": "Outbound for founders", "offering": "AI SDR"},
+        )
+        resp = self.client.patch(
+            f"/api/v1/{self.workspace.id}/outbound/icps/{icp.id}/", {"seller_website": "https://gtmverse.com"}, format="json",
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        icp.refresh_from_db()
+        self.assertEqual(_suggested_from(self.workspace, icp), "https://gtmverse.com")
+        self.assertEqual(seller_profile(self.workspace, icp)["company_name"], "GTMVerse")
+        # None picked: the workspace's own company.
+        self.assertEqual(seller_profile(self.workspace, None), seller_profile(self.workspace, ICP(workspace=self.workspace)))
+        # Any other source asked for still saves as the user's own.
+        resp = self.client.post(f"/api/v1/{self.workspace.id}/outbound/icps/", {"name": "x", "source": "website_ai"}, format="json")
+        self.assertEqual(ICP.objects.get(id=resp.json()["id"]).source, ICP.Source.USER)
+
     def test_draft_needs_no_mailbox(self):
         with patch("apps.outbound.services.ai.write_sequence") as write:
             from apps.outbound.services.ai import SequenceDraft, SequenceStepDraft

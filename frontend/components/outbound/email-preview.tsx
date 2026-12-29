@@ -319,12 +319,15 @@ export function EmailPreviewDialog({
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
               <input type="checkbox" checked={mark} onChange={(e) => setMark(e.target.checked)} className="accent-[#3f8f43]" /> Highlight what changes per person
             </label>
-            <select value={personKey} onChange={(e) => setPersonKey(e.target.value)} aria-label="Sample person"
-              className="h-8 rounded-full border border-gray-200 bg-white px-3 text-xs dark:border-white/10 dark:bg-white/10">
-              {SAMPLE_PEOPLE.map((p) => (
-                <option key={p.key} value={p.key}>{p.first_name} {p.last_name} · {p.company}</option>
-              ))}
-            </select>
+            <div className="relative">
+              <select value={personKey} onChange={(e) => setPersonKey(e.target.value)} aria-label="Sample person"
+                className="h-8 cursor-pointer appearance-none rounded-full border border-gray-200 bg-white pl-3 pr-8 text-xs dark:border-white/10 dark:bg-white/10">
+                {SAMPLE_PEOPLE.map((p) => (
+                  <option key={p.key} value={p.key}>{p.first_name} {p.last_name} · {p.company}</option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500" aria-hidden />
+            </div>
             <div className="flex rounded-full bg-white p-1 dark:bg-white/10">
               {([["desktop", Monitor], ["phone", Smartphone]] as const).map(([d, Icon]) => (
                 <button key={d} type="button" onClick={() => setDevice(d)} aria-label={d === "desktop" ? "Desktop" : "Phone"}
