@@ -34,6 +34,8 @@ urlpatterns = [
     path("campaigns/<uuid:campaign_id>/", views.CampaignDetailView.as_view(), name="outbound-campaign-detail"),
     path("campaigns/<uuid:campaign_id>/estimate/", views.CampaignEstimateView.as_view(), name="outbound-campaign-estimate"),
     path("campaigns/<uuid:campaign_id>/leads/", views.CampaignLeadsView.as_view(), name="outbound-campaign-leads"),
+    path("campaigns/<uuid:campaign_id>/insights/", views.CampaignInsightsView.as_view(), name="outbound-campaign-insights"),
+    path("campaigns/<uuid:campaign_id>/companies/", views.CampaignCompaniesView.as_view(), name="outbound-campaign-companies"),
     path("campaigns/<uuid:campaign_id>/sequence/", views.CampaignSequenceView.as_view(), name="outbound-campaign-sequence"),
     path("campaigns/<uuid:campaign_id>/drafts/", views.CampaignDraftsView.as_view(), name="outbound-campaign-drafts"),
     path(

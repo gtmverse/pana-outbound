@@ -1240,6 +1240,11 @@ def campaign_profile(campaign: AutopilotCampaign) -> dict:
     if job and (job.company.get("offering") or job.company.get("summary")):
         keys = ("company_name", "summary", "offering", "value_props", "proof_points", "tone")
         return {k: job.company.get(k, [] if k in ("value_props", "proof_points") else "") for k in keys}
+    # A segment made by hand or from a search: the company of the website it's for.
+    from apps.outbound.services.campaign_builder import seller_profile
+
+    if campaign.icp_id and campaign.icp.seller_website:
+        return seller_profile(campaign.workspace, campaign.icp)
     return profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first())
 
 

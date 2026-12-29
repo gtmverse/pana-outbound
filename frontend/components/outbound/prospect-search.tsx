@@ -520,6 +520,8 @@ export function ProspectSearch({
   const [checking, setChecking] = useState(false);
   const [onlyMatches, setOnlyMatches] = useState(false);
   const [creating, setCreating] = useState(false);
+  // The ICP this exact search was saved as: pressing again reuses it, no duplicates.
+  const savedIcp = useRef<{ key: string; id: string } | null>(null);
   const [view, setView] = useState<"people" | "companies">("people");
   const [openCompany, setOpenCompany] = useState<string | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
@@ -639,15 +641,19 @@ export function ProspectSearch({
     }
     setCreating(true);
     try {
-      const icp = await outbound.createIcp(workspaceId, {
+      const body = {
         name: plan.name.trim() || asked.slice(0, 80),
         description: plan.description || asked,
         filters: { ...EMPTY_FILTERS, ...plan.filters, site_checks: plan.site_checks },
         persona: plan.persona,
         exclusions: plan.exclusions,
-        source: "user",
-      });
-      await onSegmentReady(icp.id);
+        // A search is a segment of its own, not part of a website's project.
+        source: "search" as const,
+      };
+      const key = JSON.stringify(body);
+      const id = savedIcp.current?.key === key ? savedIcp.current.id : (await outbound.createIcp(workspaceId, body)).id;
+      savedIcp.current = { key, id };
+      await onSegmentReady(id);
     } catch (err) {
       toast.error(errorMessage(err, "Couldn’t save this as a segment"));
     } finally {

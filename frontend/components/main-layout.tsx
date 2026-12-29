@@ -40,11 +40,13 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const PAGE_SCROLL_DETAILS = new Set([
     "/w/[workspaceId]/leads/[id]",
     "/w/[workspaceId]/demo-bookings/[id]",
-    "/w/[workspaceId]/autopilot/[id]",
     "/w/[workspaceId]/accounts/[id]",
   ]);
+  // The segment page fits the screen: its chat and detail panels scroll inside.
+  const isSplitPanelPage = router.pathname === "/w/[workspaceId]/autopilot/[id]";
   const isRecordDetailPage =
-    isRecordDetailPath(router.pathname) && !PAGE_SCROLL_DETAILS.has(router.pathname);
+    isSplitPanelPage ||
+    (isRecordDetailPath(router.pathname) && !PAGE_SCROLL_DETAILS.has(router.pathname));
 
   // Update page title based on current route
   useEffect(() => {

@@ -387,10 +387,14 @@ export function ConnectMailboxCard({ workspaceId }: { workspaceId: string }) {
             <p className="mt-3 text-sm font-medium text-amber-900 dark:text-amber-200">Ask a workspace admin to connect a mailbox.</p>
           ) : (
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={() => connect("gmail")} disabled={!!busy}>
-              {busy === "gmail" ? <Loader2 className="h-4 w-4 animate-spin" /> : <img src="/images/gmail.svg" alt="" className="h-4 w-4" />}
-              Connect Gmail
-            </Button>
+            {/* White button, Google-colour gradient border. */}
+            <span className="inline-flex rounded-[10px] bg-[linear-gradient(90deg,#ea4335,#fbbc04,#34a853,#4285f4)] p-[1.5px] shadow-sm">
+              <Button onClick={() => connect("gmail")} disabled={!!busy}
+                className="h-[37px] rounded-[8.5px] bg-white px-4 text-gray-900 hover:bg-gray-50 dark:bg-card dark:text-foreground dark:hover:bg-muted">
+                {busy === "gmail" ? <Loader2 className="h-4 w-4 animate-spin" /> : <img src="/images/gmail.svg" alt="" className="h-4 w-[18px]" />}
+                Connect Gmail
+              </Button>
+            </span>
             <Button variant="outline" onClick={() => connect("outlook")} disabled={!!busy}>
               {busy === "outlook" ? <Loader2 className="h-4 w-4 animate-spin" /> : <img src="/images/outlook-mail.svg" alt="" className="h-4 w-4" />}
               Connect Outlook

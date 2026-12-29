@@ -10,6 +10,10 @@ import { CampaignStartHero, type StartMode, type StartSubmit } from "@/component
 import { ProspectSearch } from "@/components/outbound/prospect-search";
 import { LaunchPlan } from "@/components/outbound/launch-plan";
 import { ProfileReview } from "@/components/outbound/profile-review";
+import { SellerPicker, type SellerOption } from "@/components/outbound/seller-picker";
+import { MANUAL_GROUP_KEY, groupSegmentsByWebsite, websiteHost } from "@/lib/segmentGroups";
+import { groupRun } from "@/lib/segmentRun";
+import { lastRunSite, runningProjects, runningSite } from "@/lib/homeProject";
 import { IcpReview, type IcpMode } from "@/components/outbound/icp-review";
 import { LIME_BTN, SETUP_STEPS, SetupFooter, SetupStepper, type SetupStepId } from "@/components/outbound/setup-ui";
 import { Button } from "@/components/ui/button";
@@ -32,6 +36,8 @@ import {
   listResults,
   normalizeIcpDraft,
   outbound,
+  type AutostartJob,
+  type Campaign,
   type CompanyProfile,
   type Icp,
   type IcpDraft,
@@ -49,6 +55,21 @@ function storedMode(): StartMode {
   } catch {
     return "autopilot";
   }
+}
+
+function blankProfile(websiteUrl: string): CompanyProfile {
+  return {
+    website_url: websiteUrl,
+    company_name: "",
+    summary: "",
+    offering: "",
+    value_props: [],
+    proof_points: [],
+    target_customers: [],
+    competitors: [],
+    tone: "",
+    status: "empty",
+  } as CompanyProfile;
 }
 
 function AutopilotSetupPage() {
@@ -154,6 +175,43 @@ function SetupFlow({
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // --- who a search's emails are from (one of your websites)
+  const [seller, setSeller] = useState<string | null>(null);
+  const [sellerJob, setSellerJob] = useState<AutostartJob | null>(null);
+  const [sellerLoading, setSellerLoading] = useState(false);
+  const { data: campaignList } = useSWR(workspaceId ? ["outbound-campaigns", workspaceId] : null, () => outbound.listCampaigns(workspaceId as string));
+  const sellerOptions = useMemo<SellerOption[]>(() => {
+    const groups = groupSegmentsByWebsite(listResults<Campaign>(campaignList).filter((c) => c.status !== "stopped")).filter((g) => g.key !== MANUAL_GROUP_KEY);
+    const out: SellerOption[] = groups.map((g) => ({ key: g.key, label: g.label, segments: g.segments.length, running: groupRun(g.segments).working.length > 0 }));
+    const own = websiteHost(savedProfile?.website_url);
+    if (own && !out.some((o) => o.key === own)) out.unshift({ key: own, label: own, segments: 0, running: false });
+    return out;
+  }, [campaignList, savedProfile?.website_url]);
+  /** Load what Atlas knows about this website's company into the profile step. */
+  const pickSeller = async (site: string) => {
+    if (!workspaceId) return;
+    setSeller(site);
+    setSellerLoading(true);
+    try {
+      const job = await outbound.getAutostart(workspaceId, { site });
+      setSellerJob(job);
+      const c = job?.company;
+      if (c && (c.offering || c.summary)) {
+        const url = job.website_url || `https://${site}`;
+        setProfile({ ...blankProfile(url), ...(c as Partial<CompanyProfile>), website_url: url, status: "ready" } as CompanyProfile);
+      } else if (savedProfile && websiteHost(savedProfile.website_url) === site) {
+        setProfile(savedProfile);
+      } else {
+        setProfile(blankProfile(`https://${site}`));
+      }
+    } catch {
+      setSellerJob(null);
+      setProfile(savedProfile && websiteHost(savedProfile.website_url) === site ? savedProfile : blankProfile(`https://${site}`));
+    } finally {
+      setSellerLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!savedProfile) return;
     if (!websiteUrl && savedProfile.website_url) setWebsiteUrl(savedProfile.website_url);
@@ -169,6 +227,8 @@ function SetupFlow({
         if (p.status === "ready") {
           setAnalyzing(false);
           setProfile(p);
+          setSeller(websiteHost(p.website_url) || null);
+          setSellerJob(null);
           void mutateProfile(p, false);
           void mutateIcps();
           clearSkipped();
@@ -267,6 +327,29 @@ function SetupFlow({
 
   const saveProfileAndContinue = async () => {
     if (!workspaceId || !profile) return;
+    // From a search: the segment is for the company picked above.
+    if (fromSearch && selectedIcpId) {
+      if (!seller) {
+        toast.error("Pick who these emails are from.");
+        return;
+      }
+      setSavingProfile(true);
+      try {
+        if (canEditCompany) {
+          if (sellerJob) await outbound.saveAutostartCompany(workspaceId, sellerJob.id, profile);
+          else if (websiteHost(savedProfile?.website_url) === seller) void mutateProfile(await outbound.saveCompanyProfile(workspaceId, profile), false);
+        }
+        await outbound.updateIcp(workspaceId, selectedIcpId, { seller_website: `https://${seller}` });
+        void mutateIcps();
+        clearSkipped();
+        setStep("icp");
+      } catch (err) {
+        toast.error(errorMessage(err, "Could not save the company"));
+      } finally {
+        setSavingProfile(false);
+      }
+      return;
+    }
     if (!canEditCompany) {
       setStep("icp");
       return;
@@ -364,6 +447,12 @@ function SetupFlow({
     if (id) await runPreview(id);
   };
 
+  // From a search: show who it finds straight away on the ideal-customer step.
+  useEffect(() => {
+    if (step === "icp" && fromSearch && selectedIcpId && icpMode === "suggested" && !preview && !previewing) void runPreview(selectedIcpId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, fromSearch, selectedIcpId]);
+
   const continueFromIcp = async () => {
     const id = await ensureIcp();
     if (id) {
@@ -389,36 +478,22 @@ function SetupFlow({
         toast.error(errorMessage(err, "Couldn’t start this segment. Pick mailboxes and budget instead."));
       }
     }
-    if (workspaceId) {
-      // Review first: save it as a draft segment now, so it shows under your
-      // segments straight away, then finish it (mailboxes, budget, launch) on
-      // its draft page. Quill writes the emails while it saves.
-      const writing = toast.loading("Saving your segment. Quill is writing the emails…");
-      try {
-        const mailboxes = await outbound.listMailboxes(workspaceId).catch(() => []);
-        const campaign = await outbound.autoCreateCampaign(workspaceId, {
-          icp_id: icpId,
-          mailbox_ids: mailboxes.filter((m) => m.status === "connected").map((m) => m.id),
-          mode: "review_first",
-          draft: true,
-          budget: EMPTY_BUDGET,
-        });
-        void globalMutate(["outbound-campaigns", workspaceId]);
-        void mutateIcps();
-        toast.success("Saved as a draft segment. Check the emails, then launch.", { id: writing });
-        await router.push(workspacePath(workspaceId, `/sequences/${campaign.id}`));
-        return;
-      } catch (err) {
-        // The targeting is saved: carry on in the launch step instead.
-        toast.error(errorMessage(err, "Couldn’t save the segment yet. Finish it here."), { id: writing });
-      }
-    }
+    // Review steps: the search becomes your ideal customer. Confirm the company
+    // you sell for, check everyone it finds, then pick mailboxes and budget;
+    // the segment is saved (once) from there and opens on its sequence.
     await mutateIcps();
     setSelectedIcpId(icpId);
     setIcpMode("suggested");
+    setPreview(null);
     setFromSearch(true);
     clearSkipped();
-    setStep("launch");
+    // Start on the company you're running now, else your profile's, else your first.
+    const running = runningSite(runningProjects(listResults<Campaign>(campaignList)), workspaceId ? lastRunSite(workspaceId) : null);
+    const first = running || websiteHost(savedProfile?.website_url) || sellerOptions[0]?.key || null;
+    if (!profile) setProfile(savedProfile ?? blankProfile(websiteUrl));
+    if (first) void pickSeller(first);
+    setStep("profile");
+    window.scrollTo({ top: 0 });
   };
 
   // --- launch
@@ -452,20 +527,7 @@ function SetupFlow({
   }, [flowRestored, workspaceId, step, selectedIcpId, icpMode, fromSearch]);
 
   const skipToIcp = () => {
-    setProfile(
-      savedProfile ?? {
-        website_url: websiteUrl,
-        company_name: "",
-        summary: "",
-        offering: "",
-        value_props: [],
-        proof_points: [],
-        target_customers: [],
-        competitors: [],
-        tone: "",
-        status: "empty",
-      },
-    );
+    setProfile(savedProfile ?? blankProfile(websiteUrl));
     setIcpMode("describe");
     if (savedProfile?.status !== "ready") setSkipped(new Set<Step>(["website", "profile"]));
     setStep("icp");
@@ -563,7 +625,17 @@ function SetupFlow({
       {step === "profile" && profile ? (
         <div className="flex min-h-[calc(100vh-7.5rem)] flex-col">
           <div className="mx-auto w-full max-w-[1240px] flex-1 px-6 py-8">
-            <ProfileReview profile={profile} onField={setProfileField} />
+            {fromSearch && selectedIcpId ? (
+              <SellerPicker
+                options={sellerOptions}
+                value={seller}
+                loading={sellerLoading}
+                reading={analyzing}
+                onPick={(site) => void pickSeller(site)}
+                onReadSite={canEditCompany ? (url) => void startAnalyze(url, "review") : undefined}
+              />
+            ) : null}
+            <ProfileReview key={seller ?? "own"} profile={profile} onField={setProfileField} />
           </div>
           <SetupFooter onBack={() => setStep("website")} hint="Next: who to target">
             <button type="button" className={LIME_BTN} onClick={() => void saveProfileAndContinue()} disabled={savingProfile}>
@@ -640,23 +712,38 @@ function SetupFlow({
                 {preview ? (
                   <div>
                     <p className="text-sm text-gray-900 dark:text-foreground">
-                      About <span className="font-semibold">{preview.total.toLocaleString()}</span> people match.
+                      About <span className="font-semibold">{preview.total.toLocaleString()}</span> people match
+                      {preview.sample.length ? <span className="text-gray-500"> · showing {preview.sample.length}</span> : null}.
                     </p>
                     {preview.sample.length ? (
-                      <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-100 text-xs dark:divide-border dark:border-border">
-                        {preview.sample.slice(0, 8).map((p, i) => (
-                          <li key={i} className="flex flex-wrap justify-between gap-2 px-3 py-2">
-                            <span className="font-medium text-gray-800 dark:text-foreground">
-                              {[p.first_name, p.last_name].filter(Boolean).join(" ")}
-                            </span>
-                            <span className="text-gray-500">
-                              {[p.title, p.company, p.location].filter(Boolean).join(" · ")}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="mt-3 max-h-[420px] overflow-auto rounded-lg border border-gray-100 dark:border-border">
+                        <table className="w-full text-left text-xs">
+                          <thead className="sticky top-0 bg-gray-50 text-[10px] uppercase tracking-[0.06em] text-gray-400 dark:bg-muted">
+                            <tr>
+                              <th className="px-3 py-2 font-medium">Person</th>
+                              <th className="px-3 py-2 font-medium">Company</th>
+                              <th className="hidden px-3 py-2 font-medium sm:table-cell">Location</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100 dark:divide-border">
+                            {preview.sample.map((p, i) => (
+                              <tr key={i}>
+                                <td className="px-3 py-2">
+                                  <span className="block font-medium text-gray-800 dark:text-foreground">{[p.first_name, p.last_name].filter(Boolean).join(" ")}</span>
+                                  <span className="text-gray-500">{p.title}</span>
+                                </td>
+                                <td className="px-3 py-2 text-gray-700 dark:text-foreground">{p.company}</td>
+                                <td className="hidden px-3 py-2 text-gray-500 sm:table-cell">{p.location}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     ) : null}
+                    <p className="mt-2 text-[11px] text-gray-400">Names unlock when the segment runs. Everyone it finds shows on the segment.</p>
                   </div>
+                ) : previewing ? (
+                  <p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Finding who matches…</p>
                 ) : (
                   <p className="text-xs text-gray-500">
                     {icpMode === "manual"
