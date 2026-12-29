@@ -11,10 +11,35 @@ import useSWR from "swr";
 import toast from "react-hot-toast";
 import MainLayout from "@/components/main-layout";
 import { SectionLoader } from "@/components/ui/loader";
-import { AgentProgress, AutostartHero } from "@/components/outbound/agent";
+import { AgentProgress, AutostartHero, FailedRunNotice } from "@/components/outbound/agent";
 import { AgentConsole } from "@/components/outbound/agent-console";
 import apiClient from "@/lib/apiClient";
 import { pageTitle } from "@/lib/brand";
+import { lastRunSite, rememberSite, runningProjects, runningSite, type RunningProject } from "@/lib/homeProject";
+import { cn } from "@/lib/utils";
+
+/** Only when two or more projects run: one tab each, to switch which one this page shows. */
+function RunningTabs({ projects, current, onPick }: { projects: RunningProject[]; current: string | null; onPick: (site: string) => void }) {
+  if (projects.length < 2) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-6 pt-5 lg:px-10">
+      <span className="text-[12px] font-medium text-muted-foreground">{projects.length} projects running</span>
+      {projects.map((p) => (
+        <button key={p.key} type="button" onClick={() => onPick(p.key)} aria-pressed={p.key === current}
+          className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition",
+            p.key === current
+              ? "border-gray-950 bg-gray-950 text-white dark:border-foreground dark:bg-foreground dark:text-background"
+              : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-border dark:bg-card dark:text-foreground")}>
+          <span className={cn("h-1.5 w-1.5 rounded-full", p.sending ? "bg-emerald-500" : "bg-sky-500 animate-pulse")} />
+          {p.label}
+          <span className={cn("text-[11px]", p.key === current ? "text-white/70 dark:text-background/70" : "text-gray-400")}>
+            {p.sending ? "sending" : "finding people"}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import {
   listResults,
@@ -69,13 +94,44 @@ function HomePage() {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
 
+  // Every segment, to find the running project (the sidebar shares this data, so Run there updates it).
+  const { data: allCampaigns, isLoading: campaignsLoading } = useSWR(
+    workspaceId ? ["outbound-campaigns", workspaceId] : null,
+    () => outbound.listCampaigns(workspaceId as string),
+    { shouldRetryOnError: false },
+  );
+  // ?site= wins (links); else the running project (the one you last ran); else the newest setup.
+  const urlSite = typeof router.query.site === "string" ? router.query.site : null;
+  // A setup you just started (still working, or waiting for you to review) comes first.
+  const { data: newest, isLoading: newestLoading, mutate: mutateNewest } = useSWR<AutostartJob | null>(
+    workspaceId ? ["outbound-autostart", workspaceId, ""] : null,
+    () => outbound.getAutostart(workspaceId as string),
+    { shouldRetryOnError: false, refreshInterval: (latest) => (latest?.status === "running" ? 2000 : 0) },
+  );
+  const settingUp = newest?.status === "running" || newest?.blocker === "review";
+  const running = useMemo(() => runningProjects(listResults<Campaign>(allCampaigns)), [allCampaigns]);
+  const [picked, setPicked] = useState(0); // re-read the remembered choice after a tab click
+  const site = useMemo(
+    () => urlSite ?? (workspaceId && !settingUp ? runningSite(running, lastRunSite(workspaceId)) : null),
+    [urlSite, workspaceId, settingUp, running, picked], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const pick = (next: string) => {
+    if (!workspaceId) return;
+    rememberSite(workspaceId, next);
+    setPicked((n) => n + 1);
+    if (urlSite) {
+      const { site: _s, ...rest } = router.query;
+      void router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+    }
+  };
+
   const {
     data: job,
     isLoading: jobLoading,
     mutate: mutateJob,
   } = useSWR<AutostartJob | null>(
-    workspaceId ? ["outbound-autostart", workspaceId] : null,
-    () => outbound.getAutostart(workspaceId as string),
+    workspaceId ? ["outbound-autostart", workspaceId, site ?? ""] : null,
+    () => outbound.getAutostart(workspaceId as string, { site }),
     {
       shouldRetryOnError: false,
       refreshInterval: (latest) => (latest?.status === "running" ? 2000 : latest?.status === "waiting" ? 10000 : 0),
@@ -94,11 +150,7 @@ function HomePage() {
 
   // Fallback data only when the overview endpoint isn't there.
   const needFallback = !overviewLoading && overview === null;
-  const { data: campaignsData } = useSWR(
-    workspaceId && needFallback ? ["outbound-campaigns", workspaceId] : null,
-    () => outbound.listCampaigns(workspaceId as string),
-    { shouldRetryOnError: false },
-  );
+  const campaignsData = needFallback ? allCampaigns : undefined;
   const { data: credits } = useSWR(
     workspaceId && needFallback ? ["workspace-credits", workspaceId] : null,
     () => apiClient.getWorkspaceCreditBalance(workspaceId),
@@ -141,14 +193,11 @@ function HomePage() {
     if (job && job.status !== "running") mutateOverview();
   }, [job?.status, mutateOverview]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!workspaceId || jobLoading || overviewLoading) {
+  if (!workspaceId || campaignsLoading || newestLoading || jobLoading || overviewLoading) {
     return <SectionLoader />;
   }
 
-  const refresh = () => {
-    mutateJob();
-    mutateOverview();
-  };
+  const refresh = () => Promise.all([mutateJob(), mutateOverview(), mutateNewest()]);
 
   const hasSegments = (effectiveOverview?.segments?.length ?? 0) > 0;
 
@@ -162,11 +211,20 @@ function HomePage() {
         restart
         onStarted={(started) => {
           setEditing(false);
+          mutateNewest(started, { revalidate: true });
           mutateJob(started, { revalidate: true });
         }}
       />
     );
-  } else if (job && (job.status === "running" || job.status === "failed" || (job.status === "waiting" && !hasSegments))) {
+  } else if (job && job.status === "failed" && hasSegments && effectiveOverview) {
+    // A newer setup failed, but segments already run: show them, with the failure as a notice.
+    content = (
+      <>
+        <FailedRunNotice workspaceId={workspaceId} job={job} onRetry={refresh} onEdit={() => setEditing(true)} />
+        <AgentConsole workspaceId={workspaceId} overview={effectiveOverview} onChanged={refresh} onEdit={() => setEditing(true)} />
+      </>
+    );
+  } else if (job && (job.status === "running" || job.status === "failed" || (job.status === "waiting" && (!hasSegments || job.blocker === "review")))) {
     content = (
       <AgentProgress workspaceId={workspaceId} job={job} onRetry={refresh} onEdit={() => setEditing(true)} />
     );
@@ -188,6 +246,7 @@ function HomePage() {
         workspaceId={workspaceId}
         initialWebsite={effectiveOverview?.profile?.website_url || ""}
         onStarted={(started) => {
+          mutateNewest(started, { revalidate: true });
           mutateJob(started, { revalidate: true });
         }}
       />
@@ -199,6 +258,7 @@ function HomePage() {
       <Head>
         <title>{pageTitle("Your team")}</title>
       </Head>
+      {!editing && !settingUp ? <RunningTabs projects={running} current={site} onPick={pick} /> : null}
       {content}
     </>
   );

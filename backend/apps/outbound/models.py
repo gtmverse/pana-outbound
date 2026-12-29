@@ -259,6 +259,9 @@ class AutopilotCampaign(models.Model):
     credits_spent = models.DecimalField(max_digits=12, decimal_places=4, default=0)
     # review_first: how many drafted leads wait for approval before autopilot.
     review_batch_size = models.PositiveSmallIntegerField(default=10)
+    # Before a mailbox is connected: how many people to find and draft first
+    # (0 = the whole segment, until it runs out or credits/budget stop it).
+    sample_size = models.PositiveIntegerField(default=10)
     review_approved = models.BooleanField(default=False)
     last_run_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
@@ -297,8 +300,11 @@ class CampaignLead(models.Model):
         MEETING = "meeting", "Meeting booked"
         NOT_INTERESTED = "not_interested", "Not interested"
         BOUNCED = "bounced", "Bounced"
+        UNSUBSCRIBED = "unsubscribed", "Unsubscribed"
         FINISHED = "finished", "Finished"
         SKIPPED = "skipped", "Skipped"
+        # On the workspace's do-not-contact list.
+        EXCLUDED = "excluded", "Excluded"
         FAILED = "failed", "Failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -375,6 +381,9 @@ class CreditReservation(models.Model):
 class AutostartJob(models.Model):
     """One run of the 'enter your website and we do the rest' flow.
 
+    With review_segments, the run stops after proposing segments (blocker
+    "review") until the user picks, edits and approves them.
+
     steps: [{key, label, status, detail}] with keys learn, segments, prospects,
     emails, send and status pending|running|done|failed|blocked.
     """
@@ -389,6 +398,8 @@ class AutostartJob(models.Model):
         NONE = "", "None"
         MAILBOX = "mailbox", "Connect a mailbox"
         CREDITS = "credits", "Add credits"
+        # Atlas proposed segments; you pick, edit and approve them first.
+        REVIEW = "review", "Review segments"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(
@@ -396,8 +407,21 @@ class AutostartJob(models.Model):
         on_delete=models.CASCADE,
         related_name="autostart_jobs",
     )
+    # Stop after "segments" until you approve which ones run.
+    review_segments = models.BooleanField(default=False)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    # People to find per segment before a mailbox (0 = all); set on approval.
+    sample_size = models.PositiveIntegerField(default=10)
+    # The segments Atlas proposed (and you edited); after approval, the ones that run.
+    icps = models.ManyToManyField(ICP, blank=True, related_name="autostart_jobs")
+    # Your conversation with Atlas while reviewing: [{role: user|atlas, text, at}].
+    chat = models.JSONField(default=list, blank=True)
     website_url = models.URLField(max_length=500, blank=True, default="")
     description = models.TextField(blank=True, default="")
+    # What Atlas learned about the company this run is for (the workspace
+    # profile holds only the latest site): name, summary, offering... Quill
+    # writes this run's segments from it.
+    company = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.RUNNING)
     blocker = models.CharField(max_length=16, choices=Blocker.choices, default="", blank=True)
     steps = models.JSONField(default=list, blank=True)

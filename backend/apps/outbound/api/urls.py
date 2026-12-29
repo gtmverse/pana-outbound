@@ -4,6 +4,9 @@ from apps.outbound.api import reply_views, views
 
 urlpatterns = [
     path("autostart/", views.AutostartView.as_view(), name="outbound-autostart"),
+    path("project/", views.ProjectOverviewView.as_view(), name="outbound-project-overview"),
+    path("autostart/<uuid:job_id>/company/", views.AutostartCompanyView.as_view(), name="outbound-autostart-company"),
+    path("autostart/<uuid:job_id>/<str:action>/", views.AutostartReviewView.as_view(), name="outbound-autostart-review"),
     path("events/hashtags/", views.EventHashtagsView.as_view(), name="outbound-event-hashtags"),
     path("events/read/", views.EventReadView.as_view(), name="outbound-event-read"),
     path("events/", views.EventProspectJobListView.as_view(), name="outbound-event-jobs"),
@@ -34,6 +37,11 @@ urlpatterns = [
     path("campaigns/<uuid:campaign_id>/sequence/", views.CampaignSequenceView.as_view(), name="outbound-campaign-sequence"),
     path("campaigns/<uuid:campaign_id>/drafts/", views.CampaignDraftsView.as_view(), name="outbound-campaign-drafts"),
     path(
+        "campaigns/<uuid:campaign_id>/drafts/<uuid:draft_id>/send-now/",
+        views.CampaignDraftSendNowView.as_view(),
+        name="outbound-campaign-draft-send-now",
+    ),
+    path(
         "campaigns/<uuid:campaign_id>/drafts/<uuid:draft_id>/",
         views.CampaignDraftDetailView.as_view(),
         name="outbound-campaign-draft-detail",
@@ -45,6 +53,8 @@ urlpatterns = [
     ),
     path("accounts/", views.AccountListView.as_view(), name="outbound-accounts"),
     path("accounts/<uuid:account_id>/", views.AccountDetailView.as_view(), name="outbound-account-detail"),
+    path("exclusions/", views.ExclusionListView.as_view(), name="outbound-exclusions"),
+    path("unsubscribes/", views.UnsubscribeListView.as_view(), name="outbound-unsubscribes"),
     path("prospects/search/", views.ProspectSearchView.as_view(), name="outbound-prospect-search"),
     path("prospects/check-sites/", views.ProspectSiteCheckView.as_view(), name="outbound-prospect-check-sites"),
     path("prospects/locked/", views.LockedProspectsView.as_view(), name="outbound-prospects-locked"),

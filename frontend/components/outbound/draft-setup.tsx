@@ -11,6 +11,7 @@ import toast from "react-hot-toast";
 import { ArrowRight, Check, Eye, Loader2, Mail, PenLine, Plus, Rocket, Trash2 } from "lucide-react";
 import { DeleteDialog } from "@/components/ui/delete-dialog";
 import { BudgetFields, describeBudget } from "@/components/outbound/outbound-ui";
+import { ExcludeListCard } from "@/components/outbound/exclude-list";
 import { MODES } from "@/components/outbound/sequence-ui";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
@@ -374,6 +375,10 @@ export function DraftSetup({
           </Link>
         </Step>
       </ol>
+
+      <div className="border-t border-gray-100 px-5 py-4 dark:border-border">
+        <ExcludeListCard workspaceId={workspaceId} />
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-border dark:bg-card">
         {canDelete ? (

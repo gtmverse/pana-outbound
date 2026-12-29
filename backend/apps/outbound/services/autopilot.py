@@ -287,9 +287,7 @@ def enroll(campaign: AutopilotCampaign, cl: CampaignLead, *, queue_index: int = 
         campaign.email_sequence, cl.lead, force=True, queue_index=queue_index
     )
     if not enrollment:
-        cl.stage = Stage.SKIPPED
-        cl.error = "Could not enroll (unsubscribed or missing email)."
-        cl.save(update_fields=["stage", "error", "updated_at"])
+        _skip_unreachable(campaign, cl)
         return False
     cl.stage = Stage.ENROLLED
     cl.enrolled_at = timezone.now()
@@ -302,6 +300,21 @@ def enroll(campaign: AutopilotCampaign, cl: CampaignLead, *, queue_index: int = 
         fields.append("preview")
     cl.save(update_fields=fields)
     return True
+
+
+def _skip_unreachable(campaign: AutopilotCampaign, cl: CampaignLead) -> None:
+    """Enrollment refused this prospect: record why."""
+    from apps.email_campaigns.services.unsubscribe import suppression_reason
+    from apps.outbound.services.exclusions import EXCLUDED_NOTE
+
+    reason = suppression_reason(campaign.workspace_id, cl.lead.email if cl.lead else "")
+    if reason == "excluded":
+        cl.stage, cl.error = Stage.EXCLUDED, EXCLUDED_NOTE
+    elif reason == "unsubscribed":
+        cl.stage, cl.error = Stage.SKIPPED, "Unsubscribed earlier, so we won't email them."
+    else:
+        cl.stage, cl.error = Stage.SKIPPED, "Could not enroll (missing email)."
+    cl.save(update_fields=["stage", "error", "updated_at"])
 
 
 def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> CampaignLead | None:
@@ -325,6 +338,13 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
         cl.stage, cl.error = Stage.SKIPPED, "Excluded by ICP."
         cl.save(update_fields=["stage", "error", "updated_at"])
         return cl
+    if _on_do_not_contact(campaign, person):
+        # Checked before the paid unlock, so it costs nothing.
+        from apps.outbound.services.exclusions import EXCLUDED_NOTE
+
+        cl.stage, cl.error = Stage.EXCLUDED, EXCLUDED_NOTE
+        cl.save(update_fields=["stage", "error", "updated_at"])
+        return cl
     if apollo_sourcing.has_no_email(person):
         # Checked before the paid unlock, so it costs nothing.
         cl.stage, cl.error = Stage.SKIPPED, "No verified email."
@@ -340,6 +360,20 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
         # Checked before the paid unlock, so a miss costs no Apollo credit.
         return cl
     return unlock_and_draft(campaign, cl, profile, new=True)
+
+
+def _on_do_not_contact(campaign: AutopilotCampaign, person: dict) -> bool:
+    """The search row's company domain (or email, when Apollo shows it) is on
+    the workspace's do-not-contact list."""
+    from apps.email_campaigns.services.unsubscribe import is_excluded, is_unsubscribed
+    from apps.outbound.services.exclusions import normalize_domain
+
+    org = person.get("organization") or {}
+    domain = normalize_domain(org.get("primary_domain") or org.get("website_url") or "")
+    email = (person.get("email") or "").strip()
+    if email and is_unsubscribed(campaign.workspace_id, email):
+        return True
+    return is_excluded(campaign.workspace_id, email, domain=domain)
 
 
 def _passes_site_checks(campaign: AutopilotCampaign, cl: CampaignLead, domain: str) -> bool:
@@ -560,6 +594,22 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
         cl.save(update_fields=["stage", "error", "credits_spent", "updated_at"])
         return cl
 
+    # Now the email is known: never write for someone we may not email.
+    from apps.email_campaigns.services.unsubscribe import suppression_reason
+    from apps.outbound.services.exclusions import EXCLUDED_NOTE, normalize_domain
+
+    org_domain = normalize_domain((full.get("organization") or {}).get("primary_domain") or "")
+    reason = suppression_reason(campaign.workspace_id, full.get("email") or "")
+    if not reason and org_domain:
+        from apps.email_campaigns.services.unsubscribe import is_excluded
+
+        reason = "excluded" if is_excluded(campaign.workspace_id, domain=org_domain) else ""
+    if reason:
+        cl.stage = Stage.EXCLUDED if reason == "excluded" else Stage.SKIPPED
+        cl.error = EXCLUDED_NOTE if reason == "excluded" else "Unsubscribed earlier, so we won't email them."
+        cl.save(update_fields=["stage", "error", "credits_spent", "updated_at"])
+        return cl
+
     if not is_event_lead(cl) and campaign.icp_id and not (cl.preview or {}).get("site_check") and (
         (campaign.icp.filters or {}).get("site_checks")
     ):
@@ -659,11 +709,12 @@ def sync_stages(campaign: AutopilotCampaign) -> None:
         EnrollmentStatus.REPLIED: Stage.REPLIED,
         EnrollmentStatus.BOUNCED: Stage.BOUNCED,
         EnrollmentStatus.COMPLETED: Stage.FINISHED,
-        EnrollmentStatus.UNSUBSCRIBED: Stage.FINISHED,
+        EnrollmentStatus.UNSUBSCRIBED: Stage.UNSUBSCRIBED,
     }
     for status, stage in status_to_stage.items():
         lead_ids = SequenceEnrollment.objects.filter(sequence=seq, status=status).values("lead_id")
-        campaign.campaign_leads.filter(stage=Stage.ENROLLED, lead_id__in=lead_ids).update(
+        from_stages = [Stage.ENROLLED, Stage.FINISHED] if stage == Stage.UNSUBSCRIBED else [Stage.ENROLLED]
+        campaign.campaign_leads.filter(stage__in=from_stages, lead_id__in=lead_ids).update(
             stage=stage, updated_at=timezone.now()
         )
     if campaign.linkedin_sequence_id:
@@ -682,6 +733,26 @@ def approve_review(campaign: AutopilotCampaign) -> int:
         if cl.lead and enroll(campaign, cl, queue_index=idx):
             count += 1
     return count
+
+
+# "Find everyone" (sample_size 0): effectively no cap; credits, budget and
+# the segment running out stop it.
+UNLIMITED_SAMPLE = 1_000_000
+
+
+def sample_cap(campaign: AutopilotCampaign) -> int:
+    """People to find and draft before a mailbox is connected."""
+    size = campaign.sample_size if campaign.sample_size is not None else DRAFT_ONLY_CAP
+    return size or UNLIMITED_SAMPLE
+
+
+def filling_sample(campaign: AutopilotCampaign) -> bool:
+    """An autostart segment with no mailbox yet that still has people to find."""
+    if campaign.status != AutopilotCampaign.Status.DRAFT or not campaign.auto_created:
+        return False
+    if not is_draft_only(campaign) or campaign.icp.is_exhausted:
+        return False
+    return campaign.campaign_leads.filter(stage=Stage.DRAFTED).count() < sample_cap(campaign)
 
 
 def is_draft_only(campaign: AutopilotCampaign) -> bool:
@@ -729,7 +800,7 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
 
     # Drafted leads wait (not enrolled) under review_first or without a mailbox.
     hold = draft_only or holds_for_you(campaign)
-    hold_cap = DRAFT_ONLY_CAP if draft_only else campaign.review_batch_size
+    hold_cap = sample_cap(campaign) if draft_only else campaign.review_batch_size
     if draft_only and holds_for_you(campaign):
         hold_cap = min(hold_cap, campaign.review_batch_size)
     if hold:
@@ -747,9 +818,7 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
         result.stopped = reason or "no quota"
         return result
 
-    profile = with_tone(
-        profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first()), campaign.tone
-    )
+    profile = with_tone(campaign_profile(campaign), campaign.tone)
     icp = campaign.icp
     with agent_runs.track(
         campaign.workspace_id, "scout", "Finding prospects",
@@ -996,6 +1065,19 @@ def run_active_campaigns() -> dict:
                 summary[str(campaign_id)] = res.__dict__
         except Exception:
             logger.exception("Autopilot tick failed for campaign %s", campaign_id)
+    # Segments waiting for a mailbox keep finding people up to the number you set.
+    drafts = AutopilotCampaign.objects.filter(
+        status=AutopilotCampaign.Status.DRAFT, auto_created=True, mailboxes__isnull=True
+    ).select_related("icp")
+    for campaign in drafts:
+        if not filling_sample(campaign):
+            continue
+        try:
+            res = run_campaign_locked(campaign.id, force=True)
+            if res is not None:
+                summary[str(campaign.id)] = res.__dict__
+        except Exception:
+            logger.exception("Sample tick failed for campaign %s", campaign.id)
     return summary
 
 
@@ -1009,7 +1091,7 @@ def campaign_stats(campaign: AutopilotCampaign) -> dict:
     sourced = sum(counts.values())
     enrolled_like = sum(counts.get(s, 0) for s in (
         Stage.ENROLLED, Stage.REPLIED, Stage.INTERESTED, Stage.MEETING, Stage.NOT_INTERESTED,
-        Stage.BOUNCED, Stage.FINISHED,
+        Stage.BOUNCED, Stage.FINISHED, Stage.UNSUBSCRIBED,
     ))
     sent = replied = positive = meetings = 0
     seq = campaign.email_sequence
@@ -1040,6 +1122,8 @@ def campaign_stats(campaign: AutopilotCampaign) -> dict:
         "positive": positive,
         "meetings": meetings,
         "waiting": counts.get(Stage.DRAFTED, 0),
+        "unsubscribed": counts.get(Stage.UNSUBSCRIBED, 0),
+        "excluded": counts.get(Stage.EXCLUDED, 0),
         "credits_spent": str(campaign.credits_spent),
     }
 
@@ -1071,18 +1155,114 @@ def _html_to_text(body_html: str) -> str:
     return unescape(re.sub(r"<[^>]+>", "", text.replace("<br>", "\n"))).strip()
 
 
-def waiting_drafts(campaign: AutopilotCampaign) -> list[dict]:
+def mask_email(email: str) -> str:
+    """ "tom.farah@silverworks.io" -> "t•••••••@s••••••••.io": enough to tell
+    people apart, not enough to copy into another tool."""
+    email = (email or "").strip()
+    if "@" not in email:
+        return ""
+    local, domain = email.split("@", 1)
+    name, _, tld = domain.rpartition(".")
+    dot = "•"
+    return f"{local[:1]}{dot * max(3, len(local) - 1)}@{name[:1]}{dot * max(3, len(name) - 1)}.{tld}" if name else f"{local[:1]}{dot * 3}@{domain}"
+
+
+def send_cost() -> Decimal:
+    """Credits "Send now" takes for one person."""
+    return credits.action_cost(credits.ACTION_EMAIL_SEND)
+
+
+def send_now(campaign: AutopilotCampaign, cl: CampaignLead, *, user_id=None) -> SequenceEnrollment:
+    """Send this person's next email now instead of waiting for the schedule.
+    A person still waiting (drafted) joins the sequence first. Raises
+    ValueError (nothing to send) or credits.InsufficientCredits."""
+    from django.db import transaction
+
+    if cl.lead is None or not campaign.email_sequence_id:
+        raise ValueError("This person has no emails to send.")
+    if cl.stage not in (Stage.DRAFTED, Stage.ENROLLED):
+        raise ValueError("This person can't be emailed now.")
+    if not healthy_mailboxes(campaign):
+        raise NoMailboxError("Connect a mailbox before sending.")
+
+    reservation = credits.reserve(campaign.workspace_id, credits.ACTION_EMAIL_SEND, campaign=campaign, reference=str(cl.id)) if send_cost() > 0 else None
+    try:
+        if cl.stage == Stage.DRAFTED and not enroll(campaign, cl):
+            raise ValueError("This person can't be emailed (unsubscribed, excluded or no email).")
+        enrollment = (
+            SequenceEnrollment.objects.filter(
+                sequence_id=campaign.email_sequence_id, lead=cl.lead, status=EnrollmentStatus.ACTIVE
+            ).order_by("-enrolled_at").first()
+        )
+        if not enrollment:
+            raise ValueError("Every email to this person has gone out.")
+    except Exception:
+        if reservation:
+            credits.release(reservation)
+        raise
+    if reservation:
+        credits.confirm(reservation, user_id=user_id)
+    ensure_sequence_active(campaign)
+    enrollment.next_send_at = timezone.now()
+    enrollment.save(update_fields=["next_send_at"])
+    from apps.email_campaigns.tasks import send_sequence_step_task
+
+    eid = str(enrollment.id)
+    transaction.on_commit(lambda: send_sequence_step_task.delay(eid))
+    return enrollment
+
+
+class NoMailboxError(ValueError):
+    pass
+
+
+def sent_steps(campaign: AutopilotCampaign, lead_ids) -> dict[str, set[int]]:
+    """lead id -> the sequence steps already sent (or on their way) to them."""
+    if not campaign.email_sequence_id:
+        return {}
+    rows = EmailSendLog.objects.filter(
+        sequence_enrollment__sequence_id=campaign.email_sequence_id,
+        lead_id__in=list(lead_ids),
+        status__in=[SendLogStatus.SENT, SendLogStatus.QUEUED],
+    ).values_list("lead_id", "sequence_step__step_order")
+    out: dict[str, set[int]] = {}
+    for lead_id, order in rows:
+        if order is not None:
+            out.setdefault(str(lead_id), set()).add(order)
+    return out
+
+
+def campaign_profile(campaign: AutopilotCampaign) -> dict:
+    """The company Quill writes this segment's emails for: the one its setup
+    run learned (so each website's segments pitch that website), else the
+    workspace profile."""
+    job = campaign.autostart_jobs.exclude(company={}).order_by("-started_at").first()
+    if job and (job.company.get("offering") or job.company.get("summary")):
+        keys = ("company_name", "summary", "offering", "value_props", "proof_points", "tone")
+        return {k: job.company.get(k, [] if k in ("value_props", "proof_points") else "") for k in keys}
+    return profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first())
+
+
+def waiting_drafts(campaign: AutopilotCampaign, *, live: bool = False) -> list[dict]:
     """People found for this segment who wait for you (manual: to write and
     send; review first: to approve), with each step's current email as plain
     text. Placeholders ({lead_first_name}, {sender_name}...) are kept: they are
-    filled in when the email is sent."""
+    filled in when the email is sent.
+
+    With live, people already in the sequence are listed too, and each email
+    says whether it was sent: the ones still to come can be edited."""
     from apps.email_campaigns.services.template_render import step_content_for_lead
 
     steps = list(campaign.email_sequence.steps.order_by("step_order")) if campaign.email_sequence_id else []
     out = []
-    rows = campaign.campaign_leads.filter(stage=Stage.DRAFTED).exclude(lead=None).select_related("lead")
-    for cl in rows.order_by("created_at"):
+    stages = [Stage.DRAFTED, Stage.ENROLLED] if live else [Stage.DRAFTED]
+    rows = list(
+        campaign.campaign_leads.filter(stage__in=stages).exclude(lead=None).select_related("lead").order_by("created_at")
+    )
+    sent = sent_steps(campaign, [cl.lead_id for cl in rows]) if live else {}
+    for cl in rows:
         lead = cl.lead
+        done = sent.get(str(lead.id), set())
         emails = []
         for step in steps:
             subject, body_html = step_content_for_lead(step, lead)
@@ -1091,14 +1271,19 @@ def waiting_drafts(campaign: AutopilotCampaign) -> list[dict]:
                 "delay_days": step.delay_days,
                 "subject": subject,
                 "body": _html_to_text(body_html.replace("{personalized_line}", "")),
+                "sent": step.step_order in done,
             })
         out.append({
             "id": str(cl.id),
+            "stage": cl.stage,
             "lead_id": str(lead.id),
             "name": lead.display_name or " ".join(x for x in (lead.first_name, lead.last_name) if x),
             "title": lead.job_title,
             "company": lead.company,
-            "email": lead.email or "",
+            # Hidden: the team sends from here, the address isn't for copying out.
+            "email": mask_email(lead.email or ""),
+            "opener": (cl.personalization or {}).get("opener") or "",
+            "written_by": (cl.personalization or {}).get("written_by") or "",
             "emails": emails,
         })
     return out
@@ -1109,15 +1294,21 @@ def save_manual_emails(campaign: AutopilotCampaign, cl: CampaignLead, emails: li
     the sequence sends exactly these. emails: [{step, subject, body}]."""
     from apps.outbound.services.campaign_builder import text_to_html
 
-    if cl.stage != Stage.DRAFTED or cl.lead is None or not campaign.email_sequence_id:
+    if cl.lead is None or not campaign.email_sequence_id:
+        raise ValueError("This person isn't waiting for emails.")
+    live = cl.stage == Stage.ENROLLED
+    if cl.stage != Stage.DRAFTED and not (live and not send):
         raise ValueError("This person isn't waiting for emails.")
     orders = set(campaign.email_sequence.steps.values_list("step_order", flat=True))
+    done = sent_steps(campaign, [cl.lead_id]).get(str(cl.lead_id), set()) if live else set()
     steps = {}
     for e in emails:
         order = int(e.get("step") or 0)
         subject, body = str(e.get("subject") or "").strip(), str(e.get("body") or "").strip()
         if order not in orders:
             continue
+        if order in done:
+            raise ValueError(f"Email {order} was already sent, so it can't be changed.")
         if not subject or not body:
             raise ValueError(f"Email {order} needs a subject and a message.")
         steps[str(order)] = {"subject": subject[:500], "body_html": text_to_html(body)}

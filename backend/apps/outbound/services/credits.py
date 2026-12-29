@@ -33,6 +33,7 @@ ACTION_PROSPECT_UNLOCK = "outbound_prospect_unlock"
 ACTION_AI_PERSONALIZE = "outbound_ai_personalize"
 ACTION_REPLY_AI = "outbound_reply_ai"
 ACTION_AGENT_COMMAND = "outbound_agent_command"
+ACTION_EMAIL_SEND = "outbound_email_send"
 
 
 class InsufficientCredits(Exception):

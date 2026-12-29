@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Pause,
   PenLine,
+  Pencil,
   Play,
   Send,
   Sparkles,
@@ -669,11 +670,16 @@ export function AgentConsole({
               </p>
               <h1 className="mt-1 text-xl font-semibold tracking-tight text-gray-950 dark:text-foreground sm:text-2xl">{story.title}</h1>
             </div>
-            {onEdit ? (
-              <Button variant="ghost" size="sm" className="hidden shrink-0 text-muted-foreground sm:inline-flex" onClick={onEdit}>
-                Change website
+            <div className="flex shrink-0 items-center gap-1">
+              {onEdit ? (
+                <Button variant="ghost" size="sm" className="hidden text-muted-foreground sm:inline-flex" onClick={onEdit}>
+                  Change website
+                </Button>
+              ) : null}
+              <Button asChild size="sm" variant="outline" className="gap-1.5 bg-white dark:bg-card">
+                <Link href={workspacePath(workspaceId, "/project")}><Pencil className="h-3.5 w-3.5" /> Edit project</Link>
               </Button>
-            ) : null}
+            </div>
           </div>
 
           {/* Atlas briefs you */}

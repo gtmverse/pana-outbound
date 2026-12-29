@@ -19,7 +19,7 @@ from apps.outbound.services import agent_events as ev
 Stage = CampaignLead.Stage
 Action = ReplyTriage.Action
 AFTER_ENROLL = {Stage.ENROLLED, Stage.REPLIED, Stage.INTERESTED, Stage.MEETING, Stage.NOT_INTERESTED,
-                Stage.BOUNCED, Stage.FINISHED}
+                Stage.BOUNCED, Stage.FINISHED, Stage.UNSUBSCRIBED}
 
 
 class Command(BaseCommand):

@@ -14,6 +14,7 @@ import { IcpReview, type IcpMode } from "@/components/outbound/icp-review";
 import { LIME_BTN, SETUP_STEPS, SetupFooter, SetupStepper, type SetupStepId } from "@/components/outbound/setup-ui";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { CharCount } from "@/components/ui/char-count";
 import {
   IcpEditor,
   Panel,
@@ -22,7 +23,10 @@ import { useWorkspaceId } from "@/lib/useWorkspaceId";
 import { useAccess } from "@/lib/permissions";
 import { workspacePath } from "@/lib/workspacePath";
 import { cn } from "@/lib/utils";
+import { readSetupDraft, writeSetupDraft } from "@/lib/setupDraft";
 import {
+  EMPTY_BUDGET,
+  ICP_TEXT_LIMIT,
   EMPTY_ICP_DRAFT,
   errorMessage,
   listResults,
@@ -385,6 +389,30 @@ function SetupFlow({
         toast.error(errorMessage(err, "Couldn’t start this segment. Pick mailboxes and budget instead."));
       }
     }
+    if (workspaceId) {
+      // Review first: save it as a draft segment now, so it shows under your
+      // segments straight away, then finish it (mailboxes, budget, launch) on
+      // its draft page. Quill writes the emails while it saves.
+      const writing = toast.loading("Saving your segment. Quill is writing the emails…");
+      try {
+        const mailboxes = await outbound.listMailboxes(workspaceId).catch(() => []);
+        const campaign = await outbound.autoCreateCampaign(workspaceId, {
+          icp_id: icpId,
+          mailbox_ids: mailboxes.filter((m) => m.status === "connected").map((m) => m.id),
+          mode: "review_first",
+          draft: true,
+          budget: EMPTY_BUDGET,
+        });
+        void globalMutate(["outbound-campaigns", workspaceId]);
+        void mutateIcps();
+        toast.success("Saved as a draft segment. Check the emails, then launch.", { id: writing });
+        await router.push(workspacePath(workspaceId, `/sequences/${campaign.id}`));
+        return;
+      } catch (err) {
+        // The targeting is saved: carry on in the launch step instead.
+        toast.error(errorMessage(err, "Couldn’t save the segment yet. Finish it here."), { id: writing });
+      }
+    }
     await mutateIcps();
     setSelectedIcpId(icpId);
     setIcpMode("suggested");
@@ -395,6 +423,33 @@ function SetupFlow({
 
   // --- launch
   const selectedIcp = icps.find((i) => i.id === selectedIcpId) ?? null;
+
+  // Come back to the step the user left (e.g. after connecting a mailbox or
+  // LinkedIn, or a reload), unless a link asked for something else.
+  type FlowDraft = { step: Step; selectedIcpId: string | null; icpMode: IcpMode; fromSearch: boolean };
+  const [flowRestored, setFlowRestored] = useState(false);
+  useEffect(() => {
+    if (!router.isReady || !workspaceId || flowRestored) return;
+    const q = router.query;
+    const linked = q.q || q.site || q.icp || q.intent;
+    const saved = linked ? null : readSetupDraft<FlowDraft>(workspaceId, "flow");
+    if (saved && (saved.step === "icp" || (saved.step === "launch" && saved.selectedIcpId))) {
+      setSelectedIcpId(saved.selectedIcpId);
+      setIcpMode(saved.icpMode || "suggested");
+      setFromSearch(!!saved.fromSearch);
+      setStep(saved.step);
+    }
+    setFlowRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, workspaceId]);
+  useEffect(() => {
+    if (!flowRestored || !workspaceId) return;
+    if (step === "icp" || step === "launch") {
+      writeSetupDraft(workspaceId, "flow", { step, selectedIcpId, icpMode, fromSearch } satisfies FlowDraft);
+    } else {
+      writeSetupDraft(workspaceId, "flow", null);
+    }
+  }, [flowRestored, workspaceId, step, selectedIcpId, icpMode, fromSearch]);
 
   const skipToIcp = () => {
     setProfile(
@@ -546,9 +601,12 @@ function SetupFlow({
                   value={describeText}
                   onChange={(e) => setDescribeText(e.target.value)}
                   placeholder="Heads of Sales and RevOps at 50–500 person B2B SaaS companies in the US and UK that use HubSpot"
+                  aria-invalid={describeText.length > ICP_TEXT_LIMIT}
+                  className={describeText.length > ICP_TEXT_LIMIT ? "border-red-300 focus-visible:ring-red-200" : undefined}
                 />
-                <div className="mt-3 flex justify-end">
-                  <Button onClick={() => void draftFromText()} disabled={drafting || !describeText.trim()} className="gap-2">
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <CharCount value={describeText} limit={ICP_TEXT_LIMIT} />
+                  <Button onClick={() => void draftFromText()} disabled={drafting || !describeText.trim() || describeText.length > ICP_TEXT_LIMIT} className="gap-2">
                     {drafting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                     {drafting ? "Building…" : "Build ICP"}
                   </Button>

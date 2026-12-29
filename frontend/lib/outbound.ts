@@ -137,8 +137,16 @@ export type CampaignDraft = {
   name: string;
   title: string;
   company: string;
+  /** Hidden (t•••@s•••.io): the team sends from here, the address isn't for copying. */
   email: string;
-  emails: { step: number; delay_days: number; subject: string; body: string }[];
+  /** Quill's first line for this person (the {personalized_line}). */
+  opener?: string;
+  /** "you" once you edited this person's emails. */
+  written_by?: string;
+  /** "drafted" (waiting) or "enrolled" (in the sequence; listed with live). */
+  stage?: string;
+  /** sent: this email already went out (live only), so it can't change. */
+  emails: { step: number; delay_days: number; subject: string; body: string; sent?: boolean }[];
 };
 
 export type CampaignBudget = {
@@ -158,6 +166,10 @@ export type CampaignStats = {
   meetings: number;
   /** Found and waiting for you (approval, or your emails in manual mode). */
   waiting?: number;
+  /** Unsubscribed from this segment's emails (link or reply). */
+  unsubscribed?: number;
+  /** Stopped or skipped: on the do-not-contact list. */
+  excluded?: number;
   credits_spent: number | string;
 };
 
@@ -176,6 +188,8 @@ export type Campaign = {
   budget: CampaignBudget;
   stats: CampaignStats;
   review_batch_size?: number;
+  /** Before a mailbox: people to find and draft first (0 = the whole segment). */
+  sample_size?: number;
   review_approved?: boolean;
   performance?: SegmentPerformance;
   capacity_weight?: number | string;
@@ -233,8 +247,10 @@ export type CampaignLeadStage =
   | "meeting"
   | "not_interested"
   | "bounced"
+  | "unsubscribed"
   | "finished"
   | "skipped"
+  | "excluded"
   | "failed";
 
 export type CampaignLead = {
@@ -310,9 +326,24 @@ export const EMPTY_BUDGET: CampaignBudget = {
 /* ---------- Autostart: website in, running agent out ---------- */
 
 export type AutostartStepKey = "learn" | "segments" | "prospects" | "emails" | "send";
-export type AutostartStepStatus = "pending" | "running" | "done" | "failed" | "blocked";
+export type AutostartStepStatus = "pending" | "running" | "done" | "failed" | "blocked" | "review";
 export type AutostartJobStatus = "running" | "waiting" | "done" | "failed";
-export type AutostartBlocker = "" | "mailbox" | "credits";
+export type AutostartBlocker = "" | "mailbox" | "credits" | "review";
+
+export type AutostartChatMessage = { role: "user" | "atlas"; text: string; at: string };
+
+/** While autostart waits for you: the segments Atlas proposed, to pick, edit and approve. */
+export type AutostartReview = {
+  approved: boolean;
+  segments: (Icp & { fit_score?: number | null })[];
+  booking_url: string;
+  chat: AutostartChatMessage[];
+  max_segments: number;
+  /** People to find per segment before a mailbox (0 = all). */
+  sample_size?: number;
+  cost_per_lead?: number;
+  has_mailbox?: boolean;
+};
 
 export type AutostartStep = {
   key: AutostartStepKey;
@@ -332,6 +363,53 @@ export type AutostartJob = {
   finished_at?: string | null;
   campaign_ids: string[];
   steps: AutostartStep[];
+  review?: AutostartReview | null;
+  /** What Atlas learned about this run's company (the workspace profile holds only the latest site). */
+  company?: Partial<CompanyProfile>;
+};
+
+export type ProjectRun = {
+  id: string;
+  agent: "atlas" | "scout" | "quill" | "relay" | "echo";
+  label: string;
+  detail: string;
+  result: string;
+  status: "running" | "done" | "failed";
+  done: number;
+  total: number | null;
+  segment: string;
+  started_at: string;
+  finished_at: string | null;
+};
+
+export type ProjectSegmentStats = {
+  id: string;
+  name: string;
+  status: CampaignStatus;
+  auto_created: boolean;
+  pause_reason: string;
+  found: number;
+  written: number;
+  waiting: number;
+  sent: number;
+  opened: number;
+  replied: number;
+  positive: number;
+  meetings: number;
+  bounced: number;
+  unsubscribed: number;
+  credits_spent: string;
+  last_run_at: string | null;
+};
+
+export type ProjectOverview = {
+  site: string;
+  segments: ProjectSegmentStats[];
+  totals: Omit<ProjectSegmentStats, "id" | "name" | "status" | "auto_created" | "pause_reason" | "last_run_at"> & { segments: number; companies: number };
+  daily: { date: string; found: number; sent: number; replies: number }[];
+  running: ProjectRun[];
+  finished: ProjectRun[];
+  activity: { id: string; agent: ProjectRun["agent"]; kind: string; text: string; segment: string; at: string }[];
 };
 
 export type AutostartInput = {
@@ -750,6 +828,9 @@ function isNotFound(err: unknown): boolean {
   return e?.status === 404 || e?.response?.status === 404;
 }
 
+/** Longest "describe your ideal customer" text the API takes (ICPFromTextSerializer). */
+export const ICP_TEXT_LIMIT = 2000;
+
 const base = (workspaceId: string) => `/v1/${workspaceId}/outbound`;
 
 /** Lists come back paginated or as a bare array depending on the endpoint. */
@@ -783,7 +864,106 @@ export type LockedProspect = {
 
 export type LockedProspects = { count: number; results: LockedProspect[] };
 
+/* ------------------------------------------------------------------ */
+/* Do not contact                                                      */
+/* ------------------------------------------------------------------ */
+
+export type ExclusionKind = "email" | "domain";
+
+export type Exclusion = {
+  id: string;
+  kind: ExclusionKind;
+  value: string;
+  source: "upload" | "manual";
+  list_name: string;
+  created_at: string;
+};
+
+export type ExclusionSummary = {
+  emails: number;
+  domains: number;
+  unsubscribed: number;
+  /** Prospects stopped or skipped because of the list. */
+  excluded_prospects: number;
+};
+
+export type ExclusionPreview = {
+  emails: number;
+  domains: number;
+  new: number;
+  already: number;
+  unreadable: number;
+  personal_domains: string[];
+  truncated: boolean;
+  matched_prospects: number;
+  sample: string[];
+};
+
+export type ExclusionResult = {
+  added: number;
+  already: number;
+  unreadable: number;
+  personal_domains: string[];
+  truncated: boolean;
+  stopped_prospects: number;
+  summary: ExclusionSummary;
+};
+
+export type Unsubscribe = {
+  id: string;
+  email: string;
+  source: "link" | "manual" | "bounce" | "reply";
+  unsubscribed_at: string | null;
+  lead_id: string | null;
+  name: string;
+  company: string;
+  title: string;
+  segment: { id: string; name: string } | null;
+  step_order: number | null;
+  subject: string;
+  sent_at: string | null;
+};
+
+export type ExclusionInput = { file?: File; text?: string; list_name?: string };
+
+function exclusionBody(input: ExclusionInput, dryRun: boolean): FormData | Record<string, unknown> {
+  if (input.file) {
+    const form = new FormData();
+    form.append("file", input.file);
+    if (input.list_name) form.append("list_name", input.list_name);
+    if (dryRun) form.append("dry_run", "1");
+    return form;
+  }
+  return { text: input.text ?? "", list_name: input.list_name ?? "", ...(dryRun ? { dry_run: true } : {}) };
+}
+
+function query(params: Record<string, string | number | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
 export const outbound = {
+  /** The do-not-contact list, with counts for the whole workspace. */
+  listExclusions: (
+    ws: string,
+    params: { q?: string; kind?: ExclusionKind | ""; page?: number } = {},
+  ): Promise<Paginated<Exclusion> & { summary: ExclusionSummary }> =>
+    apiClient.get(`${base(ws)}/exclusions/${query(params)}`),
+  /** What adding this list would do. Changes nothing. */
+  previewExclusions: (ws: string, input: ExclusionInput): Promise<ExclusionPreview> =>
+    apiClient.post(`${base(ws)}/exclusions/`, exclusionBody(input, true)),
+  /** Save the list; prospects on it stop at once. */
+  addExclusions: (ws: string, input: ExclusionInput): Promise<ExclusionResult> =>
+    apiClient.post(`${base(ws)}/exclusions/`, exclusionBody(input, false)),
+  removeExclusions: (ws: string, ids: string[]): Promise<{ removed: number; summary: ExclusionSummary }> =>
+    apiClient.delete(`${base(ws)}/exclusions/`, { body: JSON.stringify({ ids }) }),
+  listUnsubscribes: (
+    ws: string,
+    params: { q?: string; page?: number } = {},
+  ): Promise<Paginated<Unsubscribe> & { summary: ExclusionSummary }> =>
+    apiClient.get(`${base(ws)}/unsubscribes/${query(params)}`),
   /** Icons the websites behind this workspace's segments declare for themselves. */
   siteIcons: (ws: string): Promise<{ icons: Record<string, string> }> => apiClient.get(`${base(ws)}/site-icons/`),
   getCompanyProfile: (ws: string): Promise<CompanyProfile> =>
@@ -863,8 +1043,18 @@ export const outbound = {
   saveCampaignSequence: (ws: string, id: string, steps: ChannelStep[]): Promise<{ steps: ChannelStep[]; locked: boolean }> =>
     apiClient.put(`${base(ws)}/campaigns/${id}/sequence/`, { channel_steps: steps }),
   /** People waiting for you in a segment, with their emails. */
-  listCampaignDrafts: (ws: string, id: string): Promise<{ mode: CampaignMode; drafts: CampaignDraft[] }> =>
-    apiClient.get(`${base(ws)}/campaigns/${id}/drafts/`),
+  /** live: also people already in the sequence, whose unsent emails can still change. */
+  listCampaignDrafts: (ws: string, id: string, opts?: { live?: boolean }): Promise<{
+    mode: CampaignMode;
+    drafts: CampaignDraft[];
+    /** Credits "Send now" takes for one person. */
+    send_cost?: string;
+    /** Credits finding one person took (already spent). */
+    lead_cost?: string;
+    /** A mailbox can send for this segment. */
+    can_send?: boolean;
+  }> =>
+    apiClient.get(`${base(ws)}/campaigns/${id}/drafts/${opts?.live ? "?live=1" : ""}`),
   /** Manual: save the emails you wrote for one person; send=true schedules them. */
   saveCampaignDraft: (
     ws: string,
@@ -873,12 +1063,15 @@ export const outbound = {
     data: { emails: { step: number; subject: string; body: string }[]; send: boolean },
   ): Promise<{ id: string; stage: string }> =>
     apiClient.post(`${base(ws)}/campaigns/${id}/drafts/${draftId}/`, data),
+  /** Send this person's next email now (they join the sequence if they were waiting). */
+  sendDraftNow: (ws: string, id: string, draftId: string): Promise<{ id: string; stage: string; step: number; cost: string }> =>
+    apiClient.post(`${base(ws)}/campaigns/${id}/drafts/${draftId}/send-now/`, {}),
   getCampaignEstimate: (ws: string, id: string): Promise<CampaignEstimate> =>
     apiClient.get(`${base(ws)}/campaigns/${id}/estimate/`),
   listCampaignLeads: (
     ws: string,
     id: string,
-    params: { stage?: string; page?: number; q?: string },
+    params: { stage?: string; page?: number; q?: string; page_size?: number },
   ): Promise<Paginated<CampaignLead> & { stage_counts?: Partial<Record<CampaignLeadStage, number>> }> =>
     apiClient.get(`${base(ws)}/campaigns/${id}/leads/`, {
       params: Object.fromEntries(
@@ -899,15 +1092,28 @@ export const outbound = {
     apiClient.get(`${base(ws)}/accounts/${id}/`),
 
   /** Current autostart job, or null when none has run (404 also maps to null). */
-  getAutostart: async (ws: string): Promise<AutostartJob | null> => {
+  /** The newest setup run; with site (a host like "acme.io"), the newest for that website. */
+  getAutostart: async (ws: string, opts?: { site?: string | null }): Promise<AutostartJob | null> => {
     try {
-      const data = await apiClient.get(`${base(ws)}/autostart/`);
+      const data = await apiClient.get(`${base(ws)}/autostart/${opts?.site ? `?site=${encodeURIComponent(opts.site)}` : ""}`);
       return data && (data as AutostartJob).id ? (data as AutostartJob) : null;
     } catch (err) {
       if (isNotFound(err)) return null;
       throw err;
     }
   },
+  /** Run these segments (and save the meeting link; "" clears it). */
+  approveAutostart: (ws: string, jobId: string, data: { icp_ids: string[]; booking_url?: string; sample_size?: number }): Promise<AutostartJob> =>
+    apiClient.post(`${base(ws)}/autostart/${jobId}/approve/`, data),
+  /** Ask Atlas to change, add or drop the proposed segments. */
+  /** One project (a website's segments): running now, done, analytics. */
+  getProjectOverview: (ws: string, site: string): Promise<ProjectOverview> =>
+    apiClient.get(`${base(ws)}/project/?site=${encodeURIComponent(site)}`),
+  /** Change what one project (setup run) knows about its company. */
+  saveAutostartCompany: (ws: string, jobId: string, data: Partial<CompanyProfile>): Promise<AutostartJob> =>
+    apiClient.post(`${base(ws)}/autostart/${jobId}/company/`, data),
+  chatAutostart: (ws: string, jobId: string, message: string): Promise<{ reply: string; review: AutostartReview }> =>
+    apiClient.post(`${base(ws)}/autostart/${jobId}/chat/`, { message }),
   startAutostart: (ws: string, data: AutostartInput): Promise<AutostartJob> =>
     apiClient.post(`${base(ws)}/autostart/`, data),
 
@@ -1042,8 +1248,10 @@ export const STAGE_LABEL: Record<CampaignLeadStage, string> = {
   meeting: "Meeting booked",
   not_interested: "Not interested",
   bounced: "Bounced",
+  unsubscribed: "Unsubscribed",
   finished: "Finished",
   skipped: "Skipped",
+  excluded: "Do not contact",
   failed: "Failed",
 };
 

@@ -459,9 +459,9 @@ def _apply(
 
         email = (getattr(ctx.lead, "email", "") or ctx.reply.from_email or "").strip()
         if email:
-            record_unsubscribe(triage.workspace_id, email, source=UnsubscribeSource.MANUAL)
+            record_unsubscribe(triage.workspace_id, email, source=UnsubscribeSource.REPLY)
         _stop(enrollment, status=EnrollmentStatus.UNSUBSCRIBED)
-        _set_stage(cl, Stage.NOT_INTERESTED)
+        _set_stage(cl, Stage.UNSUBSCRIBED)
         triage.action = Action.STOPPED
     elif intent in PAUSE_INTENTS:
         resume = _parse_return_date(return_date)

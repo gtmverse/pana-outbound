@@ -9,7 +9,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from apps.billing.models import WorkspaceCreditBalance
-from apps.email_campaigns.models import MailboxConnection
+from apps.email_campaigns.models import EmailUnsubscribe, MailboxConnection
 
 logger = logging.getLogger(__name__)
 
@@ -90,3 +90,17 @@ def credits_added(sender, instance: WorkspaceCreditBalance, **kwargs):
             logger.exception("Resuming autopilot after top-up failed for %s", workspace_id)
 
     transaction.on_commit(run)
+
+
+@receiver(post_save, sender=EmailUnsubscribe, dispatch_uid="outbound_prospect_unsubscribed")
+def prospect_unsubscribed(sender, instance: EmailUnsubscribe, created: bool, **kwargs):
+    """Unsubscribed (link, reply, or added by hand): show it on the prospect
+    in every segment. Sending already stopped in the email app."""
+    if kwargs.get("raw") or not created:
+        return
+    from apps.outbound.services.exclusions import on_unsubscribed
+
+    try:
+        on_unsubscribed(instance.workspace_id, instance.email)
+    except Exception:
+        logger.exception("Marking prospects unsubscribed failed for %s", instance.pk)

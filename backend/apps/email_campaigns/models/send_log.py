@@ -91,6 +91,7 @@ class EmailSendLog(models.Model):
     tracking_token = models.CharField(max_length=64, blank=True, default='', db_index=True)
     opened_at = models.DateTimeField(null=True, blank=True)
     clicked_at = models.DateTimeField(null=True, blank=True)
+    unsubscribed_at = models.DateTimeField(null=True, blank=True)
     replied_at = models.DateTimeField(null=True, blank=True)
     bounced_at = models.DateTimeField(null=True, blank=True)
     bounce_type = models.CharField(

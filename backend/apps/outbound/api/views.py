@@ -11,6 +11,7 @@ from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -155,7 +156,7 @@ class AutostartView(OutboundView, APIView):
 
         from apps.outbound.services.autostart import job_payload, latest_job
 
-        payload = job_payload(latest_job(workspace_id))
+        payload = job_payload(latest_job(workspace_id, site=request.query_params.get("site") or None))
         if payload is None:  # DRF renders None as an empty body
             return HttpResponse("null", content_type="application/json")
         return Response(payload)
@@ -195,8 +196,76 @@ class AutostartView(OutboundView, APIView):
             website_url=url,
             description=description,
             booking_url=(data.get("booking_url") or "").strip(),
+            review=data.get("review", True),
         )
         return Response(autostart.job_payload(job), status=status.HTTP_202_ACCEPTED)
+
+
+class AutostartReviewView(OutboundView, APIView):
+    """While autostart waits for your review of the segments Atlas proposed:
+
+    POST approve/ {icp_ids, booking_url?}: run these segments (and save the
+      meeting link, blank to clear it). Segments are edited with icps/<id>/.
+    POST chat/ {message}: ask Atlas to change, add or drop segments.
+    """
+
+    area = "segments"
+    method_actions = {"POST": "create"}
+
+    def post(self, request, workspace_id, job_id, action):
+        from apps.outbound.services import autostart
+
+        job = get_object_or_404(AutostartJob, pk=job_id, workspace_id=workspace_id)
+        try:
+            if action == "approve":
+                ids = request.data.get("icp_ids") if isinstance(request.data, dict) else None
+                if not isinstance(ids, list):
+                    return _error("Pick at least one segment to start.")
+                booking = request.data.get("booking_url")
+                autostart.approve(
+                    job, ids, booking_url=None if booking is None else str(booking),
+                    sample_size=request.data.get("sample_size"),
+                )
+                job.refresh_from_db()
+                return Response(autostart.job_payload(job))
+            if action == "chat":
+                result = autostart.chat(job, str(request.data.get("message") or ""), user=request.user)
+                return Response(result)
+        except autostart.ReviewError as exc:
+            return _error(str(exc), exc.status)
+        return _error("Unknown action.", status.HTTP_404_NOT_FOUND)
+
+
+class ProjectOverviewView(OutboundView, APIView):
+    """GET ?site=<host>: one project at a glance (running now, done, analytics)."""
+
+    area = "segments"
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services.project_overview import project_overview
+
+        site = (request.query_params.get("site") or "").strip()
+        if not site:
+            return _error("Pick a project.")
+        return Response(project_overview(workspace_id, site))
+
+
+class AutostartCompanyView(OutboundView, APIView):
+    """POST {company_name, summary, offering, ...}: change what a run's project
+    knows about its company. Quill writes that project's new emails from it."""
+
+    area = "segments"
+    method_actions = {"POST": "edit"}
+
+    def post(self, request, workspace_id, job_id):
+        from apps.outbound.services import autostart
+
+        job = get_object_or_404(AutostartJob, pk=job_id, workspace_id=workspace_id)
+        try:
+            autostart.update_company(job, request.data if isinstance(request.data, dict) else {})
+        except autostart.ReviewError as exc:
+            return _error(str(exc))
+        return Response(autostart.job_payload(job))
 
 
 # ------------------------------------------------------- event prospecting
@@ -736,9 +805,20 @@ class CampaignDetailView(OutboundView, APIView):
         if "tone" in data:
             campaign.tone = data["tone"].strip()
             fields.append("tone")
+        grow = False
+        if "sample_size" in data and data["sample_size"] != campaign.sample_size:
+            campaign.sample_size = data["sample_size"]
+            fields.append("sample_size")
+            grow = True
         fields += _apply_budget(campaign, data.get("budget") or {})
         if fields:
             campaign.save(update_fields=[*fields, "updated_at"])
+        if grow and autopilot.filling_sample(campaign):
+            # Find the extra people now instead of at the next scheduled run.
+            from apps.outbound.tasks import run_autopilot_campaign
+
+            cid = str(campaign.id)
+            transaction.on_commit(lambda: run_autopilot_campaign.delay(cid, force=True))
         if "mailbox_ids" in data:
             mailboxes = list(MailboxConnection.objects.filter(workspace_id=workspace_id, id__in=data["mailbox_ids"]))
             if not mailboxes:
@@ -796,7 +876,18 @@ class CampaignActionView(OutboundView, APIView):
     def post(self, request, workspace_id, campaign_id, action):
         campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
         Status = AutopilotCampaign.Status
-        if action in ("launch", "resume"):
+        if action == "resume" and campaign.status == Status.PAUSED and campaign.auto_created and not autopilot.healthy_mailboxes(campaign):
+            # Paused before a mailbox: back to finding and drafting people
+            # (as the team resume does); connecting a mailbox starts sending.
+            campaign.status = Status.DRAFT
+            campaign.pause_reason = autopilot.WAITING_MAILBOX
+            campaign.save(update_fields=["status", "pause_reason", "updated_at"])
+            if autopilot.filling_sample(campaign):
+                from apps.outbound.tasks import run_autopilot_campaign
+
+                cid = str(campaign.id)
+                transaction.on_commit(lambda: run_autopilot_campaign.delay(cid, force=True))
+        elif action in ("launch", "resume"):
             if campaign.status in (Status.COMPLETED, Status.STOPPED) and action == "resume":
                 return _error("This campaign has ended.", status.HTTP_409_CONFLICT)
             if not autopilot.healthy_mailboxes(campaign):
@@ -816,6 +907,10 @@ class CampaignActionView(OutboundView, APIView):
             cid = str(campaign.id)
             transaction.on_commit(lambda: run_autopilot_campaign.delay(cid))
         elif action == "pause":
+            if campaign.status in (Status.COMPLETED, Status.STOPPED):
+                return _error("This campaign has ended.", status.HTTP_409_CONFLICT)
+            if campaign.status == Status.DRAFT and not campaign.auto_created:
+                return _error("This segment hasn't started yet.", status.HTTP_409_CONFLICT)
             campaign.status = Status.PAUSED
             campaign.pause_reason = autopilot.PAUSE_BY_USER
             campaign.save(update_fields=["status", "pause_reason", "updated_at"])
@@ -854,12 +949,22 @@ class CampaignSequenceView(OutboundView, APIView):
 
 
 class CampaignDraftsView(OutboundView, APIView):
-    """GET: people waiting for you in this segment, with their emails."""
+    """GET: people waiting for you in this segment, with their emails.
+    ?live=1 adds the people already in the sequence (their unsent emails
+    can still be edited)."""
     area = "segments"
 
     def get(self, request, workspace_id, campaign_id):
         campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
-        return Response({"mode": campaign.mode, "drafts": autopilot.waiting_drafts(campaign)})
+        live = request.query_params.get("live") in ("1", "true")
+        return Response({
+            "mode": campaign.mode,
+            "drafts": autopilot.waiting_drafts(campaign, live=live),
+            # What "Send now" takes, and what finding each person already took.
+            "send_cost": str(autopilot.send_cost()),
+            "lead_cost": str(credits.cost_per_lead()),
+            "can_send": bool(autopilot.healthy_mailboxes(campaign)),
+        })
 
 
 class CampaignDraftDetailView(OutboundView, APIView):
@@ -882,6 +987,32 @@ class CampaignDraftDetailView(OutboundView, APIView):
             return _error(str(exc))
         cl.refresh_from_db()
         return Response({"id": str(cl.id), "stage": cl.stage})
+
+
+class CampaignDraftSendNowView(OutboundView, APIView):
+    """POST: send this person's next email now (they join the sequence if
+    they were waiting). Takes send_cost credits."""
+    area = "segments"
+    method_actions = {"POST": "edit"}
+
+    def post(self, request, workspace_id, campaign_id, draft_id):
+        campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
+        cl = get_object_or_404(CampaignLead.objects.select_related("lead"), pk=draft_id, campaign=campaign)
+        try:
+            enrollment = autopilot.send_now(campaign, cl, user_id=request.user.id)
+        except autopilot.NoMailboxError as exc:
+            return _error(str(exc), status.HTTP_409_CONFLICT)
+        except credits.InsufficientCredits:
+            return _error("Not enough credits to send.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        except ValueError as exc:
+            return _error(str(exc))
+        cl.refresh_from_db()
+        return Response({
+            "id": str(cl.id),
+            "stage": cl.stage,
+            "step": enrollment.current_step_order,
+            "cost": str(autopilot.send_cost()),
+        })
 
 
 class CampaignEstimateView(OutboundView, APIView):
@@ -1050,3 +1181,110 @@ class AccountDetailView(OutboundView, generics.RetrieveAPIView):
         return Account.objects.filter(workspace_id=self.kwargs["workspace_id"]).annotate(
             contacts_count=Count("contacts")
         )
+
+
+# ------------------------------------------------------------- do not contact
+
+
+class ExclusionListView(OutboundView, APIView):
+    """The workspace's do-not-contact list.
+
+    GET ?q=&kind=email|domain&page=: entries, newest first, plus counts.
+    POST (multipart "file", or JSON "text"; optional "list_name", "dry_run"):
+      read a list of emails / domains. dry_run says what it would do; without
+      it the list is saved and matching prospects are stopped at once.
+    DELETE {ids: [...]}: take entries off the list (stopped prospects stay
+      stopped; new searches may find them again).
+    """
+
+    area = "prospects"
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get(self, request, workspace_id):
+        from apps.email_campaigns.models import EmailExclusion
+        from apps.outbound.services import exclusions
+
+        qs = EmailExclusion.objects.filter(workspace_id=workspace_id)
+        kind = request.query_params.get("kind")
+        if kind in ("email", "domain"):
+            qs = qs.filter(kind=kind)
+        q = (request.query_params.get("q") or "").strip().lower()
+        if q:
+            qs = qs.filter(value__icontains=q)
+        paginator = OutboundPagination()
+        page = paginator.paginate_queryset(qs.order_by("-created_at", "value"), request, view=self)
+        rows = [
+            {
+                "id": str(e.id),
+                "kind": e.kind,
+                "value": e.value,
+                "source": e.source,
+                "list_name": e.list_name,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in page
+        ]
+        response = paginator.get_paginated_response(rows)
+        response.data["summary"] = exclusions.summary(workspace_id)
+        return response
+
+    def post(self, request, workspace_id):
+        from apps.email_campaigns.models import ExclusionSource
+        from apps.outbound.services import exclusions
+
+        upload = request.FILES.get("file")
+        list_name = str(request.data.get("list_name") or "").strip()
+        if upload:
+            if upload.size > exclusions.MAX_UPLOAD_BYTES:
+                return _error("That file is too big. Keep it under 5 MB.")
+            name = (upload.name or "").lower()
+            if not name.endswith((".csv", ".txt", ".tsv")):
+                return _error("Upload a .csv or .txt file.")
+            text = exclusions.decode_upload(upload.read())
+            list_name = list_name or upload.name or ""
+            source = ExclusionSource.UPLOAD
+        else:
+            text = str(request.data.get("text") or "")
+            source = ExclusionSource.MANUAL if len(text.split()) <= 1 else ExclusionSource.UPLOAD
+        parsed = exclusions.parse_list(text)
+        if not parsed.total:
+            message = "We couldn't find any emails or company domains in that."
+            if parsed.personal_domains:
+                message = "Personal email domains (like gmail.com) can't be excluded as a whole. Add the people's emails instead."
+            return _error(message)
+        dry_run = str(request.data.get("dry_run") or "").lower() in ("1", "true", "yes")
+        if dry_run:
+            return Response(exclusions.preview(workspace_id, parsed))
+        result = exclusions.add(workspace_id, parsed, source=source, list_name=list_name, user=request.user)
+        return Response({**result, "summary": exclusions.summary(workspace_id)}, status=status.HTTP_201_CREATED)
+
+    def delete(self, request, workspace_id):
+        from apps.email_campaigns.models import EmailExclusion
+        from apps.outbound.services import exclusions
+
+        ids = request.data.get("ids") if isinstance(request.data, dict) else None
+        if not isinstance(ids, list) or not ids:
+            return _error("Pick the entries to remove.")
+        try:
+            ids = [uuid.UUID(str(i)) for i in ids][:1000]
+        except ValueError:
+            return _error("Pick the entries to remove.")
+        removed, _ = EmailExclusion.objects.filter(workspace_id=workspace_id, pk__in=ids).delete()
+        return Response({"removed": removed, "summary": exclusions.summary(workspace_id)})
+
+
+class UnsubscribeListView(OutboundView, APIView):
+    """GET ?q=&page=: people who unsubscribed, with the segment and step
+    they unsubscribed from. They are never emailed again."""
+
+    area = "prospects"
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services import exclusions
+
+        qs = exclusions.unsubscribe_rows(workspace_id, q=request.query_params.get("q") or "")
+        paginator = OutboundPagination()
+        page = paginator.paginate_queryset(qs, request, view=self)
+        response = paginator.get_paginated_response(exclusions.serialize_unsubscribes(workspace_id, page))
+        response.data["summary"] = exclusions.summary(workspace_id)
+        return response

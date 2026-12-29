@@ -89,6 +89,8 @@ class AutostartSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=4000, required=False, allow_blank=True)
     booking_url = serializers.URLField(max_length=500, required=False, allow_blank=True)
     restart = serializers.BooleanField(required=False, default=False)
+    # Stop after proposing segments so you can pick, edit and approve them.
+    review = serializers.BooleanField(required=False, default=True)
 
     def validate(self, attrs):
         # A bare restart reuses the previous run's website/description (filled in by the view).
@@ -169,7 +171,7 @@ class CampaignSerializer(serializers.ModelSerializer):
         model = AutopilotCampaign
         fields = [
             "id", "name", "icp", "icp_name", "status", "pause_reason", "mode", "tone",
-            "mailbox_ids", "email_sequence", "budget", "stats", "review_batch_size",
+            "mailbox_ids", "email_sequence", "budget", "stats", "review_batch_size", "sample_size",
             "review_approved", "performance", "capacity_weight", "auto_created", "fit_score",
             "source_website", "channel_steps", "linkedin_sequence", "last_run_at", "created_at", "updated_at",
         ]
@@ -205,6 +207,8 @@ class CampaignUpdateSerializer(serializers.Serializer):
     tone = serializers.CharField(max_length=255, required=False, allow_blank=True)
     mailbox_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     budget = BudgetSerializer(required=False)
+    # Before a mailbox: people to find first (0 = all of them).
+    sample_size = serializers.IntegerField(required=False, min_value=0, max_value=5000)
 
 
 class AutoCreateSerializer(serializers.Serializer):
