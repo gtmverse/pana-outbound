@@ -224,6 +224,29 @@ def _model() -> str:
 _MIN_OUTPUT_TOKENS = 8000
 
 
+def raise_ai_error(exc: Exception) -> None:
+    """Turn an OpenAI SDK error into an AIError with a message people can act on."""
+    if isinstance(exc, openai.RateLimitError):
+        body = exc.body if isinstance(exc.body, dict) else {}
+        if (body.get("code") or body.get("type")) in ("insufficient_quota", "credit_balance_exhausted"):
+            logger.error("OpenAI account is out of API credits: %s", body.get("message"))
+            if settings.DEBUG:
+                # Operators running locally need the real cause; customers don't.
+                raise AIError(
+                    "The OpenAI account behind OPENAI_API_KEY has no API credits. "
+                    "Add credits at platform.openai.com/settings/organization/billing."
+                ) from exc
+            raise AIError("AI is temporarily unavailable. Please try again later.") from exc
+        logger.warning("OpenAI rate limit: %s", getattr(exc, "message", exc))
+        raise AIError("AI service is busy, try again shortly.") from exc
+    if isinstance(exc, openai.APIStatusError):
+        logger.warning("OpenAI API error %s: %s", exc.status_code, exc.message)
+        raise AIError("AI request failed.") from exc
+    if isinstance(exc, openai.APIConnectionError):
+        raise AIError("Could not reach the AI service.") from exc
+    raise exc
+
+
 def _parse(schema: type[T], *, system: str, prompt: str, effort: str = "medium", max_tokens: int = 16000) -> T:
     """One structured-output call (Responses API) validated into `schema`."""
     client = _client()
@@ -237,23 +260,8 @@ def _parse(schema: type[T], *, system: str, prompt: str, effort: str = "medium",
             max_output_tokens=max(max_tokens, _MIN_OUTPUT_TOKENS),
             store=False,
         )
-    except openai.RateLimitError as exc:
-        body = exc.body if isinstance(exc.body, dict) else {}
-        if (body.get("code") or body.get("type")) in ("insufficient_quota", "credit_balance_exhausted"):
-            logger.error("OpenAI account is out of API credits: %s", body.get("message"))
-            if settings.DEBUG:
-                # Operators running locally need the real cause; customers don't.
-                raise AIError(
-                    "The OpenAI account behind OPENAI_API_KEY has no API credits. "
-                    "Add credits at platform.openai.com/settings/organization/billing."
-                ) from exc
-            raise AIError("AI is temporarily unavailable. Please try again later.") from exc
-        raise AIError("AI service is busy, try again shortly.") from exc
-    except openai.APIStatusError as exc:
-        logger.warning("OpenAI API error %s: %s", exc.status_code, exc.message)
-        raise AIError("AI request failed.") from exc
-    except openai.APIConnectionError as exc:
-        raise AIError("Could not reach the AI service.") from exc
+    except openai.OpenAIError as exc:
+        raise_ai_error(exc)
 
     for item in response.output or []:
         if getattr(item, "type", "") == "message":
