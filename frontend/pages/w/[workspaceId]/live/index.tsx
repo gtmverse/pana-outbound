@@ -11,7 +11,7 @@ import Head from "next/head";
 import Link from "next/link";
 import useSWR from "swr";
 import toast from "react-hot-toast";
-import { Loader2, Pause, Play, User } from "lucide-react";
+import { Loader2, Pause, Pencil, Play, User } from "lucide-react";
 import MainLayout from "@/components/main-layout";
 import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
@@ -456,6 +456,9 @@ function LivePage() {
               </div>
               <div className="flex items-center gap-4">
                 {!data.paused ? <NextRun next={nextRun} interval={data.scheduler.interval_seconds} now={now} /> : null}
+                <Button asChild size="sm" variant="outline" className="gap-1.5 bg-white dark:bg-card">
+                  <Link href={workspacePath(workspaceId, "/project")}><Pencil className="h-3.5 w-3.5" /> Edit project</Link>
+                </Button>
                 {canPause ? (
                 <Button
                   size="sm"

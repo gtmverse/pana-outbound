@@ -5,6 +5,10 @@
  * companies, decision makers, emails, sending) and the selected step's page
  * on the right. Every step can be opened while the team works, and what it
  * made can be edited there: what you sell, the segments, each person's emails.
+ *
+ * mode="project" opens the same workspace for a project that already runs:
+ * every segment in the workspace, no playback, each step open to change,
+ * segments can be paused or resumed and emails not sent yet can be edited.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -24,6 +28,7 @@ import {
   Hand,
   Loader2,
   Mail,
+  Pause,
   Pencil,
   Play,
   Plus,
@@ -404,7 +409,41 @@ function Research({ workspaceId, profile, onSaved, status, animate, onPlayed }: 
 
 /* ---------------------------------------------------------------- Segments */
 
-function SegmentPage({ workspaceId, campaign, animate }: { workspaceId: string; campaign: Campaign; animate?: boolean }) {
+const STATUS_CHIP: Record<string, string> = {
+  active: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:ring-emerald-900",
+  paused: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:ring-amber-900",
+  draft: "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-muted dark:text-muted-foreground dark:ring-border",
+  completed: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:ring-sky-900",
+};
+const STATUS_LABEL: Record<string, string> = { active: "Sending", paused: "Paused", draft: "Waiting for a mailbox", completed: "Finished" };
+
+function PauseResume({ workspaceId, campaign, onChanged }: { workspaceId: string; campaign: Campaign; onChanged?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  if (campaign.status !== "active" && campaign.status !== "paused") return null;
+  const paused = campaign.status === "paused";
+  const run = async () => {
+    setBusy(true);
+    try {
+      await (paused ? outbound.resumeCampaign : outbound.pauseCampaign)(workspaceId, campaign.id);
+      toast.success(paused ? `${campaign.name} is sending again` : `${campaign.name} is paused`);
+      onChanged?.();
+    } catch (err) {
+      toast.error(errorMessage(err, paused ? "Couldn't resume this segment." : "Couldn't pause this segment."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" disabled={busy} onClick={() => void run()}
+      className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium disabled:opacity-60",
+        paused ? "bg-emerald-600 text-white hover:bg-emerald-700" : "border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200")}>
+      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+      {paused ? "Resume" : "Pause"}
+    </button>
+  );
+}
+
+function SegmentPage({ workspaceId, campaign, animate, live, onChanged }: { workspaceId: string; campaign: Campaign; animate?: boolean; live?: boolean; onChanged?: () => void }) {
   const { data: icp } = useSWR(["outbound-icp", workspaceId, campaign.icp], () => outbound.getIcp(workspaceId, campaign.icp));
   const f = icp?.filters;
   const groups: [string, string[]][] = f
@@ -421,10 +460,19 @@ function SegmentPage({ workspaceId, campaign, animate }: { workspaceId: string; 
     <div className={cn(card, "p-6")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-lg font-semibold text-gray-950 dark:text-foreground">{campaign.name}</p>
+          <p className="flex flex-wrap items-center gap-2 text-lg font-semibold text-gray-950 dark:text-foreground">
+            {campaign.name}
+            {live ? (
+              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium ring-1", STATUS_CHIP[campaign.status] ?? STATUS_CHIP.draft)}>
+                {campaign.status === "paused" && campaign.pause_reason ? "Paused" : STATUS_LABEL[campaign.status] ?? campaign.status}
+              </span>
+            ) : null}
+          </p>
+          {live && campaign.status === "paused" && campaign.pause_reason ? <p className="mt-0.5 text-[12px] text-amber-700 dark:text-amber-300">{campaign.pause_reason}</p> : null}
           {icp?.description ? <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">{icp.description}</p> : null}
         </div>
         <div className="flex shrink-0 gap-2">
+          {live ? <PauseResume workspaceId={workspaceId} campaign={campaign} onChanged={onChanged} /> : null}
           <Link href={workspacePath(workspaceId, "/settings/icp")} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-200 px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-border dark:text-foreground">
             <Pencil className="h-3.5 w-3.5" /> Edit targeting
           </Link>
@@ -579,7 +627,7 @@ function bodyFor(d: Draft, i: number) {
   return body;
 }
 
-function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed }: { workspaceId: string; drafts: Draft[]; onSaved: () => void; fromEmail?: string; animate?: boolean; onPlayed?: () => void }) {
+function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed, live }: { workspaceId: string; drafts: Draft[]; onSaved: () => void; fromEmail?: string; animate?: boolean; onPlayed?: () => void; live?: boolean }) {
   const [sel, setSel] = useState(drafts[0]?.id ?? "");
   const [step, setStep] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -591,6 +639,7 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed }: 
     setEditing(false);
   }, [sel, step]);
   const email = d?.emails[Math.min(step, d.emails.length - 1)];
+  const locked = !!email?.sent;
   const full = d ? bodyFor(d, step).replace(/\{sender_name\}/g, fromEmail?.split("@")[0] || "You") : "";
   // Quill "writes" the first person's first email while you watch.
   const [typed, typedDone] = useTypewriter(full, !!animate && !!d && d.id === drafts[0]?.id && step === 0, 2600);
@@ -598,6 +647,7 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed }: 
   if (!d) return null;
 
   const start = () => {
+    if (locked) return;
     setSubject(personal(email?.subject ?? "", d));
     setBody(bodyFor(d, step));
     setEditing(true);
@@ -643,6 +693,12 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed }: 
                   <span className="block truncate text-[11px] text-muted-foreground">{[x.title, x.company].filter(Boolean).join(" · ")}</span>
                 </span>
                 {x.written_by === "you" ? <Pencil className="ml-auto h-3 w-3 shrink-0 text-gray-400" aria-label="Edited by you" /> : null}
+                {live ? (
+                  <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium", x.written_by === "you" ? "" : "ml-auto",
+                    x.stage === "enrolled" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300" : "bg-gray-100 text-gray-600 dark:bg-muted dark:text-muted-foreground")}>
+                    {x.stage === "enrolled" ? `${x.emails.filter((e) => e.sent).length}/${x.emails.length} sent` : "Waiting"}
+                  </span>
+                ) : null}
               </span>
               <span className="block truncate border-t border-gray-100 px-3.5 py-1.5 text-[11px] text-gray-500 dark:border-border">{x.email || "Email found when it sends"}</span>
             </button>
@@ -656,7 +712,7 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed }: 
             {d.emails.map((e, i) => (
               <button key={e.step} type="button" onClick={() => setStep(i)}
                 className={cn("-mb-px border-b-2 px-3 pb-2 text-[12px] font-medium", i === step ? "border-gray-950 text-gray-950 dark:border-foreground dark:text-foreground" : "border-transparent text-gray-500 hover:text-gray-900")}>
-                Email {i + 1}<span className="ml-1 text-gray-400">{e.delay_days ? `· day ${d.emails.slice(0, i + 1).reduce((t, x) => t + x.delay_days, 0)}` : "· first"}</span>
+                {e.sent ? <Check className="mr-1 inline h-3 w-3 text-emerald-600" aria-label="Sent" /> : null}Email {i + 1}<span className="ml-1 text-gray-400">{e.delay_days ? `· day ${d.emails.slice(0, i + 1).reduce((t, x) => t + x.delay_days, 0)}` : "· first"}</span>
               </button>
             ))}
           </div>
@@ -685,12 +741,16 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed }: 
             </div>
           </div>
         ) : (
-          <button type="button" onClick={start} className="group block w-full border-t border-gray-100 px-5 py-4 text-left dark:border-border" title="Click to edit">
+          <button type="button" onClick={start} disabled={locked} className="group block w-full border-t border-gray-100 px-5 py-4 text-left disabled:cursor-default dark:border-border" title={locked ? "Already sent" : "Click to edit"}>
             <p className="whitespace-pre-line text-[14px] leading-relaxed text-gray-800 dark:text-foreground">
               {typed}
               {!typedDone ? <Caret /> : null}
             </p>
-            <p className="mt-3 text-right text-[11px] text-gray-400 group-hover:text-gray-700"><Pencil className="mr-1 inline h-3 w-3" />Click to edit</p>
+            {locked ? (
+              <p className="mt-3 text-right text-[11px] text-emerald-700 dark:text-emerald-300"><Check className="mr-1 inline h-3 w-3" />Sent, so it can't change</p>
+            ) : (
+              <p className="mt-3 text-right text-[11px] text-gray-400 group-hover:text-gray-700"><Pencil className="mr-1 inline h-3 w-3" />{live && d.stage === "enrolled" ? "Not sent yet · click to edit" : "Click to edit"}</p>
+            )}
           </button>
         )}
         <p className="border-t border-gray-100 bg-gray-50/60 px-5 py-2.5 text-[11px] text-muted-foreground dark:border-border dark:bg-background/40">
@@ -1072,30 +1132,37 @@ export function AutopilotFlow({
   banner,
   onChanged,
   connect,
+  mode = "setup",
 }: {
   workspaceId: string;
-  job: AutostartJob;
+  /** The setup run; null in project mode when there was never one. */
+  job: AutostartJob | null;
+  /** setup: follow the team while it sets up. project: edit a running project. */
+  mode?: "setup" | "project";
   /** Connect buttons (Gmail, Outlook, SMTP) for the Send step's mailbox pop-up. */
   connect?: ReactNode;
   /** Shown above the page (connect a mailbox, add credits, an error). */
   banner?: ReactNode;
   onChanged: () => unknown;
 }) {
-  const byKey = new Map((job.steps || []).map((s) => [s.key, s]));
-  const statusOf = (k: AutostartStep["key"]): Status => byKey.get(k)?.status ?? "pending";
-  const reviewing = job.blocker === "review" && !!job.review && !job.review.approved;
-  const ids = job.campaign_ids || [];
+  const project = mode === "project";
+  const running = !project && job?.status === "running";
+  const byKey = new Map((job?.steps || []).map((s) => [s.key, s]));
+  const reviewing = !project && job?.blocker === "review" && !!job.review && !job.review.approved;
+  const ids = job?.campaign_ids || [];
 
   const { data: profile, mutate: mutateProfile } = useSWR(["outbound-company-profile", workspaceId], () => outbound.getCompanyProfile(workspaceId), {
-    refreshInterval: job.status === "running" ? 4000 : 0,
+    refreshInterval: running ? 4000 : 0,
   });
-  const { data: list, mutate: mutateList } = useSWR(ids.length ? ["outbound-campaigns", workspaceId] : null, () => outbound.listCampaigns(workspaceId), {
-    refreshInterval: job.status === "running" ? 5000 : 0,
+  const { data: list, mutate: mutateList } = useSWR(project || ids.length ? ["outbound-campaigns", workspaceId] : null, () => outbound.listCampaigns(workspaceId), {
+    refreshInterval: running ? 5000 : project ? 30000 : 0,
   });
   const campaigns = useMemo(() => {
     const all = Array.isArray(list) ? list : list?.results ?? [];
+    // A project is every segment you still run; setup shows the ones it made.
+    if (project) return all.filter((c) => c.status !== "stopped");
     return ids.map((id) => all.find((c) => c.id === id)).filter((c): c is Campaign => !!c);
-  }, [list, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [list, project, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: rows = [] } = useSWR(
     campaigns.length ? ["autopilot-flow-leads", workspaceId, campaigns.map((c) => c.id).join(",")] : null,
@@ -1105,36 +1172,50 @@ export function AutopilotFlow({
         (p.results ?? []).filter((l) => !["skipped", "failed", "excluded", "locked", "sourced"].includes(l.stage)).map((l) => ({ ...l, segment: c.name, campaignId: c.id })),
       );
     },
-    { refreshInterval: job.status === "running" ? 6000 : 30000 },
+    { refreshInterval: running ? 6000 : 30000 },
   );
   const { data: drafts = [], mutate: mutateDrafts } = useSWR(
-    campaigns.length ? ["autopilot-flow-drafts", workspaceId, campaigns.map((c) => c.id).join(",")] : null,
+    campaigns.length ? ["autopilot-flow-drafts", workspaceId, campaigns.map((c) => c.id).join(","), project] : null,
     async () => {
-      const all = await Promise.all(campaigns.map((c) => outbound.listCampaignDrafts(workspaceId, c.id).then((r) => r.drafts.map((d) => ({ ...d, campaignId: c.id, segment: c.name })))));
+      const all = await Promise.all(campaigns.map((c) => outbound.listCampaignDrafts(workspaceId, c.id, { live: project }).then((r) => r.drafts.map((d) => ({ ...d, campaignId: c.id, segment: c.name })))));
       return all.flat();
     },
-    { refreshInterval: job.status === "running" ? 8000 : 0 },
+    { refreshInterval: running ? 8000 : 0 },
   );
   const { data: mailboxes = [] } = useSWR(["outbound-mailboxes", workspaceId], () => outbound.listMailboxes(workspaceId));
   const sender = mailboxes.find((m) => m.status === "connected");
 
+  // A running project has no setup steps to follow: each step's state comes from what exists.
+  const sentTotal = campaigns.reduce((n, c) => n + (c.stats?.sent ?? 0), 0);
+  const derived: Record<AutostartStep["key"], Status> = {
+    learn: profile?.summary || profile?.offering ? "done" : "pending",
+    segments: campaigns.length ? "done" : "pending",
+    prospects: rows.length || campaigns.some((c) => (c.stats?.sourced ?? 0) > 0) ? "done" : "pending",
+    emails: drafts.length || sentTotal ? "done" : "pending",
+    send: campaigns.some((c) => c.status === "active") ? "done" : campaigns.length ? "blocked" : "pending",
+  };
+  const statusOf = (k: AutostartStep["key"]): Status => (project ? derived[k] : byKey.get(k)?.status ?? "pending");
+
   // Where the team is now.
-  const current: FlowKey = reviewing
+  const current: FlowKey = project
     ? "segments"
-    : (FLOW.find((f) => ["running", "blocked", "failed"].includes(statusOf(f.job)))?.key ?? (job.status === "done" ? "send" : "research"));
+    : reviewing
+      ? "segments"
+      : (FLOW.find((f) => ["running", "blocked", "failed"].includes(statusOf(f.job)))?.key ?? (job?.status === "done" ? "send" : "research"));
 
   // Playback: walk through the steps in order (1 → current), each one playing
   // its animation before handing over to the next. Played steps are
   // remembered for this run, so a refresh doesn't replay them.
-  const storeKey = `autopilot-played:${job.id}`;
-  const [played, setPlayed] = useState<FlowKey[]>([]);
+  const storeKey = `autopilot-played:${job?.id ?? "project"}`;
+  const [played, setPlayed] = useState<FlowKey[]>(() => (project ? FLOW.map((f) => f.key) : []));
   useEffect(() => {
+    if (project) return;
     try {
       setPlayed(JSON.parse(sessionStorage.getItem(storeKey) || "[]"));
     } catch {
       setPlayed([]);
     }
-  }, [storeKey]);
+  }, [storeKey, project]);
   const markPlayed = useCallback(
     (k: FlowKey) =>
       setPlayed((prev) => {
@@ -1201,6 +1282,16 @@ export function AutopilotFlow({
               {site ? <p className="truncate text-[11px] text-muted-foreground">{site}</p> : null}
             </div>
           </div>
+          {project ? (() => {
+            const active = campaigns.filter((c) => c.status === "active").length;
+            const paused = campaigns.filter((c) => c.status === "paused").length;
+            return (
+              <p className={cn("mt-3 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium", active ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200" : "bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-200")}>
+                <span className={cn("h-1.5 w-1.5 rounded-full", active ? "animate-pulse bg-emerald-500" : "bg-amber-500")} />
+                {active ? `Live · ${active} sending` : "Not sending"}{paused ? ` · ${paused} paused` : ""}
+              </p>
+            );
+          })() : null}
           {profile?.summary ? <p className="mt-2.5 line-clamp-3 text-[12px] leading-relaxed text-gray-600 dark:text-muted-foreground">{profile.summary}</p> : null}
 
           <ol className="mt-4 space-y-0.5 border-t border-gray-100 pt-3 dark:border-border">
@@ -1246,7 +1337,7 @@ export function AutopilotFlow({
               );
             })}
           </ol>
-          {!following ? (
+          {!following && !project ? (
             <button type="button" onClick={() => setPicked(null)} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gray-950 px-3 py-2 text-[12px] font-medium text-white hover:bg-gray-800 dark:bg-foreground dark:text-background">
               <Play className="h-3 w-3" /> Follow the team
             </button>
@@ -1294,9 +1385,10 @@ export function AutopilotFlow({
                       ))}
                     </div>
                   ) : null}
-                  <SegmentPage key={selectedCampaign.id} workspaceId={workspaceId} campaign={selectedCampaign} animate={playing("segments")} />
+                  <SegmentPage key={selectedCampaign.id} workspaceId={workspaceId} campaign={selectedCampaign} animate={playing("segments")}
+                    live={project} onChanged={() => { void mutateList(); void onChanged(); }} />
                 </>
-              ) : statusOf("segments") === "running" || statusOf("learn") !== "done" ? (
+              ) : !project && (statusOf("segments") === "running" || statusOf("learn") !== "done") ? (
                 <Working agent="atlas" text="Scoring possible buyers against what you sell, and leaving out the segments you already run." />
               ) : (
                 <Empty icon={<Target className="h-5 w-5" />} title="No segments yet" text="Approve Atlas's suggestions, or start one yourself." />
@@ -1341,7 +1433,9 @@ export function AutopilotFlow({
         {view === "emails" ? (
           <>
             <PageHead title="Write emails" agent="quill"
-              hint={drafts.length ? `${drafts.length} people have their own emails ready. Click any email to change it.` : "Quill reads each company's site and writes every person their own emails."}
+              hint={project
+                ? drafts.length ? `${drafts.length} people. Change any email that hasn't gone out yet; sent ones are locked.` : "Every person's emails show here once Quill writes them."
+                : drafts.length ? `${drafts.length} people have their own emails ready. Click any email to change it.` : "Quill reads each company's site and writes every person their own emails."}
               action={campaigns[0] ? (
                 <Link href={workspacePath(workspaceId, `/sequences/${campaigns[0].id}`)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground">
                   Sequence steps <ExternalLink className="h-3 w-3" />
@@ -1349,7 +1443,7 @@ export function AutopilotFlow({
               ) : null} />
             {drafts.length ? (
               <Emails workspaceId={workspaceId} drafts={drafts} onSaved={() => void mutateDrafts()} fromEmail={sender?.email_address}
-                animate={playing("emails")} onPlayed={() => markPlayed("emails")} />
+                animate={playing("emails")} onPlayed={() => markPlayed("emails")} live={project} />
             ) : statusOf("emails") === "running" ? (
               <Working agent="quill" text="Reading each company's website and writing a first line only they would get." />
             ) : statusOf("emails") === "done" ? (

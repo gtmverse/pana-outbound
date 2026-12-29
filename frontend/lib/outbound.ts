@@ -142,7 +142,10 @@ export type CampaignDraft = {
   opener?: string;
   /** "you" once you edited this person's emails. */
   written_by?: string;
-  emails: { step: number; delay_days: number; subject: string; body: string }[];
+  /** "drafted" (waiting) or "enrolled" (in the sequence; listed with live). */
+  stage?: string;
+  /** sent: this email already went out (live only), so it can't change. */
+  emails: { step: number; delay_days: number; subject: string; body: string; sent?: boolean }[];
 };
 
 export type CampaignBudget = {
@@ -993,8 +996,9 @@ export const outbound = {
   saveCampaignSequence: (ws: string, id: string, steps: ChannelStep[]): Promise<{ steps: ChannelStep[]; locked: boolean }> =>
     apiClient.put(`${base(ws)}/campaigns/${id}/sequence/`, { channel_steps: steps }),
   /** People waiting for you in a segment, with their emails. */
-  listCampaignDrafts: (ws: string, id: string): Promise<{ mode: CampaignMode; drafts: CampaignDraft[] }> =>
-    apiClient.get(`${base(ws)}/campaigns/${id}/drafts/`),
+  /** live: also people already in the sequence, whose unsent emails can still change. */
+  listCampaignDrafts: (ws: string, id: string, opts?: { live?: boolean }): Promise<{ mode: CampaignMode; drafts: CampaignDraft[] }> =>
+    apiClient.get(`${base(ws)}/campaigns/${id}/drafts/${opts?.live ? "?live=1" : ""}`),
   /** Manual: save the emails you wrote for one person; send=true schedules them. */
   saveCampaignDraft: (
     ws: string,

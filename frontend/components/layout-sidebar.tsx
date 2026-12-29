@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import {
   CalendarClock,
+  FolderKanban,
   Radio,
   Inbox,
   ChartNoAxesColumn,
@@ -328,6 +329,12 @@ export default function LayoutSidebar() {
       icon: Radio,
       path: w("/live"),
       live: workingCount > 0,
+    },
+    {
+      id: "project",
+      label: "Project",
+      icon: FolderKanban,
+      path: w("/project"),
     },
     {
       id: "for-you",
