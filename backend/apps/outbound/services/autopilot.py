@@ -1157,18 +1157,42 @@ def _html_to_text(body_html: str) -> str:
     return unescape(re.sub(r"<[^>]+>", "", text.replace("<br>", "\n"))).strip()
 
 
-def waiting_drafts(campaign: AutopilotCampaign) -> list[dict]:
+def sent_steps(campaign: AutopilotCampaign, lead_ids) -> dict[str, set[int]]:
+    """lead id -> the sequence steps already sent (or on their way) to them."""
+    if not campaign.email_sequence_id:
+        return {}
+    rows = EmailSendLog.objects.filter(
+        sequence_enrollment__sequence_id=campaign.email_sequence_id,
+        lead_id__in=list(lead_ids),
+        status__in=[SendLogStatus.SENT, SendLogStatus.QUEUED],
+    ).values_list("lead_id", "sequence_step__step_order")
+    out: dict[str, set[int]] = {}
+    for lead_id, order in rows:
+        if order is not None:
+            out.setdefault(str(lead_id), set()).add(order)
+    return out
+
+
+def waiting_drafts(campaign: AutopilotCampaign, *, live: bool = False) -> list[dict]:
     """People found for this segment who wait for you (manual: to write and
     send; review first: to approve), with each step's current email as plain
     text. Placeholders ({lead_first_name}, {sender_name}...) are kept: they are
-    filled in when the email is sent."""
+    filled in when the email is sent.
+
+    With live, people already in the sequence are listed too, and each email
+    says whether it was sent: the ones still to come can be edited."""
     from apps.email_campaigns.services.template_render import step_content_for_lead
 
     steps = list(campaign.email_sequence.steps.order_by("step_order")) if campaign.email_sequence_id else []
     out = []
-    rows = campaign.campaign_leads.filter(stage=Stage.DRAFTED).exclude(lead=None).select_related("lead")
-    for cl in rows.order_by("created_at"):
+    stages = [Stage.DRAFTED, Stage.ENROLLED] if live else [Stage.DRAFTED]
+    rows = list(
+        campaign.campaign_leads.filter(stage__in=stages).exclude(lead=None).select_related("lead").order_by("created_at")
+    )
+    sent = sent_steps(campaign, [cl.lead_id for cl in rows]) if live else {}
+    for cl in rows:
         lead = cl.lead
+        done = sent.get(str(lead.id), set())
         emails = []
         for step in steps:
             subject, body_html = step_content_for_lead(step, lead)
@@ -1177,9 +1201,11 @@ def waiting_drafts(campaign: AutopilotCampaign) -> list[dict]:
                 "delay_days": step.delay_days,
                 "subject": subject,
                 "body": _html_to_text(body_html.replace("{personalized_line}", "")),
+                "sent": step.step_order in done,
             })
         out.append({
             "id": str(cl.id),
+            "stage": cl.stage,
             "lead_id": str(lead.id),
             "name": lead.display_name or " ".join(x for x in (lead.first_name, lead.last_name) if x),
             "title": lead.job_title,
@@ -1197,15 +1223,21 @@ def save_manual_emails(campaign: AutopilotCampaign, cl: CampaignLead, emails: li
     the sequence sends exactly these. emails: [{step, subject, body}]."""
     from apps.outbound.services.campaign_builder import text_to_html
 
-    if cl.stage != Stage.DRAFTED or cl.lead is None or not campaign.email_sequence_id:
+    if cl.lead is None or not campaign.email_sequence_id:
+        raise ValueError("This person isn't waiting for emails.")
+    live = cl.stage == Stage.ENROLLED
+    if cl.stage != Stage.DRAFTED and not (live and not send):
         raise ValueError("This person isn't waiting for emails.")
     orders = set(campaign.email_sequence.steps.values_list("step_order", flat=True))
+    done = sent_steps(campaign, [cl.lead_id]).get(str(cl.lead_id), set()) if live else set()
     steps = {}
     for e in emails:
         order = int(e.get("step") or 0)
         subject, body = str(e.get("subject") or "").strip(), str(e.get("body") or "").strip()
         if order not in orders:
             continue
+        if order in done:
+            raise ValueError(f"Email {order} was already sent, so it can't be changed.")
         if not subject or not body:
             raise ValueError(f"Email {order} needs a subject and a message.")
         steps[str(order)] = {"subject": subject[:500], "body_html": text_to_html(body)}

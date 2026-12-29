@@ -902,12 +902,15 @@ class CampaignSequenceView(OutboundView, APIView):
 
 
 class CampaignDraftsView(OutboundView, APIView):
-    """GET: people waiting for you in this segment, with their emails."""
+    """GET: people waiting for you in this segment, with their emails.
+    ?live=1 adds the people already in the sequence (their unsent emails
+    can still be edited)."""
     area = "segments"
 
     def get(self, request, workspace_id, campaign_id):
         campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
-        return Response({"mode": campaign.mode, "drafts": autopilot.waiting_drafts(campaign)})
+        live = request.query_params.get("live") in ("1", "true")
+        return Response({"mode": campaign.mode, "drafts": autopilot.waiting_drafts(campaign, live=live)})
 
 
 class CampaignDraftDetailView(OutboundView, APIView):
