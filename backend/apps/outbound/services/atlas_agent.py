@@ -37,6 +37,8 @@ Mode = AutopilotCampaign.Mode
 
 LABEL = "Daily strategy review"
 REVIEW_EVERY = timedelta(hours=24)
+# A review that failed (OpenAI busy or down) is tried again after this, not the next day.
+RETRY_FAILED_AFTER = timedelta(hours=1)
 LIMITS = agent_loop.Limits(max_steps=10, max_cost_usd=0.10, max_seconds=180, max_web_searches=0)
 MAX_LIVE_SEGMENTS = 5
 PAUSED_BY_ATLAS = "Paused by Atlas: "
@@ -291,10 +293,12 @@ def rewrite_sequence(campaign: AutopilotCampaign, angle: str, *, user=None) -> i
 
 
 def review_due(workspace_id) -> bool:
-    since = timezone.now() - REVIEW_EVERY
-    return not AgentRun.objects.filter(
-        workspace_id=workspace_id, agent="atlas", label=LABEL, started_at__gte=since
-    ).exists()
+    """Once a day; a failed review is retried after RETRY_FAILED_AFTER."""
+    now = timezone.now()
+    runs = AgentRun.objects.filter(workspace_id=workspace_id, agent="atlas", label=LABEL)
+    if runs.filter(started_at__gte=now - RETRY_FAILED_AFTER).exists():
+        return False
+    return not runs.filter(started_at__gte=now - REVIEW_EVERY).exclude(status=AgentRun.Status.FAILED).exists()
 
 
 def review(workspace) -> dict | None:

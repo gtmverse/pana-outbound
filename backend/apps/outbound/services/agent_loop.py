@@ -257,13 +257,8 @@ def _create(client, model, instructions, items, tools, tool_choice, effort):
             include=["reasoning.encrypted_content"],
             store=False,
         )
-    except openai.RateLimitError as exc:
-        raise ai.AIError("AI service is busy, try again shortly.") from exc
-    except openai.APIStatusError as exc:
-        logger.warning("OpenAI API error %s: %s", exc.status_code, exc.message)
-        raise ai.AIError("AI request failed.") from exc
-    except openai.APIConnectionError as exc:
-        raise ai.AIError("Could not reach the AI service.") from exc
+    except openai.OpenAIError as exc:
+        ai.raise_ai_error(exc)
 
 
 def _call(item, by_name: dict, finish_tool: Tool, finish: type[BaseModel], rec: _Recorder):

@@ -137,3 +137,36 @@ class AgentLoopTests(TestCase):
         with self.assertRaises(agent_loop.AgentError) as ctx:
             self.run_with(Broken())
         self.assertIn("busy", str(ctx.exception))
+
+    def _raising(self, exc):
+        class Raising:
+            def __init__(self):
+                self.responses = self
+
+            def create(self, **kw):
+                raise exc
+
+        return Raising()
+
+    def _rate_limit(self, body):
+        import httpx
+        import openai
+
+        response = httpx.Response(429, request=httpx.Request("POST", "https://api.openai.com/v1/responses"))
+        return openai.RateLimitError("rate limited", response=response, body=body)
+
+    def test_out_of_openai_credits_is_named_not_called_busy(self):
+        from django.test import override_settings
+
+        exc = self._rate_limit({"code": "insufficient_quota", "message": "You exceeded your current quota"})
+        with override_settings(DEBUG=True), self.assertRaises(agent_loop.AgentError) as ctx:
+            self.run_with(self._raising(exc))
+        self.assertIn("no API credits", str(ctx.exception))
+        run = AgentRun.objects.get(workspace=self.workspace)
+        self.assertEqual(run.status, "failed")
+        self.assertIn("no API credits", run.result)
+
+    def test_plain_rate_limit_is_busy(self):
+        with self.assertRaises(agent_loop.AgentError) as ctx:
+            self.run_with(self._raising(self._rate_limit({"code": "rate_limit_exceeded"})))
+        self.assertIn("busy", str(ctx.exception))
