@@ -418,6 +418,10 @@ class AutostartJob(models.Model):
     chat = models.JSONField(default=list, blank=True)
     website_url = models.URLField(max_length=500, blank=True, default="")
     description = models.TextField(blank=True, default="")
+    # What Atlas learned about the company this run is for (the workspace
+    # profile holds only the latest site): name, summary, offering... Quill
+    # writes this run's segments from it.
+    company = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.RUNNING)
     blocker = models.CharField(max_length=16, choices=Blocker.choices, default="", blank=True)
     steps = models.JSONField(default=list, blank=True)

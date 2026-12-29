@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { SectionLoader } from "@/components/ui/loader";
 import { AGENTS, type AgentId } from "@/components/outbound/agents";
 import { AgentTimeline } from "@/components/outbound/agent-timeline";
+import { LiveProjects } from "@/components/outbound/live-projects";
 import { pageTitle } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { useWorkspaceId } from "@/lib/useWorkspaceId";
@@ -495,6 +496,8 @@ function LivePage() {
               Nothing is found, written or sent until you resume. Echo still reads replies that come in.
             </div>
           ) : null}
+
+          <LiveProjects workspaceId={workspaceId} canPause={canPause} onChanged={() => mutate()} />
 
           {/* Feed + queues */}
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">

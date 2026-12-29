@@ -43,12 +43,15 @@ import { workspacePath } from "@/lib/workspacePath";
 import { resolveListReturnUrl } from "@/lib/listReturnUrl";
 import { tryLeaveRecordDetailToPath } from "@/lib/record-detail-ui";
 import { formatBadgeCount } from "@/lib/useInboxUnread";
-import { listResults, outbound } from "@/lib/outbound";
+import toast from "react-hot-toast";
+import { errorMessage, listResults, outbound } from "@/lib/outbound";
 import { useForYouCount } from "@/lib/useForYou";
 import { useAccess } from "@/lib/permissions";
 import { AGENTS, agentStates } from "@/components/outbound/agents";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { currentSettingsSection } from "@/lib/settingsModal";
+import { setSegmentsRunning } from "@/lib/segmentRun";
+import { siteOf } from "@/lib/homeProject";
 
 /**
  * Stable key for sidebar active state: /home, /leads, /autopilot, …
@@ -260,11 +263,21 @@ export default function LayoutSidebar() {
   const { count: forYouCount } = useForYouCount(workspaceId);
 
   // Recently touched segments, shown under "Segments" (same key as the Segments page).
-  const { data: campaignsData } = useSWR(
+  const { data: campaignsData, mutate: mutateCampaigns } = useSWR(
     workspaceId ? ["outbound-campaigns", workspaceId] : null,
     () => outbound.listCampaigns(workspaceId),
     { shouldRetryOnError: false, refreshInterval: 60000 },
   );
+  /** Pause (run=false) or resume segments from the sidebar. */
+  const runSegments = async (ids, run) => {
+    // Running a project makes it the one "Your team" shows.
+    const site = siteOf(allCampaigns.filter((c) => ids.includes(c.id)));
+    const { ok, failed: errors } = await setSegmentsRunning(workspaceId, ids, run, site);
+    const failed = errors.map((reason) => ({ reason }));
+    if (ok) toast.success(`${run ? "Running" : "Paused"} ${ok === 1 ? "1 segment" : `${ok} segments`}`);
+    if (failed.length) toast.error(errorMessage(failed[0].reason, `Couldn't ${run ? "run" : "pause"} ${failed.length} segment${failed.length === 1 ? "" : "s"}.`));
+    await mutateCampaigns();
+  };
   const allCampaigns = listResults(campaignsData).filter((c) => c.status !== "stopped");
   // The server reads each site's icon once and caches it; it rarely changes.
   const siteKey = [...new Set(allCampaigns.map((c) => c.source_website).filter(Boolean))].sort().join(",");
@@ -568,6 +581,10 @@ export default function LayoutSidebar() {
                       }
                       siteHref={(host) => w(`/autopilot/site/${encodeURIComponent(host)}`)}
                       onNavigate={handleNavClick}
+                      workHref={({ site, segment }) =>
+                        w(`/project${site ? `?site=${encodeURIComponent(site)}` : segment ? `?segment=${segment}` : ""}`)
+                      }
+                      onRun={access.can("segments", "edit") ? runSegments : undefined}
                     />
                   ) : null}
                 </SidebarGroupContent>
