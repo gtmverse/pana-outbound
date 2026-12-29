@@ -104,6 +104,8 @@ def build(workspace_id) -> dict:
     )
     live = [c for c in campaigns if c.status == Status.ACTIVE]
     paused = [c for c in campaigns if c.status == Status.PAUSED]
+    # Set up before a mailbox: still finding people and writing their emails.
+    finding = [c for c in campaigns if c.status == Status.DRAFT and c.auto_created]
     # Paused by you: nothing can run (drafts still draft sample emails, which
     # costs credits) and at least one segment was paused by you, from the
     # team button or one at a time.
@@ -149,6 +151,8 @@ def build(workspace_id) -> dict:
             ]
             if blocker == "credits":
                 status, note = "blocked", "Out of credits: the team is paused until you top up"
+            elif campaigns and not live and finding:
+                note = f"{_plural(len(finding), 'segment')} finding people until a mailbox is connected"
             elif campaigns and not live:
                 status = "waiting"
                 note = "You paused the whole team" if team_paused else "Every segment is paused"

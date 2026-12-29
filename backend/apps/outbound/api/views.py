@@ -156,7 +156,7 @@ class AutostartView(OutboundView, APIView):
 
         from apps.outbound.services.autostart import job_payload, latest_job
 
-        payload = job_payload(latest_job(workspace_id))
+        payload = job_payload(latest_job(workspace_id, site=request.query_params.get("site") or None))
         if payload is None:  # DRF renders None as an empty body
             return HttpResponse("null", content_type="application/json")
         return Response(payload)
@@ -234,6 +234,38 @@ class AutostartReviewView(OutboundView, APIView):
         except autostart.ReviewError as exc:
             return _error(str(exc), exc.status)
         return _error("Unknown action.", status.HTTP_404_NOT_FOUND)
+
+
+class ProjectOverviewView(OutboundView, APIView):
+    """GET ?site=<host>: one project at a glance (running now, done, analytics)."""
+
+    area = "segments"
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services.project_overview import project_overview
+
+        site = (request.query_params.get("site") or "").strip()
+        if not site:
+            return _error("Pick a project.")
+        return Response(project_overview(workspace_id, site))
+
+
+class AutostartCompanyView(OutboundView, APIView):
+    """POST {company_name, summary, offering, ...}: change what a run's project
+    knows about its company. Quill writes that project's new emails from it."""
+
+    area = "segments"
+    method_actions = {"POST": "edit"}
+
+    def post(self, request, workspace_id, job_id):
+        from apps.outbound.services import autostart
+
+        job = get_object_or_404(AutostartJob, pk=job_id, workspace_id=workspace_id)
+        try:
+            autostart.update_company(job, request.data if isinstance(request.data, dict) else {})
+        except autostart.ReviewError as exc:
+            return _error(str(exc))
+        return Response(autostart.job_payload(job))
 
 
 # ------------------------------------------------------- event prospecting
@@ -844,7 +876,18 @@ class CampaignActionView(OutboundView, APIView):
     def post(self, request, workspace_id, campaign_id, action):
         campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
         Status = AutopilotCampaign.Status
-        if action in ("launch", "resume"):
+        if action == "resume" and campaign.status == Status.PAUSED and campaign.auto_created and not autopilot.healthy_mailboxes(campaign):
+            # Paused before a mailbox: back to finding and drafting people
+            # (as the team resume does); connecting a mailbox starts sending.
+            campaign.status = Status.DRAFT
+            campaign.pause_reason = autopilot.WAITING_MAILBOX
+            campaign.save(update_fields=["status", "pause_reason", "updated_at"])
+            if autopilot.filling_sample(campaign):
+                from apps.outbound.tasks import run_autopilot_campaign
+
+                cid = str(campaign.id)
+                transaction.on_commit(lambda: run_autopilot_campaign.delay(cid, force=True))
+        elif action in ("launch", "resume"):
             if campaign.status in (Status.COMPLETED, Status.STOPPED) and action == "resume":
                 return _error("This campaign has ended.", status.HTTP_409_CONFLICT)
             if not autopilot.healthy_mailboxes(campaign):
@@ -864,6 +907,10 @@ class CampaignActionView(OutboundView, APIView):
             cid = str(campaign.id)
             transaction.on_commit(lambda: run_autopilot_campaign.delay(cid))
         elif action == "pause":
+            if campaign.status in (Status.COMPLETED, Status.STOPPED):
+                return _error("This campaign has ended.", status.HTTP_409_CONFLICT)
+            if campaign.status == Status.DRAFT and not campaign.auto_created:
+                return _error("This segment hasn't started yet.", status.HTTP_409_CONFLICT)
             campaign.status = Status.PAUSED
             campaign.pause_reason = autopilot.PAUSE_BY_USER
             campaign.save(update_fields=["status", "pause_reason", "updated_at"])
@@ -910,7 +957,14 @@ class CampaignDraftsView(OutboundView, APIView):
     def get(self, request, workspace_id, campaign_id):
         campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
         live = request.query_params.get("live") in ("1", "true")
-        return Response({"mode": campaign.mode, "drafts": autopilot.waiting_drafts(campaign, live=live)})
+        return Response({
+            "mode": campaign.mode,
+            "drafts": autopilot.waiting_drafts(campaign, live=live),
+            # What "Send now" takes, and what finding each person already took.
+            "send_cost": str(autopilot.send_cost()),
+            "lead_cost": str(credits.cost_per_lead()),
+            "can_send": bool(autopilot.healthy_mailboxes(campaign)),
+        })
 
 
 class CampaignDraftDetailView(OutboundView, APIView):
@@ -933,6 +987,32 @@ class CampaignDraftDetailView(OutboundView, APIView):
             return _error(str(exc))
         cl.refresh_from_db()
         return Response({"id": str(cl.id), "stage": cl.stage})
+
+
+class CampaignDraftSendNowView(OutboundView, APIView):
+    """POST: send this person's next email now (they join the sequence if
+    they were waiting). Takes send_cost credits."""
+    area = "segments"
+    method_actions = {"POST": "edit"}
+
+    def post(self, request, workspace_id, campaign_id, draft_id):
+        campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
+        cl = get_object_or_404(CampaignLead.objects.select_related("lead"), pk=draft_id, campaign=campaign)
+        try:
+            enrollment = autopilot.send_now(campaign, cl, user_id=request.user.id)
+        except autopilot.NoMailboxError as exc:
+            return _error(str(exc), status.HTTP_409_CONFLICT)
+        except credits.InsufficientCredits:
+            return _error("Not enough credits to send.", status.HTTP_402_PAYMENT_REQUIRED, code="insufficient_credits")
+        except ValueError as exc:
+            return _error(str(exc))
+        cl.refresh_from_db()
+        return Response({
+            "id": str(cl.id),
+            "stage": cl.stage,
+            "step": enrollment.current_step_order,
+            "cost": str(autopilot.send_cost()),
+        })
 
 
 class CampaignEstimateView(OutboundView, APIView):

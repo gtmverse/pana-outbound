@@ -500,6 +500,42 @@ function DraftPreview({ workspaceId, campaignIds }: { workspaceId: string; campa
   );
 }
 
+/** A setup run that failed while other segments keep running: a notice, not a full page. */
+export function FailedRunNotice({ workspaceId, job, onRetry, onEdit }: { workspaceId: string; job: AutostartJob; onRetry: () => unknown; onEdit?: () => void }) {
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await outbound.startAutostart(workspaceId, { restart: true });
+      onRetry();
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not restart the agent."));
+    } finally {
+      setRetrying(false);
+    }
+  };
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-8">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-200">
+      <p className="min-w-0">
+        <span className="font-semibold">Your newest setup didn&apos;t finish{job.website_url ? ` (${job.website_url})` : ""}.</span>{" "}
+        {job.error || "Something went wrong."} Your other segments keep running.
+      </p>
+      <div className="flex shrink-0 gap-2">
+        {onEdit ? (
+          <Button size="sm" variant="outline" onClick={onEdit} disabled={retrying} className="bg-white dark:bg-card">
+            <Pencil className="h-4 w-4" /> {job.website_url ? "Change website" : "Edit"}
+          </Button>
+        ) : null}
+        <Button size="sm" variant="outline" onClick={retry} disabled={retrying} className="bg-white dark:bg-card">
+          {retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />} Retry
+        </Button>
+      </div>
+    </div>
+    </div>
+  );
+}
+
 export function AgentProgress({
   workspaceId,
   job,

@@ -137,6 +137,7 @@ export type CampaignDraft = {
   name: string;
   title: string;
   company: string;
+  /** Hidden (t•••@s•••.io): the team sends from here, the address isn't for copying. */
   email: string;
   /** Quill's first line for this person (the {personalized_line}). */
   opener?: string;
@@ -363,6 +364,52 @@ export type AutostartJob = {
   campaign_ids: string[];
   steps: AutostartStep[];
   review?: AutostartReview | null;
+  /** What Atlas learned about this run's company (the workspace profile holds only the latest site). */
+  company?: Partial<CompanyProfile>;
+};
+
+export type ProjectRun = {
+  id: string;
+  agent: "atlas" | "scout" | "quill" | "relay" | "echo";
+  label: string;
+  detail: string;
+  result: string;
+  status: "running" | "done" | "failed";
+  done: number;
+  total: number | null;
+  segment: string;
+  started_at: string;
+  finished_at: string | null;
+};
+
+export type ProjectSegmentStats = {
+  id: string;
+  name: string;
+  status: CampaignStatus;
+  auto_created: boolean;
+  pause_reason: string;
+  found: number;
+  written: number;
+  waiting: number;
+  sent: number;
+  opened: number;
+  replied: number;
+  positive: number;
+  meetings: number;
+  bounced: number;
+  unsubscribed: number;
+  credits_spent: string;
+  last_run_at: string | null;
+};
+
+export type ProjectOverview = {
+  site: string;
+  segments: ProjectSegmentStats[];
+  totals: Omit<ProjectSegmentStats, "id" | "name" | "status" | "auto_created" | "pause_reason" | "last_run_at"> & { segments: number; companies: number };
+  daily: { date: string; found: number; sent: number; replies: number }[];
+  running: ProjectRun[];
+  finished: ProjectRun[];
+  activity: { id: string; agent: ProjectRun["agent"]; kind: string; text: string; segment: string; at: string }[];
 };
 
 export type AutostartInput = {
@@ -997,7 +1044,16 @@ export const outbound = {
     apiClient.put(`${base(ws)}/campaigns/${id}/sequence/`, { channel_steps: steps }),
   /** People waiting for you in a segment, with their emails. */
   /** live: also people already in the sequence, whose unsent emails can still change. */
-  listCampaignDrafts: (ws: string, id: string, opts?: { live?: boolean }): Promise<{ mode: CampaignMode; drafts: CampaignDraft[] }> =>
+  listCampaignDrafts: (ws: string, id: string, opts?: { live?: boolean }): Promise<{
+    mode: CampaignMode;
+    drafts: CampaignDraft[];
+    /** Credits "Send now" takes for one person. */
+    send_cost?: string;
+    /** Credits finding one person took (already spent). */
+    lead_cost?: string;
+    /** A mailbox can send for this segment. */
+    can_send?: boolean;
+  }> =>
     apiClient.get(`${base(ws)}/campaigns/${id}/drafts/${opts?.live ? "?live=1" : ""}`),
   /** Manual: save the emails you wrote for one person; send=true schedules them. */
   saveCampaignDraft: (
@@ -1007,6 +1063,9 @@ export const outbound = {
     data: { emails: { step: number; subject: string; body: string }[]; send: boolean },
   ): Promise<{ id: string; stage: string }> =>
     apiClient.post(`${base(ws)}/campaigns/${id}/drafts/${draftId}/`, data),
+  /** Send this person's next email now (they join the sequence if they were waiting). */
+  sendDraftNow: (ws: string, id: string, draftId: string): Promise<{ id: string; stage: string; step: number; cost: string }> =>
+    apiClient.post(`${base(ws)}/campaigns/${id}/drafts/${draftId}/send-now/`, {}),
   getCampaignEstimate: (ws: string, id: string): Promise<CampaignEstimate> =>
     apiClient.get(`${base(ws)}/campaigns/${id}/estimate/`),
   listCampaignLeads: (
@@ -1033,9 +1092,10 @@ export const outbound = {
     apiClient.get(`${base(ws)}/accounts/${id}/`),
 
   /** Current autostart job, or null when none has run (404 also maps to null). */
-  getAutostart: async (ws: string): Promise<AutostartJob | null> => {
+  /** The newest setup run; with site (a host like "acme.io"), the newest for that website. */
+  getAutostart: async (ws: string, opts?: { site?: string | null }): Promise<AutostartJob | null> => {
     try {
-      const data = await apiClient.get(`${base(ws)}/autostart/`);
+      const data = await apiClient.get(`${base(ws)}/autostart/${opts?.site ? `?site=${encodeURIComponent(opts.site)}` : ""}`);
       return data && (data as AutostartJob).id ? (data as AutostartJob) : null;
     } catch (err) {
       if (isNotFound(err)) return null;
@@ -1046,6 +1106,12 @@ export const outbound = {
   approveAutostart: (ws: string, jobId: string, data: { icp_ids: string[]; booking_url?: string; sample_size?: number }): Promise<AutostartJob> =>
     apiClient.post(`${base(ws)}/autostart/${jobId}/approve/`, data),
   /** Ask Atlas to change, add or drop the proposed segments. */
+  /** One project (a website's segments): running now, done, analytics. */
+  getProjectOverview: (ws: string, site: string): Promise<ProjectOverview> =>
+    apiClient.get(`${base(ws)}/project/?site=${encodeURIComponent(site)}`),
+  /** Change what one project (setup run) knows about its company. */
+  saveAutostartCompany: (ws: string, jobId: string, data: Partial<CompanyProfile>): Promise<AutostartJob> =>
+    apiClient.post(`${base(ws)}/autostart/${jobId}/company/`, data),
   chatAutostart: (ws: string, jobId: string, message: string): Promise<{ reply: string; review: AutostartReview }> =>
     apiClient.post(`${base(ws)}/autostart/${jobId}/chat/`, { message }),
   startAutostart: (ws: string, data: AutostartInput): Promise<AutostartJob> =>

@@ -818,9 +818,7 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
         result.stopped = reason or "no quota"
         return result
 
-    profile = with_tone(
-        profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first()), campaign.tone
-    )
+    profile = with_tone(campaign_profile(campaign), campaign.tone)
     icp = campaign.icp
     with agent_runs.track(
         campaign.workspace_id, "scout", "Finding prospects",
@@ -1157,6 +1155,67 @@ def _html_to_text(body_html: str) -> str:
     return unescape(re.sub(r"<[^>]+>", "", text.replace("<br>", "\n"))).strip()
 
 
+def mask_email(email: str) -> str:
+    """ "tom.farah@silverworks.io" -> "t•••••••@s••••••••.io": enough to tell
+    people apart, not enough to copy into another tool."""
+    email = (email or "").strip()
+    if "@" not in email:
+        return ""
+    local, domain = email.split("@", 1)
+    name, _, tld = domain.rpartition(".")
+    dot = "•"
+    return f"{local[:1]}{dot * max(3, len(local) - 1)}@{name[:1]}{dot * max(3, len(name) - 1)}.{tld}" if name else f"{local[:1]}{dot * 3}@{domain}"
+
+
+def send_cost() -> Decimal:
+    """Credits "Send now" takes for one person."""
+    return credits.action_cost(credits.ACTION_EMAIL_SEND)
+
+
+def send_now(campaign: AutopilotCampaign, cl: CampaignLead, *, user_id=None) -> SequenceEnrollment:
+    """Send this person's next email now instead of waiting for the schedule.
+    A person still waiting (drafted) joins the sequence first. Raises
+    ValueError (nothing to send) or credits.InsufficientCredits."""
+    from django.db import transaction
+
+    if cl.lead is None or not campaign.email_sequence_id:
+        raise ValueError("This person has no emails to send.")
+    if cl.stage not in (Stage.DRAFTED, Stage.ENROLLED):
+        raise ValueError("This person can't be emailed now.")
+    if not healthy_mailboxes(campaign):
+        raise NoMailboxError("Connect a mailbox before sending.")
+
+    reservation = credits.reserve(campaign.workspace_id, credits.ACTION_EMAIL_SEND, campaign=campaign, reference=str(cl.id)) if send_cost() > 0 else None
+    try:
+        if cl.stage == Stage.DRAFTED and not enroll(campaign, cl):
+            raise ValueError("This person can't be emailed (unsubscribed, excluded or no email).")
+        enrollment = (
+            SequenceEnrollment.objects.filter(
+                sequence_id=campaign.email_sequence_id, lead=cl.lead, status=EnrollmentStatus.ACTIVE
+            ).order_by("-enrolled_at").first()
+        )
+        if not enrollment:
+            raise ValueError("Every email to this person has gone out.")
+    except Exception:
+        if reservation:
+            credits.release(reservation)
+        raise
+    if reservation:
+        credits.confirm(reservation, user_id=user_id)
+    ensure_sequence_active(campaign)
+    enrollment.next_send_at = timezone.now()
+    enrollment.save(update_fields=["next_send_at"])
+    from apps.email_campaigns.tasks import send_sequence_step_task
+
+    eid = str(enrollment.id)
+    transaction.on_commit(lambda: send_sequence_step_task.delay(eid))
+    return enrollment
+
+
+class NoMailboxError(ValueError):
+    pass
+
+
 def sent_steps(campaign: AutopilotCampaign, lead_ids) -> dict[str, set[int]]:
     """lead id -> the sequence steps already sent (or on their way) to them."""
     if not campaign.email_sequence_id:
@@ -1171,6 +1230,17 @@ def sent_steps(campaign: AutopilotCampaign, lead_ids) -> dict[str, set[int]]:
         if order is not None:
             out.setdefault(str(lead_id), set()).add(order)
     return out
+
+
+def campaign_profile(campaign: AutopilotCampaign) -> dict:
+    """The company Quill writes this segment's emails for: the one its setup
+    run learned (so each website's segments pitch that website), else the
+    workspace profile."""
+    job = campaign.autostart_jobs.exclude(company={}).order_by("-started_at").first()
+    if job and (job.company.get("offering") or job.company.get("summary")):
+        keys = ("company_name", "summary", "offering", "value_props", "proof_points", "tone")
+        return {k: job.company.get(k, [] if k in ("value_props", "proof_points") else "") for k in keys}
+    return profile_payload(CompanyProfile.objects.filter(workspace_id=campaign.workspace_id).first())
 
 
 def waiting_drafts(campaign: AutopilotCampaign, *, live: bool = False) -> list[dict]:
@@ -1210,7 +1280,8 @@ def waiting_drafts(campaign: AutopilotCampaign, *, live: bool = False) -> list[d
             "name": lead.display_name or " ".join(x for x in (lead.first_name, lead.last_name) if x),
             "title": lead.job_title,
             "company": lead.company,
-            "email": lead.email or "",
+            # Hidden: the team sends from here, the address isn't for copying out.
+            "email": mask_email(lead.email or ""),
             "opener": (cl.personalization or {}).get("opener") or "",
             "written_by": (cl.personalization or {}).get("written_by") or "",
             "emails": emails,

@@ -63,6 +63,7 @@ def job_payload(job: AutostartJob | None) -> dict | None:
         "error": job.error,
         "website_url": job.website_url,
         "description": job.description,
+        "company": job.company or {},
         "started_at": job.started_at.isoformat() if job.started_at else None,
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         "campaign_ids": [str(cid) for cid in job.campaigns.values_list("id", flat=True)],
@@ -90,8 +91,58 @@ def review_payload(job: AutostartJob) -> dict:
     }
 
 
-def latest_job(workspace_id) -> AutostartJob | None:
-    return AutostartJob.objects.filter(workspace_id=workspace_id).first()
+def latest_job(workspace_id, site: str | None = None) -> AutostartJob | None:
+    """The newest run; with site (a host like "acme.io"), the newest run for that website."""
+    jobs = AutostartJob.objects.filter(workspace_id=workspace_id)
+    if not site:
+        return jobs.first()
+    site = site_host(site)
+    return next((j for j in jobs.exclude(website_url="") if site_host(j.website_url) == site), None)
+
+
+def site_host(url: str) -> str:
+    """ "https://www.Acme.io/x" -> "acme.io" (same as the app's folders)."""
+    from urllib.parse import urlparse
+
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    host = urlparse(raw if "://" in raw else f"https://{raw}").hostname or raw
+    return host.lower().removeprefix("www.")
+
+
+COMPANY_FIELDS = (
+    "company_name", "summary", "offering", "value_props", "proof_points",
+    "target_customers", "competitors", "tone",
+)
+
+
+def company_snapshot(profile: CompanyProfile) -> dict:
+    """The profile as it is now, kept on a run so its project keeps its own company."""
+    return {
+        **{k: getattr(profile, k) for k in COMPANY_FIELDS},
+        "website_url": profile.website_url,
+        "logo_url": profile.logo_url,
+    }
+
+
+def update_company(job: AutostartJob, data: dict) -> dict:
+    """Change what this run's project knows about its company."""
+    company = dict(job.company or {})
+    for k in COMPANY_FIELDS:
+        if k not in data:
+            continue
+        v = data[k]
+        if k in ("value_props", "proof_points", "target_customers", "competitors"):
+            if not isinstance(v, list):
+                raise ReviewError(f"{k} must be a list.")
+            v = [str(x).strip()[:300] for x in v if str(x).strip()][:20]
+        else:
+            v = str(v or "").strip()[: 255 if k in ("company_name", "tone") else 5000]
+        company[k] = v
+    job.company = company
+    job.save(update_fields=["company"])
+    return company
 
 
 def healthy_workspace_mailboxes(workspace_id) -> list:
@@ -281,6 +332,8 @@ def _learn(job: AutostartJob, profile: CompanyProfile, user_id) -> ai.CompanyAna
         raise
     credits.confirm(reservation, user_id=user_id)
     apply_analysis(profile, analysis, source_text=text, logo_url=site_meta.get("logo_url") if job.website_url else None)
+    job.company = company_snapshot(profile)
+    job.save(update_fields=["company"])
     _set_step(job, "learn", "done", profile.summary or profile.offering or profile.company_name)
     return analysis
 

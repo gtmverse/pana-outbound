@@ -26,6 +26,7 @@ import {
   ExternalLink,
   Globe,
   Hand,
+  Lock,
   Loader2,
   Mail,
   Pause,
@@ -50,6 +51,8 @@ import { AGENTS, AgentAvatar, type AgentId } from "@/components/outbound/agents"
 import { SegmentReview } from "@/components/outbound/segment-review";
 import { cn } from "@/lib/utils";
 import { workspacePath } from "@/lib/workspacePath";
+import { MANUAL_GROUP_KEY, websiteHost } from "@/lib/segmentGroups";
+import { RUN_LABEL, groupRun, runState, setSegmentsRunning, type RunState } from "@/lib/segmentRun";
 import {
   STAGE_LABEL,
   errorMessage,
@@ -64,7 +67,7 @@ import {
   type ReplyMode,
 } from "@/lib/outbound";
 
-type FlowKey = "research" | "segments" | "companies" | "people" | "emails" | "send";
+export type FlowKey = "research" | "segments" | "companies" | "people" | "emails" | "send";
 type Status = AutostartStep["status"];
 
 const FLOW: { key: FlowKey; label: string; agent: AgentId; job: AutostartStep["key"] }[] = [
@@ -212,7 +215,18 @@ function Empty({ icon, title, text, action }: { icon: ReactNode; title: string; 
 
 /* ---------------------------------------------------------------- Research */
 
-function Research({ workspaceId, profile, onSaved, status, animate, onPlayed }: { workspaceId: string; profile?: CompanyProfile; onSaved: (p: CompanyProfile) => void; status: Status; animate?: boolean; onPlayed?: () => void }) {
+function Research({ workspaceId, profile, onSaved, status, animate, onPlayed, saveTo, readOnly }: {
+  workspaceId: string;
+  profile?: CompanyProfile;
+  onSaved: (p: CompanyProfile) => void;
+  status: Status;
+  animate?: boolean;
+  onPlayed?: () => void;
+  /** Save somewhere else than the workspace profile (one project's own company). */
+  saveTo?: (form: Partial<CompanyProfile>) => Promise<unknown>;
+  /** Nowhere to save this company (a website with no setup run). */
+  readOnly?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<Partial<CompanyProfile>>({});
   const [saving, setSaving] = useState(false);
@@ -248,8 +262,8 @@ function Research({ workspaceId, profile, onSaved, status, animate, onPlayed }: 
   const save = async () => {
     setSaving(true);
     try {
-      const saved = await outbound.saveCompanyProfile(workspaceId, form);
-      onSaved(saved);
+      if (saveTo) await saveTo(form);
+      else onSaved(await outbound.saveCompanyProfile(workspaceId, form));
       setEditing(false);
       toast.success("Saved. Quill writes new emails from this.");
     } catch (err) {
@@ -275,9 +289,9 @@ function Research({ workspaceId, profile, onSaved, status, animate, onPlayed }: 
       <PageHead
         title="Research your company"
         agent="atlas"
-        hint="What Atlas learned from your website. Quill writes every email from this."
+        hint={saveTo ? `What Atlas learned from ${site || "this website"}. Quill writes this project's emails from it.` : "What Atlas learned from your website. Quill writes every email from this."}
         action={
-          editing ? null : (
+          editing || readOnly ? null : (
             <Button size="sm" variant="outline" className="gap-1.5" onClick={start}>
               <Pencil className="h-3.5 w-3.5" /> Edit
             </Button>
@@ -308,7 +322,7 @@ function Research({ workspaceId, profile, onSaved, status, animate, onPlayed }: 
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700">
               <AgentAvatar id="atlas" size="xs" working /> Drafting…
             </span>
-          ) : (
+          ) : !profile.summary ? null : (
             <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700", animate && "animate-in zoom-in-95 fade-in duration-300")}>
               <Check className="h-3 w-3" strokeWidth={3} /> Researched
             </span>
@@ -355,7 +369,9 @@ function Research({ workspaceId, profile, onSaved, status, animate, onPlayed }: 
         ) : (
           <>
             <p className="mt-5 min-h-[3em] text-[15px] leading-relaxed text-gray-800 dark:text-foreground">
-              {animate ? typed : profile.summary}
+              {animate ? typed : profile.summary || (
+                <span className="text-[14px] text-muted-foreground">{readOnly ? "No notes for this website yet." : "No notes for this website yet. Click Edit to add what you sell; Quill writes this project's emails from it."}</span>
+              )}
               {animate && !typedDone ? <Caret /> : null}
             </p>
             {show && profile.offering && profile.offering !== profile.summary ? (
@@ -409,26 +425,28 @@ function Research({ workspaceId, profile, onSaved, status, animate, onPlayed }: 
 
 /* ---------------------------------------------------------------- Segments */
 
-const STATUS_CHIP: Record<string, string> = {
-  active: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:ring-emerald-900",
+const STATUS_CHIP: Record<RunState, string> = {
+  sending: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:ring-emerald-900",
+  finding: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:ring-sky-900",
   paused: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:ring-amber-900",
-  draft: "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-muted dark:text-muted-foreground dark:ring-border",
-  completed: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:ring-sky-900",
+  idle: "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-muted dark:text-muted-foreground dark:ring-border",
 };
-const STATUS_LABEL: Record<string, string> = { active: "Sending", paused: "Paused", draft: "Waiting for a mailbox", completed: "Finished" };
+const STATUS_LABEL: Record<RunState, string> = { ...RUN_LABEL, finding: "Finding people · no mailbox yet" };
 
 function PauseResume({ workspaceId, campaign, onChanged }: { workspaceId: string; campaign: Campaign; onChanged?: () => void }) {
   const [busy, setBusy] = useState(false);
-  if (campaign.status !== "active" && campaign.status !== "paused") return null;
-  const paused = campaign.status === "paused";
+  const state = runState(campaign);
+  if (state === "idle") return null;
+  const paused = state === "paused";
   const run = async () => {
     setBusy(true);
     try {
-      await (paused ? outbound.resumeCampaign : outbound.pauseCampaign)(workspaceId, campaign.id);
-      toast.success(paused ? `${campaign.name} is sending again` : `${campaign.name} is paused`);
+      const { failed } = await setSegmentsRunning(workspaceId, [campaign.id], paused, websiteHost(campaign.source_website));
+      if (failed.length) throw failed[0];
+      toast.success(paused ? `${campaign.name} is running again` : `${campaign.name} is paused`);
       onChanged?.();
     } catch (err) {
-      toast.error(errorMessage(err, paused ? "Couldn't resume this segment." : "Couldn't pause this segment."));
+      toast.error(errorMessage(err, paused ? "Couldn't run this segment." : "Couldn't pause this segment."));
     } finally {
       setBusy(false);
     }
@@ -438,7 +456,7 @@ function PauseResume({ workspaceId, campaign, onChanged }: { workspaceId: string
       className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium disabled:opacity-60",
         paused ? "bg-emerald-600 text-white hover:bg-emerald-700" : "border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200")}>
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-      {paused ? "Resume" : "Pause"}
+      {paused ? "Run" : "Pause"}
     </button>
   );
 }
@@ -463,8 +481,8 @@ function SegmentPage({ workspaceId, campaign, animate, live, onChanged }: { work
           <p className="flex flex-wrap items-center gap-2 text-lg font-semibold text-gray-950 dark:text-foreground">
             {campaign.name}
             {live ? (
-              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium ring-1", STATUS_CHIP[campaign.status] ?? STATUS_CHIP.draft)}>
-                {campaign.status === "paused" && campaign.pause_reason ? "Paused" : STATUS_LABEL[campaign.status] ?? campaign.status}
+              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium ring-1", STATUS_CHIP[runState(campaign)])}>
+                {campaign.status === "completed" ? "Finished" : STATUS_LABEL[runState(campaign)]}
               </span>
             ) : null}
           </p>
@@ -560,18 +578,21 @@ function Companies({ rows, onPeople, animate }: { rows: Row[]; onPeople: (compan
 
 function People({ workspaceId, rows, filter, onFilter, animate }: { workspaceId: string; rows: Row[]; filter: string; onFilter: (q: string) => void; animate?: boolean }) {
   const q = filter.trim().toLowerCase();
-  const shown = q ? rows.filter((r) => [r.name, r.title, r.company, r.email].some((x) => (x || "").toLowerCase().includes(q))) : rows;
+  const shown = q ? rows.filter((r) => [r.name, r.title, r.company, r.segment].some((x) => (x || "").toLowerCase().includes(q))) : rows;
   return (
     <>
-      <div className="mb-3 flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 dark:border-border dark:bg-card">
-        <Search className="h-4 w-4 text-gray-400" />
-        <input value={filter} onChange={(e) => onFilter(e.target.value)} placeholder="Search name, title or company" aria-label="Search people" className="h-10 flex-1 bg-transparent text-[13px] outline-none" />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 dark:border-border dark:bg-card">
+          <Search className="h-4 w-4 text-gray-400" />
+          <input value={filter} onChange={(e) => onFilter(e.target.value)} placeholder="Search name, title, company or segment" aria-label="Search people" className="h-10 flex-1 bg-transparent text-[13px] outline-none" />
+        </div>
+        <span className="text-[12px] text-muted-foreground">{shown.length} of {rows.length} people</span>
       </div>
       <div className={cn(card, "overflow-hidden")}>
         <table className="w-full text-left text-[13px]">
           <thead className="border-b border-gray-100 text-[11px] uppercase tracking-[0.06em] text-gray-400 dark:border-border">
             <tr>
-              <th className="px-4 py-2.5 font-medium">Person</th>
+              <th className="px-4 py-2.5 font-medium">Decision maker</th>
               <th className="hidden px-4 py-2.5 font-medium md:table-cell">Company</th>
               <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Email</th>
               <th className="px-4 py-2.5 font-medium">Stage</th>
@@ -581,18 +602,23 @@ function People({ workspaceId, rows, filter, onFilter, animate }: { workspaceId:
             {shown.map((r, i) => (
               <tr key={r.id} className={cn("hover:bg-gray-50/70 dark:hover:bg-muted/30", animate && "animate-in fade-in slide-in-from-left-1 duration-500 fill-mode-both motion-reduce:animate-none")} style={animate ? delay(i, 60) : undefined}>
                 <td className="px-4 py-3">
-                  {r.lead_id ? (
-                    <Link href={workspacePath(workspaceId, `/leads/${r.lead_id}`)} className="font-medium text-gray-950 hover:underline dark:text-foreground">{r.name}</Link>
-                  ) : <span className="font-medium text-gray-950 dark:text-foreground">{r.name}</span>}
-                  <p className="text-[12px] text-muted-foreground">{r.title}</p>
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 dark:bg-muted">{initials(r.name)}</span>
+                    <div className="min-w-0">
+                      {r.lead_id ? (
+                        <Link href={workspacePath(workspaceId, `/leads/${r.lead_id}`)} className="block truncate font-medium text-gray-950 hover:underline dark:text-foreground">{r.name}</Link>
+                      ) : <span className="block truncate font-medium text-gray-950 dark:text-foreground">{r.name}</span>}
+                      <p className="truncate text-[12px] text-muted-foreground">{r.title}</p>
+                    </div>
+                  </div>
                 </td>
                 <td className="hidden px-4 py-3 md:table-cell">
-                  <p className="text-gray-800 dark:text-foreground">{r.company}</p>
-                  <p className="text-[11px] text-muted-foreground">{r.segment}</p>
+                  <p className="truncate text-gray-800 dark:text-foreground">{r.company}</p>
+                  <span className="mt-0.5 inline-block max-w-full truncate rounded-md bg-gray-50 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-muted/50">{r.segment}</span>
                 </td>
-                <td className="hidden px-4 py-3 text-[12px] text-gray-600 lg:table-cell">{r.email || "–"}</td>
+                <td className="hidden px-4 py-3 lg:table-cell"><HiddenEmail email={r.email} /></td>
                 <td className="px-4 py-3">
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-muted dark:text-foreground">{STAGE_LABEL[r.stage] ?? r.stage}</span>
+                  <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", stageTone(r.stage))}>{STAGE_LABEL[r.stage] ?? r.stage}</span>
                 </td>
               </tr>
             ))}
@@ -604,9 +630,48 @@ function People({ workspaceId, rows, filter, onFilter, animate }: { workspaceId:
   );
 }
 
+/** Hide an address so it can't be copied out and used elsewhere: pat@prospect.io → p•••@p•••••••.io */
+export function maskEmail(email?: string | null) {
+  const e = (email || "").trim();
+  if (e.includes("•")) return e;
+  const at = e.indexOf("@");
+  if (at < 1) return "";
+  const local = e.slice(0, at);
+  const domain = e.slice(at + 1);
+  const dot = domain.lastIndexOf(".");
+  const name = dot > 0 ? domain.slice(0, dot) : domain;
+  const tld = dot > 0 ? domain.slice(dot) : "";
+  return `${local[0]}${"•".repeat(Math.max(local.length - 1, 3))}@${name[0] ?? ""}${"•".repeat(Math.max(name.length - 1, 3))}${tld}`;
+}
+
+function HiddenEmail({ email, empty = "–" }: { email?: string | null; empty?: string }) {
+  const m = maskEmail(email);
+  if (!m) return <span className="text-[12px] text-gray-400">{empty}</span>;
+  return (
+    <span className="inline-flex max-w-full select-none items-center gap-1 text-[12px] text-gray-500" title="Hidden. Pana sends to this address for you.">
+      <Lock className="h-3 w-3 shrink-0 text-gray-400" aria-label="Hidden" />
+      <span className="truncate">{m}</span>
+    </span>
+  );
+}
+
+function stageTone(stage: string) {
+  if (["replied", "interested", "meeting"].includes(stage)) return "bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300";
+  if (["enrolled", "finished"].includes(stage)) return "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300";
+  if (["drafted", "enriched", "verified"].includes(stage)) return "bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-300";
+  if (["bounced", "unsubscribed"].includes(stage)) return "bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-300";
+  return "bg-gray-100 text-gray-700 dark:bg-muted dark:text-foreground";
+}
+
+function creditLabel(cost?: string) {
+  const n = Number(cost || 0);
+  if (!n) return "Free";
+  return `${n % 1 ? n.toFixed(1) : n} credit${n === 1 ? "" : "s"}`;
+}
+
 /* ------------------------------------------------------------------ Emails */
 
-type Draft = CampaignDraft & { campaignId: string; segment: string };
+type Draft = CampaignDraft & { campaignId: string; segment: string; sendCost?: string; leadCost?: string; canSend?: boolean };
 
 /** The person's own email: their fields filled in, Quill's first line in place. */
 function personal(text: string, d: Draft) {
@@ -634,9 +699,17 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed, li
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
-  const d = drafts.find((x) => x.id === sel) ?? drafts[0];
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [q, setQ] = useState("");
+  const [seg, setSeg] = useState("");
+  const segments = useMemo(() => [...new Set(drafts.map((x) => x.segment))], [drafts]);
+  const needle = q.trim().toLowerCase();
+  const listed = drafts.filter((x) => (!seg || x.segment === seg) && (!needle || [x.name, x.title, x.company].some((v) => (v || "").toLowerCase().includes(needle))));
+  const d = drafts.find((x) => x.id === sel) ?? listed[0] ?? drafts[0];
   useEffect(() => {
     setEditing(false);
+    setConfirming(false);
   }, [sel, step]);
   const email = d?.emails[Math.min(step, d.emails.length - 1)];
   const locked = !!email?.sent;
@@ -645,6 +718,12 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed, li
   const [typed, typedDone] = useTypewriter(full, !!animate && !!d && d.id === drafts[0]?.id && step === 0, 2600);
   useAfter(!!d && typedDone, animate ? 1400 : 0, onPlayed);
   if (!d) return null;
+
+  const first = d.name.split(" ")[0] || d.name;
+  const next = d.emails.findIndex((e) => !e.sent);
+  const allSent = next < 0;
+  const sendable = !allSent && (d.stage === "drafted" || d.stage === "enrolled" || !d.stage);
+  const cost = creditLabel(d.sendCost);
 
   const start = () => {
     if (locked) return;
@@ -663,7 +742,7 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed, li
         emails: [{ step: email.step, subject: subject.trim(), body: body.trim() }],
         send: false,
       });
-      toast.success(`Saved ${d.name.split(" ")[0]}'s email ${step + 1}`);
+      toast.success(`Saved ${first}'s email ${step + 1}`);
       setEditing(false);
       onSaved();
     } catch (err) {
@@ -672,56 +751,102 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed, li
       setSaving(false);
     }
   };
+  const sendNow = async () => {
+    setSending(true);
+    try {
+      await outbound.sendDraftNow(workspaceId, d.campaignId, d.id);
+      toast.success(`Email ${next + 1} to ${first} is on its way`);
+      setConfirming(false);
+      onSaved();
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't send the email."));
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-      <ul className="max-h-[640px] space-y-2 overflow-y-auto pr-1">
-        {drafts.map((x, i) => (
-          <li key={x.id} className={animate ? rise : undefined} style={animate ? delay(i, 70) : undefined}>
-            <button
-              type="button"
-              onClick={() => { setSel(x.id); setStep(0); }}
-              className={cn(
-                "w-full rounded-2xl border bg-white text-left transition dark:bg-card",
-                x.id === d.id ? "border-gray-950 ring-1 ring-gray-950 dark:border-foreground dark:ring-foreground" : "border-gray-200 hover:border-gray-300 dark:border-border",
-              )}
-            >
-              <span className="flex items-center gap-3 px-3.5 py-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 dark:bg-muted">{initials(x.name)}</span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[13px] font-semibold text-gray-950 dark:text-foreground">{x.name}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">{[x.title, x.company].filter(Boolean).join(" · ")}</span>
-                </span>
-                {x.written_by === "you" ? <Pencil className="ml-auto h-3 w-3 shrink-0 text-gray-400" aria-label="Edited by you" /> : null}
-                {live ? (
-                  <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium", x.written_by === "you" ? "" : "ml-auto",
-                    x.stage === "enrolled" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300" : "bg-gray-100 text-gray-600 dark:bg-muted dark:text-muted-foreground")}>
-                    {x.stage === "enrolled" ? `${x.emails.filter((e) => e.sent).length}/${x.emails.length} sent` : "Waiting"}
+    <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="min-w-0">
+        <div className="mb-2 flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 dark:border-border dark:bg-card">
+          <Search className="h-4 w-4 text-gray-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label="Search emails" className="h-9 flex-1 bg-transparent text-[13px] outline-none" />
+          <span className="text-[11px] text-gray-400">{listed.length}</span>
+        </div>
+        {segments.length > 1 ? (
+          <div className="mb-2 flex flex-wrap gap-1">
+            {["", ...segments].map((s) => (
+              <button key={s || "all"} type="button" onClick={() => setSeg(s)}
+                className={cn("max-w-full truncate rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+                  seg === s ? "border-gray-950 bg-gray-950 text-white dark:border-foreground dark:bg-foreground dark:text-background" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 dark:border-border dark:bg-card")}>
+                {s || `Every segment`}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <ul className="max-h-[600px] space-y-1.5 overflow-y-auto pr-1">
+          {listed.map((x, i) => {
+            const sent = x.emails.filter((e) => e.sent).length;
+            return (
+              <li key={x.id} className={animate ? rise : undefined} style={animate ? delay(i, 70) : undefined}>
+                <button
+                  type="button"
+                  onClick={() => { setSel(x.id); setStep(0); }}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-xl border bg-white px-3 py-2.5 text-left transition dark:bg-card",
+                    x.id === d.id ? "border-gray-950 ring-1 ring-gray-950 dark:border-foreground dark:ring-foreground" : "border-gray-200 hover:border-gray-300 dark:border-border",
+                  )}
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 dark:bg-muted">{initials(x.name)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-[13px] font-semibold text-gray-950 dark:text-foreground">{x.name}</span>
+                      {x.written_by === "you" ? <Pencil className="h-3 w-3 shrink-0 text-gray-400" aria-label="Edited by you" /> : null}
+                    </span>
+                    <span className="block truncate text-[11px] text-muted-foreground">{[x.title, x.company].filter(Boolean).join(" · ")}</span>
                   </span>
-                ) : null}
-              </span>
-              <span className="block truncate border-t border-gray-100 px-3.5 py-1.5 text-[11px] text-gray-500 dark:border-border">{x.email || "Email found when it sends"}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+                  <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                    sent ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300" : "bg-gray-100 text-gray-600 dark:bg-muted dark:text-muted-foreground")}>
+                    {sent ? `${sent}/${x.emails.length} sent` : `${x.emails.length} email${x.emails.length === 1 ? "" : "s"}`}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          {!listed.length ? <li className="px-2 py-6 text-center text-[12px] text-muted-foreground">No one matches.</li> : null}
+        </ul>
+      </div>
 
-      <div className={cn(card, "overflow-hidden")}>
+      <div className={cn(card, "flex min-w-0 flex-col overflow-hidden")}>
+        <div className="flex items-center gap-3 border-b border-gray-100 px-5 py-3.5 dark:border-border">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[12px] font-semibold text-gray-600 dark:bg-muted">{initials(d.name)}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[14px] font-semibold text-gray-950 dark:text-foreground">{d.name}</p>
+            <p className="truncate text-[12px] text-muted-foreground">{[d.title, d.company].filter(Boolean).join(" · ")}</p>
+          </div>
+          <span className="hidden shrink-0 rounded-md bg-gray-50 px-2 py-1 text-[11px] text-gray-500 sm:inline dark:bg-muted/50">{d.segment}</span>
+        </div>
         {d.emails.length > 1 ? (
-          <div className="flex gap-1 border-b border-gray-100 px-4 pt-3 dark:border-border">
+          <div className="flex gap-1 overflow-x-auto border-b border-gray-100 px-4 pt-3 dark:border-border">
             {d.emails.map((e, i) => (
               <button key={e.step} type="button" onClick={() => setStep(i)}
-                className={cn("-mb-px border-b-2 px-3 pb-2 text-[12px] font-medium", i === step ? "border-gray-950 text-gray-950 dark:border-foreground dark:text-foreground" : "border-transparent text-gray-500 hover:text-gray-900")}>
+                className={cn("-mb-px shrink-0 border-b-2 px-3 pb-2 text-[12px] font-medium", i === step ? "border-gray-950 text-gray-950 dark:border-foreground dark:text-foreground" : "border-transparent text-gray-500 hover:text-gray-900")}>
                 {e.sent ? <Check className="mr-1 inline h-3 w-3 text-emerald-600" aria-label="Sent" /> : null}Email {i + 1}<span className="ml-1 text-gray-400">{e.delay_days ? `· day ${d.emails.slice(0, i + 1).reduce((t, x) => t + x.delay_days, 0)}` : "· first"}</span>
               </button>
             ))}
           </div>
         ) : null}
         <dl className="divide-y divide-gray-100 text-[13px] dark:divide-border">
-          <div className="flex gap-3 px-5 py-3"><dt className="w-10 shrink-0 text-gray-400">From</dt><dd className="truncate text-gray-700 dark:text-foreground">{fromEmail || "Your mailbox (connect one to send)"}</dd></div>
-          <div className="flex gap-3 px-5 py-3"><dt className="w-10 shrink-0 text-gray-400">To</dt><dd className="truncate text-gray-900 dark:text-foreground">{d.email || d.name}</dd></div>
-          <div className="flex items-center gap-3 px-5 py-3">
-            <dt className="w-10 shrink-0 text-gray-400">Subj</dt>
+          <div className="flex gap-3 px-5 py-2.5"><dt className="w-12 shrink-0 text-gray-400">From</dt><dd className="truncate text-gray-700 dark:text-foreground">{fromEmail || "Your mailbox (connect one to send)"}</dd></div>
+          <div className="flex items-center gap-3 px-5 py-2.5">
+            <dt className="w-12 shrink-0 text-gray-400">To</dt>
+            <dd className="flex min-w-0 items-center gap-2 text-gray-900 dark:text-foreground">
+              <span className="truncate">{d.name}</span>
+              <HiddenEmail email={d.email} empty="Address found when it sends" />
+            </dd>
+          </div>
+          <div className="flex items-center gap-3 px-5 py-2.5">
+            <dt className="w-12 shrink-0 text-gray-400">Subject</dt>
             <dd className="min-w-0 flex-1 font-semibold text-gray-950 dark:text-foreground">
               {editing ? (
                 <input value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" className="w-full rounded-lg border border-gray-200 px-2 py-1 font-semibold outline-none focus:border-gray-400 dark:border-border dark:bg-background" />
@@ -730,7 +855,7 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed, li
           </div>
         </dl>
         {editing ? (
-          <div className="px-5 pb-5">
+          <div className="flex-1 border-t border-gray-100 px-5 py-4 dark:border-border">
             <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={12} aria-label="Message" className="text-[14px] leading-relaxed" />
             <p className="mt-1.5 text-[11px] text-muted-foreground">{"{sender_name}"} becomes your name when it sends.</p>
             <div className="mt-3 flex justify-end gap-2">
@@ -741,21 +866,53 @@ function Emails({ workspaceId, drafts, onSaved, fromEmail, animate, onPlayed, li
             </div>
           </div>
         ) : (
-          <button type="button" onClick={start} disabled={locked} className="group block w-full border-t border-gray-100 px-5 py-4 text-left disabled:cursor-default dark:border-border" title={locked ? "Already sent" : "Click to edit"}>
+          <div className="flex-1 border-t border-gray-100 px-5 py-4 dark:border-border">
             <p className="whitespace-pre-line text-[14px] leading-relaxed text-gray-800 dark:text-foreground">
               {typed}
               {!typedDone ? <Caret /> : null}
             </p>
             {locked ? (
-              <p className="mt-3 text-right text-[11px] text-emerald-700 dark:text-emerald-300"><Check className="mr-1 inline h-3 w-3" />Sent, so it can't change</p>
-            ) : (
-              <p className="mt-3 text-right text-[11px] text-gray-400 group-hover:text-gray-700"><Pencil className="mr-1 inline h-3 w-3" />{live && d.stage === "enrolled" ? "Not sent yet · click to edit" : "Click to edit"}</p>
-            )}
-          </button>
+              <p className="mt-3 text-[11px] text-emerald-700 dark:text-emerald-300"><Check className="mr-1 inline h-3 w-3" />Sent, so it can't change</p>
+            ) : null}
+          </div>
         )}
-        <p className="border-t border-gray-100 bg-gray-50/60 px-5 py-2.5 text-[11px] text-muted-foreground dark:border-border dark:bg-background/40">
-          <AgentAvatar id="quill" size="xs" className="mr-1 align-middle" /> Written for {d.name.split(" ")[0]} only · {d.segment}
-        </p>
+
+        {!editing ? (
+          <div className="border-t border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-border dark:bg-background/40">
+            {confirming ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="mr-auto text-[13px] text-gray-800 dark:text-foreground">
+                  Send email {next + 1} to {first} now? <span className="font-semibold">{cost}</span>
+                  <span className="block text-[11px] text-muted-foreground">It goes out from your mailbox in the next minute and can't be taken back.</span>
+                </p>
+                <Button variant="outline" size="sm" disabled={sending} onClick={() => setConfirming(false)}>Cancel</Button>
+                <Button size="sm" disabled={sending} onClick={() => void sendNow()} className="gap-1.5">
+                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send now
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="mr-auto flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <AgentAvatar id="quill" size="xs" /> Written for {first} only
+                  {Number(d.leadCost || 0) ? <span>· finding {first} cost {creditLabel(d.leadCost)} (already paid)</span> : null}
+                </p>
+                <Button variant="outline" size="sm" disabled={locked} onClick={start} className="gap-1.5" title={locked ? "Already sent" : undefined}>
+                  <Pencil className="h-3.5 w-3.5" /> Edit
+                </Button>
+                {allSent ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"><Check className="h-3.5 w-3.5" /> All {d.emails.length} sent</span>
+                ) : (
+                  <Button size="sm" disabled={!d.canSend || !sendable} onClick={() => setConfirming(true)} className="gap-1.5"
+                    title={!d.canSend ? "Connect a mailbox to send" : !sendable ? "This person can't be emailed right now" : undefined}>
+                    <Send className="h-3.5 w-3.5" /> Send email {next + 1} now
+                    <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-semibold">{cost}</span>
+                  </Button>
+                )}
+              </div>
+            )}
+            {!d.canSend && !allSent && !confirming ? <p className="mt-1.5 text-right text-[11px] text-amber-700 dark:text-amber-300">Connect a mailbox to send.</p> : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -1133,12 +1290,18 @@ export function AutopilotFlow({
   onChanged,
   connect,
   mode = "setup",
+  scope,
+  initialStep,
 }: {
   workspaceId: string;
   /** The setup run; null in project mode when there was never one. */
   job: AutostartJob | null;
   /** setup: follow the team while it sets up. project: edit a running project. */
   mode?: "setup" | "project";
+  /** Project mode: only one website's segments (folder key) or one segment. */
+  scope?: { site?: string | null; segment?: string | null };
+  /** Open on this step (project mode). */
+  initialStep?: FlowKey;
   /** Connect buttons (Gmail, Outlook, SMTP) for the Send step's mailbox pop-up. */
   connect?: ReactNode;
   /** Shown above the page (connect a mailbox, add credits, an error). */
@@ -1160,9 +1323,15 @@ export function AutopilotFlow({
   const campaigns = useMemo(() => {
     const all = Array.isArray(list) ? list : list?.results ?? [];
     // A project is every segment you still run; setup shows the ones it made.
-    if (project) return all.filter((c) => c.status !== "stopped");
+    if (project)
+      return all.filter(
+        (c) =>
+          c.status !== "stopped" &&
+          (!scope?.site || (websiteHost(c.source_website) || MANUAL_GROUP_KEY) === scope.site) &&
+          (!scope?.segment || c.id === scope.segment),
+      );
     return ids.map((id) => all.find((c) => c.id === id)).filter((c): c is Campaign => !!c);
-  }, [list, project, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [list, project, scope?.site, scope?.segment, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: rows = [] } = useSWR(
     campaigns.length ? ["autopilot-flow-leads", workspaceId, campaigns.map((c) => c.id).join(",")] : null,
@@ -1177,7 +1346,7 @@ export function AutopilotFlow({
   const { data: drafts = [], mutate: mutateDrafts } = useSWR(
     campaigns.length ? ["autopilot-flow-drafts", workspaceId, campaigns.map((c) => c.id).join(","), project] : null,
     async () => {
-      const all = await Promise.all(campaigns.map((c) => outbound.listCampaignDrafts(workspaceId, c.id, { live: project }).then((r) => r.drafts.map((d) => ({ ...d, campaignId: c.id, segment: c.name })))));
+      const all = await Promise.all(campaigns.map((c) => outbound.listCampaignDrafts(workspaceId, c.id, { live: project }).then((r) => r.drafts.map((d) => ({ ...d, campaignId: c.id, segment: c.name, sendCost: r.send_cost, leadCost: r.lead_cost, canSend: r.can_send })))));
       return all.flat();
     },
     { refreshInterval: running ? 8000 : 0 },
@@ -1188,7 +1357,7 @@ export function AutopilotFlow({
   // A running project has no setup steps to follow: each step's state comes from what exists.
   const sentTotal = campaigns.reduce((n, c) => n + (c.stats?.sent ?? 0), 0);
   const derived: Record<AutostartStep["key"], Status> = {
-    learn: profile?.summary || profile?.offering ? "done" : "pending",
+    learn: "done",
     segments: campaigns.length ? "done" : "pending",
     prospects: rows.length || campaigns.some((c) => (c.stats?.sourced ?? 0) > 0) ? "done" : "pending",
     emails: drafts.length || sentTotal ? "done" : "pending",
@@ -1232,7 +1401,7 @@ export function AutopilotFlow({
   );
   const currentIdx = FLOW.findIndex((f) => f.key === current);
   const autoView: FlowKey = FLOW.find((f, i) => i <= currentIdx && !played.includes(f.key))?.key ?? current;
-  const [picked, setPicked] = useState<FlowKey | null>(null);
+  const [picked, setPicked] = useState<FlowKey | null>(initialStep ?? null);
   const [segment, setSegment] = useState<string | null>(null);
   const [peopleQuery, setPeopleQuery] = useState("");
   const view: FlowKey = picked ?? autoView;
@@ -1255,7 +1424,37 @@ export function AutopilotFlow({
     people: rows.length || undefined,
     emails: drafts.length || undefined,
   };
-  const site = host(profile?.website_url);
+  // Which company this view is about. The workspace profile holds only the
+  // latest website; a run (project) for another site keeps its own copy.
+  const profileSite = host(profile?.website_url);
+  const jobSite = host(job?.website_url);
+  const manualScope = project && scope?.site === MANUAL_GROUP_KEY;
+  const scopedSite = project && !manualScope ? scope?.site || (scope?.segment ? jobSite : "") : "";
+  const ownCompany = project ? (!!scopedSite && scopedSite !== profileSite) : (!!jobSite && jobSite !== profileSite);
+  const companyJob = ownCompany && job && (!project || jobSite === scopedSite) ? job : null;
+  const company: CompanyProfile | undefined = ownCompany
+    ? ({
+        company_name: "",
+        summary: "",
+        offering: "",
+        tone: "",
+        logo_url: "",
+        ...(companyJob?.company ?? {}),
+        value_props: companyJob?.company?.value_props ?? [],
+        proof_points: companyJob?.company?.proof_points ?? [],
+        target_customers: companyJob?.company?.target_customers ?? [],
+        competitors: companyJob?.company?.competitors ?? [],
+        website_url: companyJob?.company?.website_url || companyJob?.website_url || `https://${scopedSite || jobSite}`,
+      } as CompanyProfile)
+    : profile;
+  const site = host(company?.website_url);
+  // The site's own icon when Atlas kept no logo (same icons as the sidebar folders).
+  const { data: siteIcons } = useSWR(
+    site && !company?.logo_url ? ["autopilot-flow-site-icons", workspaceId] : null,
+    () => outbound.siteIcons(workspaceId),
+    { revalidateOnFocus: false, dedupingInterval: 3600_000 },
+  );
+  const logo = company?.logo_url || (site ? siteIcons?.icons?.[site] : "") || "";
   const selectedCampaign = campaigns.find((c) => c.id === segment) ?? campaigns[0];
 
   const go = (k: FlowKey) => {
@@ -1269,30 +1468,35 @@ export function AutopilotFlow({
       <aside className="lg:sticky lg:top-4 lg:self-start">
         <div className={cn(card, "p-4")}>
           <div className="flex items-center gap-2.5">
-            {profile?.logo_url ? (
+            {logo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={profile.logo_url} alt="" className="h-8 w-8 rounded-lg border border-gray-100 bg-white object-contain p-0.5" />
+              <img src={logo} alt="" className="h-8 w-8 rounded-lg border border-gray-100 bg-white object-contain p-0.5" />
             ) : (
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-950 text-[11px] font-semibold text-white dark:bg-foreground dark:text-background">
-                {initials(profile?.company_name || site || "?")}
+                {initials(company?.company_name || site || "?")}
               </span>
             )}
             <div className="min-w-0">
-              <p className="truncate text-[14px] font-semibold text-gray-950 dark:text-foreground">{profile?.company_name || site || "Your company"}</p>
+              <p className="truncate text-[14px] font-semibold text-gray-950 dark:text-foreground">{company?.company_name || site || "Your company"}</p>
               {site ? <p className="truncate text-[11px] text-muted-foreground">{site}</p> : null}
             </div>
           </div>
           {project ? (() => {
-            const active = campaigns.filter((c) => c.status === "active").length;
-            const paused = campaigns.filter((c) => c.status === "paused").length;
+            const gr = groupRun(campaigns);
+            const tone = gr.sending ? "emerald" : gr.finding ? "sky" : "amber";
             return (
-              <p className={cn("mt-3 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium", active ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200" : "bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-200")}>
-                <span className={cn("h-1.5 w-1.5 rounded-full", active ? "animate-pulse bg-emerald-500" : "bg-amber-500")} />
-                {active ? `Live · ${active} sending` : "Not sending"}{paused ? ` · ${paused} paused` : ""}
+              <p className={cn("mt-3 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium",
+                tone === "emerald" ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+                  : tone === "sky" ? "bg-sky-50 text-sky-800 dark:bg-sky-950/30 dark:text-sky-200"
+                    : "bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-200")}>
+                <span className={cn("h-1.5 w-1.5 rounded-full", tone === "emerald" ? "animate-pulse bg-emerald-500" : tone === "sky" ? "animate-pulse bg-sky-500" : "bg-amber-500")} />
+                {gr.sending ? `Live · ${gr.sending} sending` : gr.finding ? `Finding people · ${gr.finding} segment${gr.finding === 1 ? "" : "s"}` : gr.paused.length ? "Paused" : "Not started"}
+                {gr.sending && gr.finding ? ` · ${gr.finding} finding` : ""}
+                {gr.paused.length && gr.working.length ? ` · ${gr.paused.length} paused` : ""}
               </p>
             );
           })() : null}
-          {profile?.summary ? <p className="mt-2.5 line-clamp-3 text-[12px] leading-relaxed text-gray-600 dark:text-muted-foreground">{profile.summary}</p> : null}
+          {company?.summary ? <p className="mt-2.5 line-clamp-3 text-[12px] leading-relaxed text-gray-600 dark:text-muted-foreground">{company.summary}</p> : null}
 
           <ol className="mt-4 space-y-0.5 border-t border-gray-100 pt-3 dark:border-border">
             {FLOW.map((f, i) => {
@@ -1351,7 +1555,9 @@ export function AutopilotFlow({
         <div key={view} className="animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both motion-reduce:animate-none">
 
         {view === "research" ? (
-          <Research workspaceId={workspaceId} profile={profile} status={statusOf("learn")} onSaved={(p) => void mutateProfile(p, false)}
+          <Research key={site} workspaceId={workspaceId} profile={company && logo !== company.logo_url ? { ...company, logo_url: logo } : company} status={ownCompany ? "done" : statusOf("learn")} onSaved={(p) => void mutateProfile(p, false)}
+            readOnly={ownCompany && !companyJob}
+            saveTo={ownCompany ? (companyJob ? async (form) => { await outbound.saveAutostartCompany(workspaceId, companyJob.id, form); await onChanged(); } : undefined) : undefined}
             animate={playing("research")} onPlayed={() => markPlayed("research")} />
         ) : null}
 
@@ -1366,7 +1572,11 @@ export function AutopilotFlow({
               <PageHead
                 title="Choose who to reach"
                 agent="atlas"
-                hint={campaigns.length ? `${campaigns.length} segment${campaigns.length === 1 ? "" : "s"} running. Each gets its own emails.` : "Atlas scores the buyers most likely to want what you sell."}
+                hint={campaigns.length
+                  ? project
+                    ? `${campaigns.length} segment${campaigns.length === 1 ? "" : "s"}, ${groupRun(campaigns).working.length} running. Each gets its own emails.`
+                    : `${campaigns.length} segment${campaigns.length === 1 ? "" : "s"} running. Each gets its own emails.`
+                  : "Atlas scores the buyers most likely to want what you sell."}
                 action={
                   <Link href={workspacePath(workspaceId, "/autopilot/setup")} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-border dark:bg-card dark:text-foreground">
                     <Plus className="h-3.5 w-3.5" /> New segment
@@ -1375,7 +1585,7 @@ export function AutopilotFlow({
               />
               {selectedCampaign ? (
                 <>
-                  {campaigns.length > 1 ? (
+                  {campaigns.length > 1 && campaigns.length <= 6 ? (
                     <div className="mb-3 flex flex-wrap gap-1.5">
                       {campaigns.map((c) => (
                         <button key={c.id} type="button" onClick={() => setSegment(c.id)}

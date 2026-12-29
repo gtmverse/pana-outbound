@@ -189,6 +189,8 @@ CREDIT_RATES = {
     "outbound_ai_personalize": {"unit": "call", "multiplier": "1"},
     "outbound_reply_ai": {"unit": "call", "multiplier": "1"},
     "outbound_agent_command": {"unit": "call", "multiplier": "1"},
+    # "Send now" on one person's email (0 = free; finding them is already paid).
+    "outbound_email_send": {"unit": "call", "multiplier": "0"},
     # Vendor / COGS rates
     "apollo_people_match": {"unit": "call", "multiplier": "1"},
     "apollo_email_reveal": {"unit": "call", "multiplier": "1"},
