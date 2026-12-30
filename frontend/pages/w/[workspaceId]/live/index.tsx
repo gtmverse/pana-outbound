@@ -501,7 +501,7 @@ function LivePage() {
 
           {/* Feed + queues */}
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <section className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-border dark:bg-card">
+            <section className="flex flex-col rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-border dark:bg-card">
               <div className="mb-4">
                 <h2 className="text-sm font-semibold text-gray-950 dark:text-foreground">Live feed</h2>
                 <p className="text-xs text-muted-foreground">Everything the team does, as it happens.</p>
@@ -511,7 +511,12 @@ function LivePage() {
                   <Running agents={data.agents} now={now} />
                 </div>
               ) : null}
-              <AgentTimeline workspaceId={workspaceId} compact maxHeight={560} refreshMs={4000} />
+              {/* Fills the card down to the bottom of the queues column (at least 560px), scrolling inside. */}
+              <div className="relative min-h-[560px] flex-1">
+                <div className="absolute inset-0">
+                  <AgentTimeline workspaceId={workspaceId} compact fill pageSize={25} refreshMs={4000} />
+                </div>
+              </div>
             </section>
 
             <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">

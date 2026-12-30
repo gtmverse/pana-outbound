@@ -534,9 +534,11 @@ class ICPListCreateView(OutboundView, generics.ListCreateAPIView):
         return ICP.objects.filter(workspace_id=self.kwargs["workspace_id"]).exclude(source=ICP.Source.EVENT)
 
     def perform_create(self, serializer):
+        # A people search keeps its own source so its segment stands on its own.
+        source = ICP.Source.SEARCH if self.request.data.get("source") == ICP.Source.SEARCH else ICP.Source.USER
         serializer.save(
             workspace_id=self.kwargs["workspace_id"],
-            source=ICP.Source.USER,
+            source=source,
             created_by=self.request.user,
         )
 
@@ -1032,7 +1034,7 @@ class CampaignLeadsView(OutboundView, generics.ListAPIView):
         campaign = get_object_or_404(
             AutopilotCampaign, pk=self.kwargs["campaign_id"], workspace_id=self.kwargs["workspace_id"]
         )
-        base = CampaignLead.objects.filter(campaign=campaign).select_related("lead")
+        base = CampaignLead.objects.filter(campaign=campaign).select_related("lead", "lead__account")
         q = (self.request.query_params.get("q") or "").strip()
         if q:
             from django.db.models import Q
@@ -1060,6 +1062,49 @@ class CampaignLeadsView(OutboundView, generics.ListAPIView):
         if isinstance(response.data, dict):
             response.data["stage_counts"] = getattr(self, "_stage_counts", {})
         return response
+
+
+class CampaignInsightsView(OutboundView, APIView):
+    """GET: the segment's audience breakdown, reachability and who replies."""
+    area = "prospects"
+
+    def get(self, request, workspace_id, campaign_id):
+        from apps.outbound.services import segment_insights
+
+        campaign = get_object_or_404(_campaigns(workspace_id), pk=campaign_id)
+        return Response(segment_insights.insights(campaign))
+
+
+class CampaignCompaniesView(OutboundView, generics.ListAPIView):
+    """GET: the segment's companies, most people first."""
+    area = "prospects"
+    pagination_class = OutboundPagination
+
+    def get_queryset(self):
+        from apps.outbound.services import segment_insights
+
+        campaign = get_object_or_404(_campaigns(self.kwargs["workspace_id"]), pk=self.kwargs["campaign_id"])
+        return segment_insights.companies(campaign, self.request.query_params.get("q") or "")
+
+    def list(self, request, *args, **kwargs):
+        from apps.outbound.services.segment_insights import UNKNOWN, size_band
+
+        page = self.paginate_queryset(self.get_queryset())
+        rows = []
+        for acc in page:
+            band = size_band(acc.employee_count)
+            rows.append({
+                "id": str(acc.id),
+                "name": acc.name,
+                "domain": acc.domain,
+                "description": (acc.research or {}).get("what_they_do", "") if isinstance(acc.research, dict) else "",
+                "country": acc.country or acc.people_country or "",
+                "company_size": "" if band == UNKNOWN else band,
+                "industry": acc.industry,
+                "linkedin_url": acc.linkedin_url,
+                "people": acc.people,
+            })
+        return self.get_paginated_response(rows)
 
 
 

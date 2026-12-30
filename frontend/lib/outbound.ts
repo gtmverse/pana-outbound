@@ -56,7 +56,9 @@ export type IcpDraft = {
 
 export type Icp = IcpDraft & {
   id: string;
-  source: "website_ai" | "user";
+  source: "website_ai" | "user" | "search";
+  /** The website these people are emailed for (a search's segment goes under it). */
+  seller_website?: string;
   estimated_total: number | null;
   is_exhausted: boolean;
   is_active: boolean;
@@ -265,6 +267,39 @@ export type CampaignLead = {
   credits_spent: number | string;
   updated_at: string;
   error?: string | null;
+  /** From the prospect's company, once unlocked ("" before). */
+  domain?: string;
+  country?: string;
+  company_size?: string;
+  linkedin_url?: string;
+};
+
+/** One company in a segment, with how many of its people the segment has. */
+export type SegmentCompany = {
+  id: string;
+  name: string;
+  domain: string;
+  description: string;
+  country: string;
+  company_size: string;
+  industry: string;
+  linkedin_url: string;
+  people: number;
+};
+
+export type InsightCount = { key: string; count: number };
+export type ReplyRow = { key: string; contacted: number; replied: number; hot: number };
+
+/** A segment's audience and results (Leads breakdown + Progress tab). */
+export type SegmentInsights = {
+  /** The company this segment's emails are written as. */
+  seller?: { company_name: string; offering: string; from_project: boolean };
+  people: number;
+  companies: number;
+  geography: InsightCount[];
+  company_size: InsightCount[];
+  reach: { emailable: number; unusable: number; checking: number };
+  replies: { country: ReplyRow[]; company_size: ReplyRow[]; title: ReplyRow[] };
 };
 
 export type Account = {
@@ -1077,6 +1112,17 @@ export const outbound = {
       params: Object.fromEntries(
         Object.entries(params).filter(([, v]) => v !== undefined && v !== "" && v !== "all"),
       ),
+    }),
+
+  getCampaignInsights: (ws: string, id: string): Promise<SegmentInsights> =>
+    apiClient.get(`${base(ws)}/campaigns/${id}/insights/`),
+  listCampaignCompanies: (
+    ws: string,
+    id: string,
+    params: { page?: number; q?: string },
+  ): Promise<Paginated<SegmentCompany>> =>
+    apiClient.get(`${base(ws)}/campaigns/${id}/companies/`, {
+      params: Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== "")),
     }),
 
   listAccounts: (

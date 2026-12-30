@@ -1,7 +1,7 @@
 // Sidebar: segments in folders, one folder per website the team worked from.
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowUpRight, ChevronRight, Loader2, Pause, PenLine, Play, Plus } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Loader2, Pause, PenLine, Play, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MANUAL_GROUP_KEY, groupSegmentsByWebsite, type GroupableSegment } from "@/lib/segmentGroups";
 import { RUN_LABEL, groupRun, runState, type RunState } from "@/lib/segmentRun";
@@ -285,18 +285,6 @@ export function SidebarSegmentGroups<T extends SidebarSegment>({
                         className="flex items-center gap-2 rounded-lg px-2 py-[5px] text-[12px] font-medium text-gray-500 transition-colors hover:bg-white/70 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-sidebar-accent dark:hover:text-white"
                       >
                         <ArrowUpRight className="h-3 w-3 shrink-0" /> Overview
-                      </Link>
-                    </li>
-                  ) : null}
-                  {workHref ? (
-                    <li>
-                      <Link
-                        href={workHref({ site: g.key })}
-                        onClick={(e) => onNavigate(e, workHref({ site: g.key }))}
-                        className="flex items-center gap-2 rounded-lg px-2 py-[5px] text-[12px] font-medium text-gray-500 transition-colors hover:bg-white/70 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-sidebar-accent dark:hover:text-white"
-                      >
-                        <Activity className="h-3 w-3 shrink-0" /> Running work
-                        {live ? <span className="ml-auto text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">{live} live</span> : null}
                       </Link>
                     </li>
                   ) : null}

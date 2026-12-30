@@ -41,7 +41,7 @@ export function groupSegmentsByWebsite<T extends GroupableSegment>(segments: T[]
     const key = host || MANUAL_GROUP_KEY;
     let g = groups.get(key);
     if (!g) {
-      g = { key, label: host || "No website", segments: [], lastActive: 0 };
+      g = { key, label: host || "Own segments", segments: [], lastActive: 0 };
       groups.set(key, g);
     }
     g.segments.push(s);

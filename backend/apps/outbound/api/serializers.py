@@ -109,7 +109,7 @@ class ICPSerializer(serializers.ModelSerializer):
         fields = [
             "id", "name", "description", "source", "filters", "persona", "exclusions",
             "estimated_total", "fit_score", "parent", "is_exhausted", "is_active",
-            "created_at", "updated_at",
+            "seller_website", "created_at", "updated_at",
         ]
         read_only_fields = [
             "id", "source", "estimated_total", "fit_score", "parent", "is_exhausted",
@@ -253,13 +253,39 @@ class CampaignLeadSerializer(serializers.ModelSerializer):
     title = serializers.SerializerMethodField()
     company = serializers.SerializerMethodField()
     email = serializers.SerializerMethodField()
+    domain = serializers.SerializerMethodField()
+    country = serializers.SerializerMethodField()
+    company_size = serializers.SerializerMethodField()
+    linkedin_url = serializers.SerializerMethodField()
 
     class Meta:
         model = CampaignLead
         fields = [
             "id", "lead_id", "name", "title", "company", "email", "stage",
             "personalization", "credits_spent", "updated_at", "error",
+            "domain", "country", "company_size", "linkedin_url",
         ]
+
+    def _account(self, obj):
+        return obj.lead.account if obj.lead and obj.lead.account_id else None
+
+    def get_domain(self, obj):
+        acc = self._account(obj)
+        return acc.domain if acc else ""
+
+    def get_country(self, obj):
+        acc = self._account(obj)
+        return (acc.country if acc else "") or (obj.lead.country if obj.lead else "")
+
+    def get_company_size(self, obj):
+        from apps.outbound.services.segment_insights import UNKNOWN, size_band
+
+        acc = self._account(obj)
+        band = size_band((acc.employee_count if acc else None) or (obj.lead.employee_count if obj.lead else None))
+        return "" if band == UNKNOWN else band
+
+    def get_linkedin_url(self, obj):
+        return (obj.lead.linkedin_url or "") if obj.lead else ""
 
     def get_name(self, obj):
         if obj.lead:

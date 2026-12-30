@@ -173,3 +173,13 @@ class LivePayloadTests(AutopilotTestBase):
         data = agents_live.build(self.workspace.id)
         self.assertIsNone(data["agents"][1]["current"])
         self.assertFalse(any(h["text"] == "x" for h in data["handoffs"]))
+
+
+class TeamPauseLogTests(AutopilotTestBase):
+    def test_team_pause_shows_in_each_segments_log(self):
+        AutopilotCampaign.objects.filter(pk=self.campaign.pk).update(status=AutopilotCampaign.Status.ACTIVE)
+        agents_live.set_team_paused(self.workspace.id, True)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, AutopilotCampaign.Status.PAUSED)
+        ev = AgentEvent.objects.filter(campaign=self.campaign, kind="segment_paused").get()
+        self.assertIn("paused the whole team", ev.text)

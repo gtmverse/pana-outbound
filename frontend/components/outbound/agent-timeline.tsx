@@ -131,6 +131,7 @@ export function AgentTimeline({
   campaign,
   pageSize = 15,
   maxHeight,
+  fill = false,
   compact = false,
   live = false,
   fallback,
@@ -144,6 +145,8 @@ export function AgentTimeline({
   pageSize?: number;
   /** Scroll inside a fixed-height panel (e.g. a sidebar). Omit to grow with the page. */
   maxHeight?: number;
+  /** Fill the parent's height and scroll inside it (the parent sets the height). */
+  fill?: boolean;
   compact?: boolean;
   /** Show a "working now" row on top. */
   live?: boolean;
@@ -195,11 +198,11 @@ export function AgentTimeline({
       (entries) => {
         if (entries.some((e) => e.isIntersecting) && !loadingMore) void setSize((n) => n + 1);
       },
-      { root: maxHeight ? scrollRef.current : null, rootMargin: "160px" },
+      { root: maxHeight || fill ? scrollRef.current : null, rootMargin: "160px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [hasMore, loadingMore, setSize, items.length, maxHeight]);
+  }, [hasMore, loadingMore, setSize, items.length, maxHeight, fill]);
 
   if (!data && !error) {
     return (
@@ -232,7 +235,7 @@ export function AgentTimeline({
   return (
     <div
       ref={scrollRef}
-      className={cn(maxHeight && "custom-sidebar-scrollbar overflow-y-auto overscroll-contain pr-1")}
+      className={cn((maxHeight || fill) && "custom-sidebar-scrollbar overflow-y-auto overscroll-contain pr-1", fill && "h-full")}
       style={maxHeight ? { maxHeight } : undefined}
     >
       {live ? (
@@ -248,7 +251,7 @@ export function AgentTimeline({
       <div className="space-y-5">
         {groups.map((g) => (
           <section key={g.label}>
-            <div className={cn("mb-2 flex items-center gap-2", maxHeight && "sticky top-0 z-20 bg-[#fbfbfc] py-1 dark:bg-background")}>
+            <div className={cn("mb-2 flex items-center gap-2", (maxHeight || fill) && "sticky top-0 z-20 bg-[#fbfbfc] py-1 dark:bg-background", fill && "bg-white dark:bg-card")}>
               <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">{g.label}</span>
               <span className="h-px flex-1 bg-gray-100 dark:bg-border" />
             </div>

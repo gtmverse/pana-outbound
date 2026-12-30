@@ -72,6 +72,8 @@ class ICP(models.Model):
         WEBSITE_AI = "website_ai", "Suggested from website"
         USER = "user", "Defined by user"
         EVENT = "event", "People at an event"
+        # Found with a people search: a segment of its own, not under a website's project.
+        SEARCH = "search", "Found by a people search"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(
@@ -88,6 +90,10 @@ class ICP(models.Model):
     filters = models.JSONField(default=dict, blank=True)
     persona = models.JSONField(default=dict, blank=True)  # {pains: [], angle: ""}
     exclusions = models.JSONField(default=dict, blank=True)  # {domains: [], company_names: []}
+    # The company these people are emailed for (one of your websites). Set when a
+    # people search is turned into a segment: its segment goes under that site and
+    # Quill writes as that company. Blank = the workspace's company profile.
+    seller_website = models.URLField(max_length=500, blank=True, default="")
     estimated_total = models.PositiveIntegerField(null=True, blank=True)
     # 0-100: how well this segment fits the offering, from the AI analysis.
     fit_score = models.PositiveSmallIntegerField(null=True, blank=True)
