@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('outbound', '0020_backfill_autostart_company'),
+        ('outbound', '0022_icp_seller_website'),
     ]
 
     operations = [
