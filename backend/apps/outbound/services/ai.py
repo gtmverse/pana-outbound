@@ -24,6 +24,10 @@ class AIError(Exception):
     pass
 
 
+class AIBudgetExceeded(AIError):
+    """Today's AI spending limit (OUTBOUND_AI_DAILY_LIMIT_USD) is used up."""
+
+
 # ---------------------------------------------------------------- schemas
 
 
@@ -234,6 +238,95 @@ def _model() -> str:
     return getattr(settings, "OUTBOUND_AI_MODEL", "") or "gpt-5.6"
 
 
+# ---------------------------------------------------------------- cost
+
+# US$ per 1M tokens: (input, cached input, output). Source: OpenAI pricing page,
+# checked 30 Dec 2026. A model not listed is priced as gpt-5.6, the most
+# expensive, so limits err on the safe side. OUTBOUND_AI_PRICE_* settings,
+# when set, override the table.
+MODEL_PRICES = {
+    "gpt-5.6": (5.00, 0.50, 30.00),
+    "gpt-5.6-terra": (2.00, 0.20, 12.00),
+    "gpt-5.6-luna": (0.20, 0.02, 1.20),
+}
+WEB_SEARCH_PRICE = 0.01  # per search ($10 per 1,000)
+
+
+def _setting_price(name: str) -> float | None:
+    value = getattr(settings, name, None)
+    try:
+        return float(value) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def prices(model: str | None = None) -> tuple[float, float, float]:
+    """(input, cached input, output) US$ per 1M tokens for `model`."""
+    base = MODEL_PRICES.get(model or _model(), MODEL_PRICES["gpt-5.6"])
+    names = ("OUTBOUND_AI_PRICE_INPUT_PER_M", "OUTBOUND_AI_PRICE_CACHED_INPUT_PER_M", "OUTBOUND_AI_PRICE_OUTPUT_PER_M")
+    return tuple(p if (p := _setting_price(n)) is not None else d for n, d in zip(names, base))
+
+
+def web_search_price() -> float:
+    p = _setting_price("OUTBOUND_AI_PRICE_WEB_SEARCH")
+    return WEB_SEARCH_PRICE if p is None else p
+
+
+def usage_cost(usage, model: str | None = None) -> float:
+    """Estimated dollars for one response's tokens."""
+    if usage is None:
+        return 0.0
+    tokens_in = getattr(usage, "input_tokens", 0) or 0
+    tokens_out = getattr(usage, "output_tokens", 0) or 0
+    details = getattr(usage, "input_tokens_details", None)
+    cached = getattr(details, "cached_tokens", 0) or 0
+    per_in, per_cached, per_out = prices(model)
+    return ((tokens_in - cached) * per_in + cached * per_cached + tokens_out * per_out) / 1_000_000
+
+
+def daily_limit() -> float:
+    """Today's AI spending limit in US$; 0 means no limit."""
+    value = _setting_price("OUTBOUND_AI_DAILY_LIMIT_USD")
+    return 5.0 if value is None else max(value, 0.0)
+
+
+def spent_today() -> float:
+    from django.utils import timezone
+
+    from apps.outbound.models import AIUsageDay
+
+    row = AIUsageDay.objects.filter(day=timezone.now().date()).values_list("cost_usd", flat=True).first()
+    return float(row or 0)
+
+
+def check_budget() -> None:
+    """Raise AIBudgetExceeded once today's spending reached the limit."""
+    limit = daily_limit()
+    if limit and spent_today() >= limit:
+        raise AIBudgetExceeded("AI spending limit for today is reached. It resumes tomorrow.")
+
+
+def record_cost(dollars: float, calls: int = 1) -> None:
+    """Add one call's estimated cost to today's total. Never raises."""
+    from decimal import Decimal
+
+    from django.db.models import F
+    from django.utils import timezone
+
+    from apps.outbound.models import AIUsageDay
+
+    try:
+        day = timezone.now().date()
+        amount = Decimal(str(round(max(dollars, 0.0), 4)))
+        row, _ = AIUsageDay.objects.get_or_create(day=day)
+        AIUsageDay.objects.filter(pk=row.pk).update(cost_usd=F("cost_usd") + amount, calls=F("calls") + calls)
+        limit = daily_limit()
+        if limit and spent_today() >= limit:
+            logger.warning("AI daily spending limit of $%.2f reached; AI calls pause until tomorrow (UTC).", limit)
+    except Exception:
+        logger.exception("Couldn't record AI cost")
+
+
 # Reasoning models spend output tokens on thinking before the answer, so give
 # every call headroom beyond the size of the answer itself.
 _MIN_OUTPUT_TOKENS = 8000
@@ -265,6 +358,7 @@ def raise_ai_error(exc: Exception) -> None:
 def _parse(schema: type[T], *, system: str, prompt: str, effort: str = "medium", max_tokens: int = 16000) -> T:
     """One structured-output call (Responses API) validated into `schema`."""
     client = _client()
+    check_budget()
     try:
         response = client.responses.parse(
             model=_model(),
@@ -277,6 +371,7 @@ def _parse(schema: type[T], *, system: str, prompt: str, effort: str = "medium",
         )
     except openai.OpenAIError as exc:
         raise_ai_error(exc)
+    record_cost(usage_cost(getattr(response, "usage", None)))
 
     for item in response.output or []:
         if getattr(item, "type", "") == "message":

@@ -703,3 +703,20 @@ class AgentSchedulerTick(models.Model):
 
     class Meta:
         db_table = "outbound_scheduler_ticks"
+
+
+class AIUsageDay(models.Model):
+    """What the platform's OpenAI key cost on one day (UTC), for the daily
+    spending limit. Every AI call adds its estimated cost here."""
+
+    day = models.DateField(unique=True)
+    cost_usd = models.DecimalField(max_digits=10, decimal_places=4, default=0)
+    calls = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "outbound_ai_usage_days"
+        ordering = ["-day"]
+
+    def __str__(self) -> str:
+        return f"{self.day}: ${self.cost_usd} over {self.calls} calls"
