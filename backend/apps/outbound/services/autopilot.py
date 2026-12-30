@@ -217,6 +217,24 @@ def _halted(campaign: AutopilotCampaign, result: TickResult) -> bool:
     return False
 
 
+AI_BUDGET_STOP = "ai_budget"
+
+
+def _ai_budget_spent(campaign: AutopilotCampaign, result: TickResult) -> bool:
+    """True when today's AI spending limit is used up. Checked before each
+    person so Apollo isn't paid to unlock people whose emails can't be
+    written today; they wait for tomorrow instead of getting template emails.
+    Manual segments write no AI emails, so they keep going."""
+    if is_manual(campaign):
+        return False
+    try:
+        ai.check_budget()
+    except ai.AIBudgetExceeded:
+        result.stopped = AI_BUDGET_STOP
+        return True
+    return False
+
+
 def complete(campaign: AutopilotCampaign, reason: str) -> None:
     campaign.status = AutopilotCampaign.Status.COMPLETED
     campaign.pause_reason = reason[:255]
@@ -652,6 +670,8 @@ def draft_for_lead(campaign: AutopilotCampaign, cl: CampaignLead, lead, profile:
     opener = ""
     written: dict = {}
     res = None
+    if not is_manual(campaign):
+        ai.check_budget()  # used up: the person stays VERIFIED and is written tomorrow
     try:
         if not is_manual(campaign):  # manual: you write the emails, nothing is charged
             res = credits.reserve(
@@ -678,6 +698,10 @@ def draft_for_lead(campaign: AutopilotCampaign, cl: CampaignLead, lead, profile:
                 quill,
                 result=(f"Wrote {who}'s emails{used_site}" if written else f"Wrote an opener for {who}{at}"),
             )
+        except ai.AIBudgetExceeded:
+            credits.release(res)
+            agent_runs.close(quill, status="failed", result="Waiting: today's AI spending limit is reached")
+            raise
         except Exception:
             credits.release(res)
             agent_runs.close(quill, status="failed", result="Couldn't write the emails; sending the segment's emails")
@@ -832,7 +856,7 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
             f"Found {result.processed} prospect{'s' if result.processed != 1 else ''}"
             + (f", skipped {result.skipped}" if result.skipped else "")
         )
-    if result.stopped in ("out_of_credits", "paused"):
+    if result.stopped in ("out_of_credits", "paused", AI_BUDGET_STOP):
         return result
 
     if icp.is_exhausted:
@@ -845,6 +869,8 @@ def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> N
 
     People left LOCKED by an earlier Apollo billing hold are retried first.
     """
+    if not _retry_verified(campaign, profile, quota, hold, result, scout):
+        return
     if not _retry_locked(campaign, profile, quota, hold, result, scout):
         return
     pages = 0
@@ -868,7 +894,7 @@ def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> N
         for person in people:
             if result.processed >= quota:
                 break
-            if _halted(campaign, result):
+            if _halted(campaign, result) or _ai_budget_spent(campaign, result):
                 return
             org = (person.get("organization") or {}).get("name") or ""
             scout.step(
@@ -881,6 +907,9 @@ def _source(campaign, icp, profile, quota, hold, result: TickResult, scout) -> N
                 if campaign.status == AutopilotCampaign.Status.ACTIVE:
                     pause(campaign, PAUSE_OUT_OF_CREDITS)
                 result.stopped = "out_of_credits"
+                return
+            except ai.AIBudgetExceeded:
+                result.stopped = AI_BUDGET_STOP
                 return
             except apollo_sourcing.ApolloUnavailable as exc:
                 result.stopped = PAUSE_APOLLO_BILLING if exc.billing else PAUSE_APOLLO
@@ -899,10 +928,12 @@ def _source_event(campaign, profile, quota, hold, result: TickResult, scout) -> 
     enrolled like a search result. When the queue is empty the ICP is marked
     exhausted, which completes the campaign once everyone has been emailed.
     """
+    if not _retry_verified(campaign, profile, quota, hold, result, scout):
+        return
     if not _retry_locked(campaign, profile, quota, hold, result, scout):
         return
     for cl in campaign.campaign_leads.filter(stage=Stage.SOURCED).order_by("created_at"):
-        if result.processed >= quota or _halted(campaign, result):
+        if result.processed >= quota or _halted(campaign, result) or _ai_budget_spent(campaign, result):
             return
         preview = cl.preview or {}
         scout.step(f"Looking up {preview.get('name') or 'a prospect'}", done=result.processed)
@@ -921,6 +952,9 @@ def _source_event(campaign, profile, quota, hold, result: TickResult, scout) -> 
             if campaign.status == AutopilotCampaign.Status.ACTIVE:
                 pause(campaign, PAUSE_OUT_OF_CREDITS)
             result.stopped = "out_of_credits"
+            return
+        except ai.AIBudgetExceeded:
+            result.stopped = AI_BUDGET_STOP
             return
         except apollo_sourcing.ApolloUnavailable as exc:
             result.stopped = PAUSE_APOLLO_BILLING if exc.billing else PAUSE_APOLLO
@@ -945,10 +979,26 @@ def _after_unlock(campaign, cl, hold, result: TickResult) -> None:
             result.enrolled += 1
 
 
+def _retry_verified(campaign, profile, quota, hold, result: TickResult, scout) -> bool:
+    """Write emails for people left VERIFIED when the AI budget ran out (their
+    unlock is already paid). False = stop this run."""
+    for cl in campaign.campaign_leads.filter(stage=Stage.VERIFIED, lead__isnull=False).select_related("lead").order_by("created_at"):
+        if result.processed >= quota or _halted(campaign, result) or _ai_budget_spent(campaign, result):
+            return False
+        scout.step(f"Writing for {cl.lead.first_name or 'a prospect'}", done=result.processed)
+        try:
+            draft_for_lead(campaign, cl, cl.lead, profile, lead_facts(cl.lead))
+        except ai.AIBudgetExceeded:
+            result.stopped = AI_BUDGET_STOP
+            return False
+        _after_unlock(campaign, cl, hold, result)
+    return True
+
+
 def _retry_locked(campaign, profile, quota, hold, result: TickResult, scout) -> bool:
     """Unlock people an Apollo billing hold left LOCKED. False = stop this run."""
     for cl in campaign.campaign_leads.filter(stage=Stage.LOCKED).order_by("created_at"):
-        if result.processed >= quota or _halted(campaign, result):
+        if result.processed >= quota or _halted(campaign, result) or _ai_budget_spent(campaign, result):
             return False
         scout.step(f"Unlocking {(cl.preview or {}).get('first_name') or 'a prospect'}", done=result.processed)
         try:
@@ -957,6 +1007,9 @@ def _retry_locked(campaign, profile, quota, hold, result: TickResult, scout) -> 
             if campaign.status == AutopilotCampaign.Status.ACTIVE:
                 pause(campaign, PAUSE_OUT_OF_CREDITS)
             result.stopped = "out_of_credits"
+            return False
+        except ai.AIBudgetExceeded:
+            result.stopped = AI_BUDGET_STOP
             return False
         except apollo_sourcing.ApolloUnavailable as exc:
             result.stopped = PAUSE_APOLLO_BILLING if exc.billing else PAUSE_APOLLO
