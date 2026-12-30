@@ -323,7 +323,7 @@ export default function PlansPage() {
                 <div className="border-b border-gray-100 px-5 py-4 dark:border-border">
                   <h2 className="text-base font-semibold text-gray-900 dark:text-foreground">What uses credits</h2>
                   <p className="mt-0.5 text-sm text-gray-500">
-                    About 3 credits per prospect, found and emailed. Sending and follow-ups are free.
+                    About 6 credits per prospect, found, researched and written to. Sending and follow-ups are free.
                   </p>
                 </div>
                 <table className="w-full text-sm">
