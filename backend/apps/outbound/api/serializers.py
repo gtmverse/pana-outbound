@@ -230,8 +230,8 @@ class CampaignUpdateSerializer(serializers.Serializer):
     tone = serializers.CharField(max_length=255, required=False, allow_blank=True)
     mailbox_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     budget = BudgetSerializer(required=False)
-    # Before a mailbox: people to find first (0 = all of them).
-    sample_size = serializers.IntegerField(required=False, min_value=0, max_value=5000)
+    # Before a mailbox: people to find first, per segment (1 to 20).
+    sample_size = serializers.IntegerField(required=False, min_value=1, max_value=20)
 
 
 class AutoCreateSerializer(serializers.Serializer):

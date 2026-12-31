@@ -53,9 +53,14 @@ PAUSE_BY_TEAM = "Paused by you: whole team paused"
 # may undo them; only the user's resume does.
 USER_PAUSE_REASONS = (PAUSE_BY_USER, PAUSE_BY_TEAM)
 
-# Without a mailbox, a campaign drafts this many sample prospects so the user
-# can see who will be emailed and what they will get, then waits.
-DRAFT_ONLY_CAP = 10
+# Without a mailbox, a campaign drafts at most this many prospects per segment
+# so the user can see who will be emailed and what they will get, then waits.
+DRAFT_ONLY_CAP = 20
+# A segment never takes more than this many prospects in total, mailbox or not.
+MAX_PROSPECTS_PER_SEGMENT = 20
+PROSPECT_LIMIT_REACHED = f"Reached the {MAX_PROSPECTS_PER_SEGMENT}-prospect limit for this segment."
+# People who never became prospects don't count toward the limit.
+NOT_COUNTED_STAGES = ("skipped", "excluded", "failed", "locked")
 
 
 @dataclass
@@ -119,6 +124,12 @@ def credits_spent_since(campaign: AutopilotCampaign, since) -> Decimal:
     return Decimal(spent or 0)
 
 
+def prospects_left(campaign: AutopilotCampaign) -> int:
+    """How many more prospects this segment may take before its hard limit."""
+    taken = campaign.campaign_leads.exclude(stage__in=NOT_COUNTED_STAGES).count()
+    return max(0, MAX_PROSPECTS_PER_SEGMENT - taken)
+
+
 def remaining_quota(campaign: AutopilotCampaign, *, ignore_capacity: bool = False) -> tuple[int, str]:
     """How many new prospects this tick may take, and why it is zero if so."""
     cpl = credits.cost_per_lead() or Decimal("1")
@@ -129,6 +140,11 @@ def remaining_quota(campaign: AutopilotCampaign, *, ignore_capacity: bool = Fals
 
     limits = [int(getattr(settings, "OUTBOUND_MAX_LEADS_PER_TICK", 25))]
     reason = ""
+
+    left = prospects_left(campaign)
+    limits.append(left)
+    if left <= 0:
+        reason = PROSPECT_LIMIT_REACHED
 
     if not ignore_capacity:
         capacity = daily_new_lead_capacity(campaign) - enrolled_today
@@ -754,22 +770,16 @@ def approve_review(campaign: AutopilotCampaign) -> int:
     return count
 
 
-# "Find everyone" (sample_size 0): effectively no cap; credits, budget and
-# the segment running out stop it.
-UNLIMITED_SAMPLE = 1_000_000
-
-
 def sample_cap(campaign: AutopilotCampaign) -> int:
     """People to find and draft before a mailbox is connected."""
-    size = campaign.sample_size if campaign.sample_size is not None else DRAFT_ONLY_CAP
-    return size or UNLIMITED_SAMPLE
+    return min(campaign.sample_size or DRAFT_ONLY_CAP, DRAFT_ONLY_CAP)
 
 
 def filling_sample(campaign: AutopilotCampaign) -> bool:
     """An autostart segment with no mailbox yet that still has people to find."""
     if campaign.status != AutopilotCampaign.Status.DRAFT or not campaign.auto_created:
         return False
-    if not is_draft_only(campaign) or campaign.icp.is_exhausted:
+    if not is_draft_only(campaign) or campaign.icp.is_exhausted or not prospects_left(campaign):
         return False
     return campaign.campaign_leads.filter(stage=Stage.DRAFTED).count() < sample_cap(campaign)
 

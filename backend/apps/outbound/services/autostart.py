@@ -747,17 +747,17 @@ def _clean_booking_url(url: str) -> str:
     return normalize_url(url)[:500]
 
 
-MAX_SAMPLE = 5000
+MAX_SAMPLE = 20
 
 
 def clean_sample_size(value) -> int:
-    """People to find before a mailbox: 0 means all of them."""
+    """People to find per segment before a mailbox: 1 to MAX_SAMPLE."""
     try:
         n = int(value)
     except (TypeError, ValueError):
         raise ReviewError("Choose how many people to find.")
-    if n < 0 or n > MAX_SAMPLE:
-        raise ReviewError(f"Choose between 1 and {MAX_SAMPLE:,} people, or all of them.")
+    if n < 1 or n > MAX_SAMPLE:
+        raise ReviewError(f"Choose between 1 and {MAX_SAMPLE} people.")
     return n
 
 
