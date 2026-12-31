@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BudgetFields } from "@/components/outbound/outbound-ui";
 import { ExcludeListCard } from "@/components/outbound/exclude-list";
+import { AudienceRulesCard } from "@/components/outbound/audience-rules";
 import { AgentAvatar, AgentStack } from "@/components/outbound/agents";
 import {
   AgentLine,
@@ -660,6 +661,7 @@ export function LaunchPlan({
                   <Label htmlFor="campaign-name">Campaign name</Label>
                   <Input id="campaign-name" value={name} placeholder={icp ? `${icp.name} outbound` : "Autopilot campaign"} onChange={(e) => setName(e.target.value)} />
                 </div>
+                {icp ? <AudienceRulesCard workspaceId={workspaceId} icp={icp} className="mt-4" /> : null}
                 <ExcludeListCard workspaceId={workspaceId} className="mt-4" />
               </Section>
             </div>

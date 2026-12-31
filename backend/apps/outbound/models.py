@@ -89,7 +89,10 @@ class ICP(models.Model):
     # q_organization_keyword_tags, organization_industries, technologies
     filters = models.JSONField(default=dict, blank=True)
     persona = models.JSONField(default=dict, blank=True)  # {pains: [], angle: ""}
-    exclusions = models.JSONField(default=dict, blank=True)  # {domains: [], company_names: []}
+    # {domains: [], company_names: [], countries: [], projects: [site hosts], lists: [ProspectList ids]}
+    exclusions = models.JSONField(default=dict, blank=True)
+    # People emailed before the search runs: {projects: [site hosts], lists: [ProspectList ids]}.
+    includes = models.JSONField(default=dict, blank=True)
     # The company these people are emailed for (one of your websites). Set when a
     # people search is turned into a segment: its segment goes under that site and
     # Quill writes as that company. Blank = the workspace's company profile.
@@ -424,6 +427,9 @@ class AutostartJob(models.Model):
     chat = models.JSONField(default=list, blank=True)
     website_url = models.URLField(max_length=500, blank=True, default="")
     description = models.TextField(blank=True, default="")
+    # Include / exclude rules given when the run was asked for (e.g. from a prompt),
+    # applied to every segment it creates: {exclusions: {...}, includes: {...}, countries: [...]}.
+    audience = models.JSONField(default=dict, blank=True)
     # What Atlas learned about the company this run is for (the workspace
     # profile holds only the latest site): name, summary, offering... Quill
     # writes this run's segments from it.
@@ -703,3 +709,48 @@ class AgentSchedulerTick(models.Model):
 
     class Meta:
         db_table = "outbound_scheduler_ticks"
+
+
+class ProspectList(models.Model):
+    """A list of people you uploaded (named after the file). A segment can
+    include it (email these people first) or exclude it (never email them)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="prospect_lists",
+    )
+    name = models.CharField(max_length=255)
+    # Rows read from the file, and how many became prospects (had an email).
+    row_count = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "outbound_prospect_lists"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
+class ProspectListEntry(models.Model):
+    """One person on an uploaded list: a prospect (when the row had an email),
+    or just a LinkedIn profile that is looked up when a segment uses it."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    prospect_list = models.ForeignKey(ProspectList, on_delete=models.CASCADE, related_name="entries")
+    lead = models.ForeignKey(
+        "leads.Lead", on_delete=models.SET_NULL, null=True, blank=True, related_name="list_entries"
+    )
+    email = models.CharField(max_length=254, blank=True, default="")
+    linkedin_url = models.CharField(max_length=500, blank=True, default="")
+    name = models.CharField(max_length=300, blank=True, default="")
+    company = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        db_table = "outbound_prospect_list_entries"
+        indexes = [models.Index(fields=["prospect_list", "email"])]

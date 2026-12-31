@@ -190,6 +190,10 @@ class AutostartView(OutboundView, APIView):
                     job=autostart.job_payload(running.first()),
                 )
             running.update(status=AutostartJob.Status.FAILED, error="Restarted.")
+        from apps.outbound.services import audience
+
+        # "...include my previous project's people and exclude the US and UK"
+        rules = audience.from_prompt(description, workspace_id, current_site=url) if description else {}
         job = autostart.start(
             self.workspace(),
             user=request.user,
@@ -197,6 +201,7 @@ class AutostartView(OutboundView, APIView):
             description=description,
             booking_url=(data.get("booking_url") or "").strip(),
             review=data.get("review", True),
+            audience=rules,
         )
         return Response(autostart.job_payload(job), status=status.HTTP_202_ACCEPTED)
 
@@ -533,6 +538,9 @@ class ICPListCreateView(OutboundView, generics.ListCreateAPIView):
         # Event ICPs only describe an event campaign's fixed list; they can't drive a search.
         return ICP.objects.filter(workspace_id=self.kwargs["workspace_id"]).exclude(source=ICP.Source.EVENT)
 
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "workspace_id": self.kwargs["workspace_id"]}
+
     def perform_create(self, serializer):
         # A people search keeps its own source so its segment stands on its own.
         source = ICP.Source.SEARCH if self.request.data.get("source") == ICP.Source.SEARCH else ICP.Source.USER
@@ -566,11 +574,23 @@ class ICPFromTextView(OutboundView, APIView):
         serializer.is_valid(raise_exception=True)
         profile = CompanyProfile.objects.filter(workspace_id=workspace_id).first()
         summary = f"{profile.company_name}: {profile.offering}" if profile and profile.offering else ""
+        from apps.outbound.services import audience
+
+        text = serializer.validated_data["text"]
         try:
-            draft = ai.icp_from_text(serializer.validated_data["text"], summary)
+            draft = ai.icp_from_text(text, summary)
         except ai.AIError as exc:
             return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
-        return Response(draft.model_dump())
+        rules = audience.from_prompt(text, workspace_id)
+        out = draft.model_dump()
+        if rules:
+            # Include/exclude rules from the description, ready to save on the ICP.
+            out["exclusions"] = {**out.get("exclusions", {}), **rules["exclusions"]}
+            out["includes"] = rules["includes"]
+            if rules["countries"]:
+                out["filters"]["person_locations"] = rules["countries"]
+            out["audience_summary"] = audience.rules_summary(rules)
+        return Response(out)
 
 
 class ICPPreviewView(OutboundView, APIView):
@@ -1229,6 +1249,66 @@ class AccountDetailView(OutboundView, generics.RetrieveAPIView):
 
 
 # ------------------------------------------------------------- do not contact
+
+
+class AudienceOptionsView(OutboundView, APIView):
+    """GET: what a segment can include or exclude: projects (websites) and uploaded lists."""
+
+    area = "segments"
+
+    def get(self, request, workspace_id):
+        from apps.outbound.services import audience
+
+        return Response(audience.options(workspace_id))
+
+
+class ProspectListView(OutboundView, APIView):
+    """Uploaded prospect lists.
+
+    GET: the lists, newest first.
+    POST (multipart "file", optional "name"): store a CSV as a list named after
+      the file. Rows with an email become prospects tagged "List: <name>";
+      LinkedIn-only rows are looked up when a segment includes the list.
+    """
+
+    area = "prospects"
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get(self, request, workspace_id):
+        from apps.outbound.models import ProspectList
+        from apps.outbound.services import prospect_lists
+
+        return Response([prospect_lists.summary(p) for p in ProspectList.objects.filter(workspace_id=workspace_id)])
+
+    def post(self, request, workspace_id):
+        import os
+
+        from apps.outbound.services import prospect_lists
+
+        upload = request.FILES.get("file")
+        if not upload:
+            return _error("Choose a CSV file to upload.")
+        if upload.size > prospect_lists.MAX_UPLOAD_BYTES:
+            return _error("That file is too big. Keep it under 5 MB.")
+        name = str(request.data.get("name") or "").strip() or os.path.splitext(upload.name or "")[0]
+        try:
+            plist = prospect_lists.upload(workspace_id, name=name, data=upload.read(), user=request.user)
+        except prospect_lists.ListError as exc:
+            return _error(str(exc))
+        return Response(prospect_lists.summary(plist), status=status.HTTP_201_CREATED)
+
+
+class ProspectListDetailView(OutboundView, APIView):
+    """DELETE: remove a list (its prospects stay; segments stop using it)."""
+
+    area = "prospects"
+
+    def delete(self, request, workspace_id, list_id):
+        from apps.outbound.models import ProspectList
+
+        plist = get_object_or_404(ProspectList, pk=list_id, workspace_id=workspace_id)
+        plist.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ExclusionListView(OutboundView, APIView):

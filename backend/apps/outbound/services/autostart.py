@@ -69,6 +69,7 @@ def job_payload(job: AutostartJob | None) -> dict | None:
         "campaign_ids": [str(cid) for cid in job.campaigns.values_list("id", flat=True)],
         "steps": job.steps or initial_steps(),
         "review": review_payload(job) if job.review_segments else None,
+        "audience": job.audience or {},
     }
 
 
@@ -216,6 +217,7 @@ def _finish(job: AutostartJob, status: str, *, blocker: str = "", error: str = "
 
 def start(
     workspace, *, user=None, website_url: str = "", description: str = "", booking_url: str = "", review: bool = False,
+    audience: dict | None = None,
 ) -> AutostartJob:
     """Record the inputs, create the job and queue the run (after commit)."""
     profile, _ = CompanyProfile.objects.get_or_create(workspace=workspace)
@@ -237,6 +239,7 @@ def start(
         description=description,
         steps=initial_steps(),
         review_segments=review,
+        audience=audience or {},
         created_by=user if getattr(user, "pk", None) else None,
     )
     dispatch(job)
@@ -352,6 +355,8 @@ def _segments(job: AutostartJob, analysis: ai.CompanyAnalysis | None, user_id) -
                 "Atlas only came up with segments you already run. Try again, or describe a new buyer to go after."
             )
         icps = create_icps(job.workspace_id, drafts, user_id=user_id)
+        for icp in icps:
+            _apply_audience(job, icp)
     else:  # resumed run: learn already done
         icps = _job_icps(job)
     if not icps:
@@ -368,6 +373,14 @@ def _segments(job: AutostartJob, analysis: ai.CompanyAnalysis | None, user_id) -
     new = " new" if running else ""
     _set_step(job, "segments", "done", f"Found {len(icps)}{new} segment{'s' if len(icps) != 1 else ''}: " + ", ".join(parts))
     return icps
+
+
+def _apply_audience(job: AutostartJob, icp: ICP) -> None:
+    """The include / exclude rules you gave when starting (or in the review chat)."""
+    if job.audience:
+        from apps.outbound.services import audience
+
+        audience.apply(icp, job.audience)
 
 
 def _job_icps(job: AutostartJob) -> list[ICP]:
@@ -687,6 +700,12 @@ def expand_campaign(campaign: AutopilotCampaign) -> AutopilotCampaign | None:
         covered=covered,
     )
     new_icp = _icp_from_draft(campaign.workspace_id, draft, user_id=campaign.created_by_id, parent=icp)
+    # A lookalike keeps who its parent leaves out (countries, projects, lists);
+    # its parent's included people are already on the parent.
+    kept = {k: (icp.exclusions or {}).get(k) for k in ("countries", "projects", "lists") if (icp.exclusions or {}).get(k)}
+    if kept:
+        new_icp.exclusions = {**(new_icp.exclusions or {}), **kept}
+        new_icp.save(update_fields=["exclusions", "updated_at"])
     new_campaign = auto_create_campaign(
         workspace=campaign.workspace,
         icp=new_icp,
@@ -780,6 +799,7 @@ def _apply_revision(job: AutostartJob, rev: ai.SegmentRevision, existing: dict, 
             source=ICP.Source.WEBSITE_AI, filters=filters, persona=rev.persona.model_dump(),
             exclusions={}, fit_score=fit, created_by_id=user_id,
         )
+        _apply_audience(job, icp)
         changed = True
     else:
         changed = icp.filters != filters
@@ -826,10 +846,21 @@ def chat(job: AutostartJob, message: str, *, user=None) -> dict:
     credits.confirm(reservation, user_id=getattr(user, "id", None))
 
     user_id = getattr(user, "id", None)
+    from apps.outbound.services import audience
+
+    said = audience.from_prompt(text, job.workspace_id, current_site=job.website_url)
+    if said:
+        job.audience = audience.merge(job.audience, said)
+        job.save(update_fields=["audience"])
     kept = [_apply_revision(job, rev, existing, user_id) for rev in result.segments[:MAX_REVIEW_SEGMENTS] if rev.name.strip()]
     if kept:
         job.icps.set(kept)
+    if said:
+        for icp in job.icps.all():
+            audience.apply(icp, said)
     reply = result.reply.strip() or "Done."
+    if said:
+        reply += " " + audience.rules_summary(said)
     if result.booking_url and profile:
         try:
             profile.booking_url = _clean_booking_url(result.booking_url)

@@ -28,7 +28,7 @@ from apps.email_campaigns.models import (
     SequenceStatus,
 )
 from apps.outbound.models import AutopilotCampaign, CampaignLead, CompanyProfile
-from apps.outbound.services import agent_runs, ai, apollo_sourcing, company_research, credits, event_prospects
+from apps.outbound.services import agent_runs, ai, apollo_sourcing, audience, company_research, credits, event_prospects
 from apps.outbound.services.campaign_builder import profile_payload, with_tone
 
 logger = logging.getLogger(__name__)
@@ -338,6 +338,12 @@ def process_person(campaign: AutopilotCampaign, person: dict, profile: dict) -> 
         cl.stage, cl.error = Stage.SKIPPED, "Excluded by ICP."
         cl.save(update_fields=["stage", "error", "updated_at"])
         return cl
+    left_out = audience.blocked_person(campaign, person)
+    if left_out:
+        # Checked before the paid unlock: excluded countries, projects and lists.
+        cl.stage, cl.error = Stage.SKIPPED, left_out
+        cl.save(update_fields=["stage", "error", "updated_at"])
+        return cl
     if _on_do_not_contact(campaign, person):
         # Checked before the paid unlock, so it costs nothing.
         from apps.outbound.services.exclusions import EXCLUDED_NOTE
@@ -526,8 +532,15 @@ def is_event_lead(cl: CampaignLead) -> bool:
 
 
 def _event_lead_fields(campaign: AutopilotCampaign, cl: CampaignLead) -> dict:
-    """upsert_lead extras for people found at an event: source, event tag, where found."""
+    """upsert_lead extras for people found at an event: source, event tag, where found.
+    A LinkedIn profile from an uploaded list gets the list's tag."""
     if not campaign.event_job_id:
+        preview = cl.preview or {}
+        if is_event_lead(cl) and preview.get("list_tag"):
+            from apps.outbound.services.prospect_lists import list_tag
+
+            return {"source": "csv", "tags": [list_tag(campaign.workspace_id, preview["list_tag"])],
+                    "linkedin_url": preview.get("linkedin_url") or ""}
         return {}
     from apps.outbound.services.event_prospects import event_tag
 
@@ -625,6 +638,12 @@ def unlock_and_draft(campaign: AutopilotCampaign, cl: CampaignLead, profile: dic
         campaign.workspace_id, full, account=account, user=campaign.created_by, **_event_lead_fields(campaign, cl)
     )
     cl.lead = lead
+    left_out = audience.blocked_lead(campaign, lead)
+    if left_out:
+        # The full record shows what the search row did not (e.g. the company's country).
+        cl.stage, cl.error = Stage.SKIPPED, left_out
+        cl.save(update_fields=["lead", "stage", "error", "credits_spent", "updated_at"])
+        return cl
     cl.stage = Stage.VERIFIED
     cl.error = ""
     cl.save(update_fields=["lead", "stage", "error", "credits_spent", "updated_at"])
@@ -827,7 +846,11 @@ def run_campaign(campaign: AutopilotCampaign, *, force: bool = False) -> TickRes
         if campaign.event_job_id:
             _source_event(campaign, profile, quota, hold, result, scout)
         else:
-            _source(campaign, icp, profile, quota, hold, result, scout)
+            # Included people (other projects, uploaded lists) first, then the search.
+            audience.queue_includes(campaign)
+            _source_included(campaign, profile, quota, hold, result, scout)
+            if result.processed < quota and not result.stopped:
+                _source(campaign, icp, profile, quota, hold, result, scout)
         scout.finish(
             f"Found {result.processed} prospect{'s' if result.processed != 1 else ''}"
             + (f", skipped {result.skipped}" if result.skipped else "")
@@ -934,6 +957,67 @@ def _source_event(campaign, profile, quota, hold, result: TickResult, scout) -> 
         campaign.icp.save(update_fields=["is_exhausted", "updated_at"])
 
 
+def _source_included(campaign, profile, quota, hold, result: TickResult, scout) -> None:
+    """Work through the people this segment includes (Scout's pass).
+
+    Prospects we already have are drafted without paying Apollo; a list's
+    LinkedIn-only rows are looked up like event people (paid).
+    """
+    from django.db.models import Q
+
+    from apps.email_campaigns.services.unsubscribe import is_excluded, suppression_reason
+    from apps.outbound.services.exclusions import EXCLUDED_NOTE, normalize_domain
+
+    queued = campaign.campaign_leads.filter(
+        Q(apollo_person_id__startswith=audience.LEAD_PREFIX) | Q(apollo_person_id__startswith=audience.LINKEDIN_PREFIX),
+        stage=Stage.SOURCED,
+    ).select_related("lead", "lead__account").order_by("created_at")
+    for cl in queued:
+        if result.processed >= quota or _halted(campaign, result):
+            return
+        preview = cl.preview or {}
+        scout.step(f"Adding {preview.get('first_name') or preview.get('name') or 'a prospect'}", done=result.processed)
+        try:
+            if cl.apollo_person_id.startswith(audience.LINKEDIN_PREFIX):
+                known = event_prospects.existing_lead(campaign.workspace_id, {"handle": cl.apollo_person_id[3:]})
+                if known is not None and known.email:
+                    cl.lead = known
+                else:
+                    unlock_and_draft(campaign, cl, profile)
+                    if cl.stage == Stage.FAILED:
+                        cl.error = "Apollo has no record for this LinkedIn profile."
+                        cl.save(update_fields=["error", "updated_at"])
+                    _after_unlock(campaign, cl, hold, result)
+                    continue
+            lead = cl.lead
+            email = (lead.email or "").strip() if lead else ""
+            left_out = audience.blocked_lead(campaign, lead)
+            reason = suppression_reason(campaign.workspace_id, email) if email else ""
+            if not reason and email:
+                reason = "excluded" if is_excluded(campaign.workspace_id, email, domain=normalize_domain(email.split("@")[-1])) else ""
+            if lead is None or not email:
+                cl.stage, cl.error = Stage.SKIPPED, "No email address."
+            elif left_out:
+                cl.stage, cl.error = Stage.SKIPPED, left_out
+            elif reason:
+                cl.stage = Stage.EXCLUDED if reason == "excluded" else Stage.SKIPPED
+                cl.error = EXCLUDED_NOTE if reason == "excluded" else "Unsubscribed earlier, so we won't email them."
+            else:
+                cl.stage, cl.error = Stage.VERIFIED, ""
+            cl.save(update_fields=["lead", "stage", "error", "updated_at"])
+            if cl.stage == Stage.VERIFIED:
+                draft_for_lead(campaign, cl, lead, profile, lead_facts(lead))
+        except credits.InsufficientCredits:
+            if campaign.status == AutopilotCampaign.Status.ACTIVE:
+                pause(campaign, PAUSE_OUT_OF_CREDITS)
+            result.stopped = "out_of_credits"
+            return
+        except apollo_sourcing.ApolloUnavailable as exc:
+            result.stopped = PAUSE_APOLLO_BILLING if exc.billing else PAUSE_APOLLO
+            return
+        _after_unlock(campaign, cl, hold, result)
+
+
 def _after_unlock(campaign, cl, hold, result: TickResult) -> None:
     """Count one processed person and enroll it when sending is open."""
     if cl.stage in (Stage.SKIPPED, Stage.FAILED, Stage.LOCKED):
@@ -976,7 +1060,7 @@ def handle_exhausted(campaign: AutopilotCampaign) -> None:
             expanded = expand_campaign(campaign)
         except Exception:
             logger.exception("ICP expansion failed for campaign %s", campaign.id)
-    pending = campaign.campaign_leads.filter(stage__in=(Stage.ENROLLED, Stage.DRAFTED)).exists()
+    pending = campaign.campaign_leads.filter(stage__in=(Stage.ENROLLED, Stage.DRAFTED)).exists() or audience.has_queue(campaign)
     if expanded:
         reason = f"No more prospects match this ICP; continuing with lookalike segment \"{expanded.name}\"."
         if pending:

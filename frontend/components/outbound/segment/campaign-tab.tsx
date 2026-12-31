@@ -20,11 +20,13 @@ import {
   Send,
   Settings2,
   Type,
+  Users,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BudgetFields, describeBudget } from "@/components/outbound/outbound-ui";
 import { AgentAvatar } from "@/components/outbound/agents";
+import { AudienceRulesCard } from "@/components/outbound/audience-rules";
 import { workspacePath } from "@/lib/workspacePath";
 import { websiteHost } from "@/lib/segmentGroups";
 import { cn } from "@/lib/utils";
@@ -444,6 +446,21 @@ export function CampaignTab({
           )}
         </div>
       </Block>
+
+      {icp && canEdit ? (
+        <Block icon={<Users />} title="Include and leave out" hint="Changes apply from the next batch Scout works.">
+          <AudienceRulesCard workspaceId={ws} icp={icp} currentSite={websiteHost(campaign.source_website)} />
+        </Block>
+      ) : icp && (icp.includes?.projects?.length || icp.exclusions?.countries?.length || icp.exclusions?.projects?.length) ? (
+        <Block icon={<Users />} title="Include and leave out">
+          <div className={cn(card, "space-y-2 px-4 py-3 text-xs")}>
+            {icp.includes?.projects?.length ? <p><span className="text-muted-foreground">Includes: </span>{icp.includes.projects.join(", ")}</p> : null}
+            {icp.exclusions?.countries?.length || icp.exclusions?.projects?.length ? (
+              <p><span className="text-muted-foreground">Leaves out: </span>{[...(icp.exclusions.countries ?? []), ...(icp.exclusions.projects ?? [])].join(", ")}</p>
+            ) : null}
+          </div>
+        </Block>
+      ) : null}
 
       {icp?.exclusions?.domains?.length || icp?.exclusions?.company_names?.length ? (
         <Block icon={<Building2 />} title="Left out">

@@ -484,6 +484,10 @@ def interpret_command(context: dict, text: str):
             done = "Paused" if kind == "pause_segment" else "Resumed"
             return AgentPlan(reply=f"{done} {seg['name']}.",
                              actions=[CommandAction(type=kind, campaign_id=seg["campaign_id"])])
+    site = re.search(r"\b(?:campaign|project|outbound)\s+for\s+((?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+)", t)
+    if site:
+        return AgentPlan(reply=f"Starting a campaign for {site.group(1)}. Atlas will propose segments for you to review.",
+                         actions=[CommandAction(type="start_website", url=site.group(1))])
     if re.search(r"\b(target|add|find|focus|go after|reach|try)\b", t):
         return AgentPlan(reply="I've added that segment and I'm writing emails for it now.",
                          actions=[CommandAction(type="add_segment", segment_text=text.strip())])
