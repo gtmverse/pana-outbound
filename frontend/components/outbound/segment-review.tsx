@@ -302,7 +302,7 @@ export function SegmentReview({
   const [booking, setBooking] = useState(review?.booking_url ?? "");
   const bookingTouched = useRef(false);
   const [approving, setApproving] = useState(false);
-  const [sample, setSample] = useState<number>(review?.sample_size ?? 10);
+  const [sample, setSample] = useState<number>(Math.min(review?.sample_size || 20, 20));
 
   // New segments (first load, or added by Atlas) start ticked; removed ones drop out.
   useEffect(() => {

@@ -44,7 +44,36 @@ export type IcpFilters = {
 };
 
 export type IcpPersona = { pains: string[]; angle: string };
-export type IcpExclusions = { domains: string[]; company_names: string[] };
+export type IcpExclusions = {
+  domains: string[];
+  company_names: string[];
+  /** Never email people located in, or at companies based in, these countries. */
+  countries?: string[];
+  /** Never email anyone these projects (websites) already found. */
+  projects?: string[];
+  /** Never email anyone on these uploaded lists (ids). */
+  lists?: string[];
+};
+
+/** Email these people first, before searching. */
+export type IcpIncludes = { projects?: string[]; lists?: string[] };
+
+/** A CSV of people you uploaded, kept under the file's name. */
+export type ProspectListSummary = {
+  id: string;
+  name: string;
+  rows: number;
+  /** Rows with an email: prospects already. */
+  people: number;
+  /** Rows with only a LinkedIn URL: looked up (paid) when a segment uses them. */
+  linkedin_only?: number;
+  created_at: string;
+};
+
+export type AudienceOptions = {
+  projects: { site: string; segments: number; people: number; last_started: string }[];
+  lists: ProspectListSummary[];
+};
 
 export type IcpDraft = {
   name: string;
@@ -52,6 +81,7 @@ export type IcpDraft = {
   filters: IcpFilters;
   persona: IcpPersona;
   exclusions: IcpExclusions;
+  includes?: IcpIncludes;
 };
 
 export type Icp = IcpDraft & {
@@ -980,6 +1010,17 @@ function query(params: Record<string, string | number | undefined>): string {
 }
 
 export const outbound = {
+  /** Projects and uploaded lists a segment can include or leave out. */
+  audienceOptions: (ws: string): Promise<AudienceOptions> => apiClient.get(`${base(ws)}/audience-options/`),
+  listProspectLists: (ws: string): Promise<ProspectListSummary[]> => apiClient.get(`${base(ws)}/prospect-lists/`),
+  /** Store a CSV (email or LinkedIn URL per row) as a list named after the file. */
+  uploadProspectList: (ws: string, file: File, name?: string): Promise<ProspectListSummary> => {
+    const form = new FormData();
+    form.append("file", file);
+    if (name) form.append("name", name);
+    return apiClient.post(`${base(ws)}/prospect-lists/`, form);
+  },
+  deleteProspectList: (ws: string, id: string) => apiClient.delete(`${base(ws)}/prospect-lists/${id}/`),
   /** The do-not-contact list, with counts for the whole workspace. */
   listExclusions: (
     ws: string,
@@ -1015,7 +1056,7 @@ export const outbound = {
   updateIcp: (ws: string, id: string, data: Partial<Icp>): Promise<Icp> =>
     apiClient.patch(`${base(ws)}/icps/${id}/`, data),
   deleteIcp: (ws: string, id: string) => apiClient.delete(`${base(ws)}/icps/${id}/`),
-  icpFromText: (ws: string, text: string): Promise<IcpDraft> =>
+  icpFromText: (ws: string, text: string): Promise<IcpDraft & { includes?: IcpIncludes; audience_summary?: string }> =>
     apiClient.post(`${base(ws)}/icps/from-text/`, { text }),
   /** Run a saved segment on autopilot now: every connected mailbox, no review step.
    * Without a mailbox the campaign waits and starts once one is connected. */

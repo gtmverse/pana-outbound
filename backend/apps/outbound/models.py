@@ -89,7 +89,10 @@ class ICP(models.Model):
     # q_organization_keyword_tags, organization_industries, technologies
     filters = models.JSONField(default=dict, blank=True)
     persona = models.JSONField(default=dict, blank=True)  # {pains: [], angle: ""}
-    exclusions = models.JSONField(default=dict, blank=True)  # {domains: [], company_names: []}
+    # {domains: [], company_names: [], countries: [], projects: [site hosts], lists: [ProspectList ids]}
+    exclusions = models.JSONField(default=dict, blank=True)
+    # People emailed before the search runs: {projects: [site hosts], lists: [ProspectList ids]}.
+    includes = models.JSONField(default=dict, blank=True)
     # The company these people are emailed for (one of your websites). Set when a
     # people search is turned into a segment: its segment goes under that site and
     # Quill writes as that company. Blank = the workspace's company profile.
@@ -265,9 +268,8 @@ class AutopilotCampaign(models.Model):
     credits_spent = models.DecimalField(max_digits=12, decimal_places=4, default=0)
     # review_first: how many drafted leads wait for approval before autopilot.
     review_batch_size = models.PositiveSmallIntegerField(default=10)
-    # Before a mailbox is connected: how many people to find and draft first
-    # (0 = the whole segment, until it runs out or credits/budget stop it).
-    sample_size = models.PositiveIntegerField(default=10)
+    # Before a mailbox is connected: how many people to find and draft first (1 to 20).
+    sample_size = models.PositiveIntegerField(default=20)
     review_approved = models.BooleanField(default=False)
     last_run_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
@@ -416,14 +418,17 @@ class AutostartJob(models.Model):
     # Stop after "segments" until you approve which ones run.
     review_segments = models.BooleanField(default=False)
     approved_at = models.DateTimeField(null=True, blank=True)
-    # People to find per segment before a mailbox (0 = all); set on approval.
-    sample_size = models.PositiveIntegerField(default=10)
+    # People to find per segment before a mailbox (1 to 20); set on approval.
+    sample_size = models.PositiveIntegerField(default=20)
     # The segments Atlas proposed (and you edited); after approval, the ones that run.
     icps = models.ManyToManyField(ICP, blank=True, related_name="autostart_jobs")
     # Your conversation with Atlas while reviewing: [{role: user|atlas, text, at}].
     chat = models.JSONField(default=list, blank=True)
     website_url = models.URLField(max_length=500, blank=True, default="")
     description = models.TextField(blank=True, default="")
+    # Include / exclude rules given when the run was asked for (e.g. from a prompt),
+    # applied to every segment it creates: {exclusions: {...}, includes: {...}, countries: [...]}.
+    audience = models.JSONField(default=dict, blank=True)
     # What Atlas learned about the company this run is for (the workspace
     # profile holds only the latest site): name, summary, offering... Quill
     # writes this run's segments from it.
@@ -703,6 +708,51 @@ class AgentSchedulerTick(models.Model):
 
     class Meta:
         db_table = "outbound_scheduler_ticks"
+
+
+class ProspectList(models.Model):
+    """A list of people you uploaded (named after the file). A segment can
+    include it (email these people first) or exclude it (never email them)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="prospect_lists",
+    )
+    name = models.CharField(max_length=255)
+    # Rows read from the file, and how many became prospects (had an email).
+    row_count = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "outbound_prospect_lists"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
+class ProspectListEntry(models.Model):
+    """One person on an uploaded list: a prospect (when the row had an email),
+    or just a LinkedIn profile that is looked up when a segment uses it."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    prospect_list = models.ForeignKey(ProspectList, on_delete=models.CASCADE, related_name="entries")
+    lead = models.ForeignKey(
+        "leads.Lead", on_delete=models.SET_NULL, null=True, blank=True, related_name="list_entries"
+    )
+    email = models.CharField(max_length=254, blank=True, default="")
+    linkedin_url = models.CharField(max_length=500, blank=True, default="")
+    name = models.CharField(max_length=300, blank=True, default="")
+    company = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        db_table = "outbound_prospect_list_entries"
+        indexes = [models.Index(fields=["prospect_list", "email"])]
 
 
 class AIUsageDay(models.Model):

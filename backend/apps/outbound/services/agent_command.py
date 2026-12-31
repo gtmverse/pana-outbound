@@ -55,7 +55,30 @@ def _result(kind: str, label: str, ok: bool = True, campaign_id=None) -> dict:
     return {"type": kind, "label": label, "ok": ok, "campaign_id": str(campaign_id) if campaign_id else None}
 
 
-def _add_segment(workspace, user, profile, text: str, *, mode: str = AutopilotCampaign.Mode.AUTOPILOT) -> dict:
+def _start_website(workspace, user, url: str, rules: dict) -> dict:
+    """A new project: Atlas reads the site and proposes segments for your review."""
+    from apps.outbound.models import AutostartJob
+    from apps.outbound.services import autostart
+    from apps.outbound.services.website import block_reason
+
+    url = normalize_url((url or "").strip().rstrip(".,)")) if url else ""
+    if not url:
+        return _result("start_website", "Couldn't tell which website to run a campaign for", ok=False)
+    reason = block_reason(url)
+    if reason:
+        return _result("start_website", reason, ok=False)
+    if AutostartJob.objects.filter(workspace_id=workspace.id, status=AutostartJob.Status.RUNNING).exists():
+        return _result("start_website", "A setup is already running; try again when it finishes", ok=False)
+    autostart.start(workspace, user=user, website_url=url, review=True, audience=rules)
+    label = f"Started a campaign for {autostart.site_host(url)}"
+    if rules:
+        from apps.outbound.services import audience
+
+        label += f". {audience.rules_summary(rules)}"
+    return _result("start_website", label)
+
+
+def _add_segment(workspace, user, profile, text: str, *, mode: str = AutopilotCampaign.Mode.AUTOPILOT, rules: dict | None = None) -> dict:
     from apps.outbound.services import autostart
     from apps.outbound.services.campaign_builder import auto_create_campaign
 
@@ -78,6 +101,10 @@ def _add_segment(workspace, user, profile, text: str, *, mode: str = AutopilotCa
         fit_score=max(0, min(100, int(draft.fit_score or 0))) or None,
         created_by=user,
     )
+    if rules:
+        from apps.outbound.services import audience
+
+        audience.apply(icp, rules)
     mailboxes = autostart.healthy_workspace_mailboxes(workspace.id)
     try:
         campaign = auto_create_campaign(
@@ -198,10 +225,18 @@ def run(workspace, user, text: str) -> dict:
     credits.confirm(reservation, user_id=getattr(user, "id", None))
 
     results = []
+    rules = {}
+    if any(a.type in ("add_segment", "start_website") for a in plan.actions[:5]):
+        from apps.outbound.services import audience
+
+        site = next((a.url for a in plan.actions if a.type == "start_website" and a.url), "")
+        rules = audience.from_prompt(text, workspace.id, current_site=site)
     for action in plan.actions[:5]:
         try:
             if action.type == "add_segment":
-                results.append(_add_segment(workspace, user, profile, action.segment_text))
+                results.append(_add_segment(workspace, user, profile, action.segment_text, rules=rules))
+            elif action.type == "start_website":
+                results.append(_start_website(workspace, user, action.url, rules))
             elif action.type in ("pause_segment", "resume_segment"):
                 results.append(_set_campaign_status(workspace.id, action.type, action.campaign_id))
             elif action.type == "set_reply_mode":

@@ -1219,7 +1219,7 @@ function SendSettings({ workspaceId, profile, mailboxes, campaigns, connect, onS
 /** Before a mailbox: change how many people each segment finds first. */
 function FindMore({ workspaceId, campaigns, rows, onSaved }: { workspaceId: string; campaigns: Campaign[]; rows: number; onSaved: () => void }) {
   const waiting = campaigns.filter((c) => c.status === "draft" && !(c.mailbox_ids?.length));
-  const current = waiting[0]?.sample_size ?? 10;
+  const current = Math.min(waiting[0]?.sample_size || 20, 20);
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(current);
   const [saving, setSaving] = useState(false);
@@ -1232,7 +1232,7 @@ function FindMore({ workspaceId, campaigns, rows, onSaved }: { workspaceId: stri
     setSaving(true);
     try {
       await Promise.all(waiting.map((c) => outbound.updateCampaign(workspaceId, c.id, { sample_size: value })));
-      toast.success(value === 0 ? "Scout is finding everyone in your segments" : `Scout will find ${value.toLocaleString()} people per segment`);
+      toast.success(`Scout will find ${value.toLocaleString()} people per segment`);
       setOpen(false);
       onSaved();
     } catch (err) {
@@ -1256,7 +1256,7 @@ function FindMore({ workspaceId, campaigns, rows, onSaved }: { workspaceId: stri
         onClose={() => setOpen(false)}
         icon={<Users className="h-4 w-4" />}
         title="How many people to find"
-        description={`Right now each segment finds ${sampleLabel(current).toLowerCase()} and waits for a mailbox (${rows.toLocaleString()} found so far). Raise it to fill your segments now.`}
+        description={`Right now each segment finds ${sampleLabel(current).toLowerCase()} and waits for a mailbox (${rows.toLocaleString()} found so far). Each segment takes up to 20 people in total.`}
         footer={
           <>
             <Button variant="outline" size="sm" disabled={saving} onClick={() => setOpen(false)}>Cancel</Button>

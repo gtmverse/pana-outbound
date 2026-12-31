@@ -395,7 +395,7 @@ function SegmentDetailPage() {
                               size="sm"
                               variant="outline"
                               onClick={() => {
-                                setSampleDraft(campaign.sample_size ?? 10);
+                                setSampleDraft(Math.min(campaign.sample_size || 20, 20));
                                 setSampleOpen(true);
                               }}
                             >
@@ -477,7 +477,7 @@ function SegmentDetailPage() {
             </Button>
             <Button
               size="sm"
-              disabled={busy || sampleDraft === (campaign.sample_size ?? 10)}
+              disabled={busy || sampleDraft === (Math.min(campaign.sample_size || 20, 20))}
               onClick={() =>
                 void runAction(() => outbound.updateCampaign(ws, campaign.id, { sample_size: sampleDraft }), "Scout is finding them").then(() =>
                   setSampleOpen(false),

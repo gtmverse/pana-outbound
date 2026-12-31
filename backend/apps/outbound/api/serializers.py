@@ -107,7 +107,7 @@ class ICPSerializer(serializers.ModelSerializer):
     class Meta:
         model = ICP
         fields = [
-            "id", "name", "description", "source", "filters", "persona", "exclusions",
+            "id", "name", "description", "source", "filters", "persona", "exclusions", "includes",
             "estimated_total", "fit_score", "parent", "is_exhausted", "is_active",
             "seller_website", "created_at", "updated_at",
         ]
@@ -135,9 +135,32 @@ class ICPSerializer(serializers.ModelSerializer):
         if not isinstance(value, dict):
             raise serializers.ValidationError("Must be an object.")
         return {
+            **value,
             "domains": _clean_str_list(value.get("domains"), limit=200),
             "company_names": _clean_str_list(value.get("company_names"), limit=200),
         }
+
+    def validate_includes(self, value):
+        if not isinstance(value or {}, dict):
+            raise serializers.ValidationError("Must be an object.")
+        return value or {}
+
+    def validate(self, attrs):
+        # Countries, projects and lists: list ids must be this workspace's.
+        if "exclusions" in attrs or "includes" in attrs:
+            from apps.outbound.services import audience
+
+            workspace_id = getattr(self.instance, "workspace_id", None) or self.context.get("workspace_id")
+            excl = attrs.get("exclusions", getattr(self.instance, "exclusions", None) or {})
+            inc = attrs.get("includes", getattr(self.instance, "includes", None) or {})
+            rules, inc = audience.clean(excl, inc, workspace_id)
+            attrs["exclusions"] = {
+                "domains": _clean_str_list(excl.get("domains"), limit=200),
+                "company_names": _clean_str_list(excl.get("company_names"), limit=200),
+                **{k: rules[k] for k in ("countries", "projects", "lists")},
+            }
+            attrs["includes"] = inc
+        return attrs
 
     def update(self, instance, validated_data):
         # Changing who we target restarts paging from the first result page.
@@ -207,8 +230,8 @@ class CampaignUpdateSerializer(serializers.Serializer):
     tone = serializers.CharField(max_length=255, required=False, allow_blank=True)
     mailbox_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     budget = BudgetSerializer(required=False)
-    # Before a mailbox: people to find first (0 = all of them).
-    sample_size = serializers.IntegerField(required=False, min_value=0, max_value=5000)
+    # Before a mailbox: people to find first, per segment (1 to 20).
+    sample_size = serializers.IntegerField(required=False, min_value=1, max_value=20)
 
 
 class AutoCreateSerializer(serializers.Serializer):
