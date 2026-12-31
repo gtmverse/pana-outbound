@@ -186,7 +186,9 @@ CREDIT_RATES = {
     "outbound_company_analyze": {"unit": "call", "multiplier": "5"},
     "outbound_sequence_write": {"unit": "call", "multiplier": "2"},
     "outbound_prospect_unlock": {"unit": "call", "multiplier": "2"},
-    "outbound_ai_personalize": {"unit": "call", "multiplier": "1"},
+    # Research + writing one prospect's emails (the AI cost). With the unlock
+    # (2) a prospect costs 6 credits end to end.
+    "outbound_ai_personalize": {"unit": "call", "multiplier": "4"},
     "outbound_reply_ai": {"unit": "call", "multiplier": "1"},
     "outbound_agent_command": {"unit": "call", "multiplier": "1"},
     # "Send now" on one person's email (0 = free; finding them is already paid).

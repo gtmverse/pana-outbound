@@ -162,6 +162,20 @@ class AtlasTests(AutopilotTestBase):
         self.review(turn(report("Nothing to change.")))
         self.assertFalse(atlas_agent.review_due(self.workspace.id))
 
+    def test_a_failed_review_is_retried_after_an_hour_not_a_day(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        run = AgentRun.objects.create(workspace=self.workspace, agent="atlas", label=atlas_agent.LABEL,
+                                      status=AgentRun.Status.FAILED, result="AI service is busy, try again shortly.")
+        self.assertFalse(atlas_agent.review_due(self.workspace.id))
+        AgentRun.objects.filter(pk=run.pk).update(started_at=timezone.now() - timedelta(hours=2))
+        self.assertTrue(atlas_agent.review_due(self.workspace.id))
+
+        AgentRun.objects.filter(pk=run.pk).update(status=AgentRun.Status.DONE)
+        self.assertFalse(atlas_agent.review_due(self.workspace.id))
+
     def test_tick_queues_the_review_in_the_background(self):
         from apps.outbound.services import autopilot
 

@@ -21,7 +21,6 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Callable, Generic, TypeVar
 
-from django.conf import settings
 from django.utils import timezone
 from pydantic import BaseModel, ValidationError
 
@@ -78,25 +77,11 @@ class AgentResult(Generic[T]):
     stopped: str = ""  # "", or why it was made to finish early
 
 
-def _price(name: str, default: float) -> float:
-    try:
-        return float(getattr(settings, name, default))
-    except (TypeError, ValueError):
-        return default
-
-
 def usage_cost(usage) -> float:
-    """Estimated dollars for one response's tokens (prices are settings)."""
-    if usage is None:
-        return 0.0
-    tokens_in = getattr(usage, "input_tokens", 0) or 0
-    tokens_out = getattr(usage, "output_tokens", 0) or 0
-    details = getattr(usage, "input_tokens_details", None)
-    cached = getattr(details, "cached_tokens", 0) or 0
-    per_in = _price("OUTBOUND_AI_PRICE_INPUT_PER_M", 1.25)
-    per_cached = _price("OUTBOUND_AI_PRICE_CACHED_INPUT_PER_M", 0.125)
-    per_out = _price("OUTBOUND_AI_PRICE_OUTPUT_PER_M", 10.0)
-    return ((tokens_in - cached) * per_in + cached * per_cached + tokens_out * per_out) / 1_000_000
+    """Estimated dollars for one response's tokens (see ai.MODEL_PRICES)."""
+    from apps.outbound.services import ai
+
+    return ai.usage_cost(usage)
 
 
 def _short(value: Any, limit: int = MAX_TOOL_OUTPUT_CHARS) -> str:
@@ -194,9 +179,13 @@ def run_agent(
                 # The tool list stays the same every turn; tool_choice forces the finish.
                 choice: Any = {"type": "function", "name": FINISH} if stopped else "required"
 
+                ai.check_budget()
                 response = _create(client, ai._model(), instructions, items, specs, choice, effort)
-                cost += usage_cost(getattr(response, "usage", None))
+                turn_cost = usage_cost(getattr(response, "usage", None))
                 output = list(getattr(response, "output", None) or [])
+                turn_cost += ai.web_search_price() * sum(1 for i in output if getattr(i, "type", "") == "web_search_call")
+                ai.record_cost(turn_cost)
+                cost += turn_cost
                 items.extend(_item_dict(i) for i in output)
 
                 finished = None
@@ -204,7 +193,6 @@ def run_agent(
                     kind = getattr(item, "type", "")
                     if kind == "web_search_call":
                         searches += 1
-                        cost += _price("OUTBOUND_AI_PRICE_WEB_SEARCH", 0.01)
                         query = getattr(getattr(item, "action", None), "query", "") or ""
                         rec.add("web_search", f"Searched the web: {query}" if query else "Searched the web")
                         if searches == limits.max_web_searches:
@@ -257,13 +245,8 @@ def _create(client, model, instructions, items, tools, tool_choice, effort):
             include=["reasoning.encrypted_content"],
             store=False,
         )
-    except openai.RateLimitError as exc:
-        raise ai.AIError("AI service is busy, try again shortly.") from exc
-    except openai.APIStatusError as exc:
-        logger.warning("OpenAI API error %s: %s", exc.status_code, exc.message)
-        raise ai.AIError("AI request failed.") from exc
-    except openai.APIConnectionError as exc:
-        raise ai.AIError("Could not reach the AI service.") from exc
+    except openai.OpenAIError as exc:
+        ai.raise_ai_error(exc)
 
 
 def _call(item, by_name: dict, finish_tool: Tool, finish: type[BaseModel], rec: _Recorder):
